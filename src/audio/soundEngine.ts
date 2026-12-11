@@ -114,7 +114,7 @@ class VisceralSoundEngine {
     return this.ctx;
   }
 
-  private makeSoftClipCurve(amount: number): Float32Array {
+  private makeSoftClipCurve(amount: number) {
     const samples = 256;
     const curve = new Float32Array(samples);
     const k = amount * 12;
