@@ -106,11 +106,27 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<PixelCombatEngine | null>(null);
   const [rematchId, setRematchId] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [bgmOn, setBgmOn] = useState(() => soundEngine.isBgmEnabled());
+  const [sfxMuted, setSfxMuted] = useState(() => soundEngine.isMuted());
+  const [hapticsOn, setHapticsOn] = useState(() => soundEngine.isHapticsEnabled());
+  const [shakeOn, setShakeOn] = useState(true);
+  const [lowFxOn, setLowFxOn] = useState(false);
+
   const [snapshot, setSnapshot] = useState<CombatSnapshot>(() =>
     makeInitialSnapshot(mode, opponentType, difficulty, p1Id, p2Id)
   );
 
+  const togglePause = () => {
+    setPaused((prev) => {
+      const next = !prev;
+      engineRef.current?.setPaused(next);
+      return next;
+    });
+  };
+
   useEffect(() => {
+    setPaused(false);
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -125,6 +141,8 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       p2Palette,
       onSnapshot: setSnapshot,
     });
+    engine.setScreenShakeEnabled(shakeOn);
+    engine.setLowFxMode(lowFxOn);
     engineRef.current = engine;
     engine.start();
 
@@ -145,6 +163,17 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
+      if (e.code === 'Escape' || (e.code === 'KeyP' && !localP2)) {
+        e.preventDefault();
+        soundEngine.playUiClick();
+        setPaused((prev) => {
+          const next = !prev;
+          engine.setPaused(next);
+          return next;
+        });
+        return;
+      }
+
       held.add(e.code);
       syncAxes();
 
@@ -198,11 +227,122 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
 
       <ArcadeHud
         snapshot={snapshot}
+        isPaused={paused}
+        onTogglePause={togglePause}
         onMoveP1={(dir) => engineRef.current?.setMoveX('p1', dir)}
         onActionP1={(act) => engineRef.current?.triggerAction('p1', act)}
         onChooseUpgrade={(id) => engineRef.current?.applyHordeUpgrade(id)}
-        onExit={onExitToSelect}
       />
+
+      {/* PAUSE MENU INSTANTÂNEO (Resume padrão + Áudio + Háptico + Acessibilidade + Bateria) */}
+      {paused && !snapshot.outcome && (
+        <div className="outcome-backdrop">
+          <div className="arcane-panel pause-modal">
+            <h2
+              className="font-arcade"
+              style={{
+                fontSize: 'clamp(14px, 2.4vw, 18px)',
+                color: '#ffd966',
+                textShadow: '3px 3px 0px #000',
+              }}
+            >
+              JOGO PAUSADO
+            </h2>
+
+            <button
+              type="button"
+              className="arcane-bar-btn is-primary"
+              style={{ marginTop: '10px' }}
+              onClick={() => {
+                soundEngine.playUiConfirm();
+                togglePause();
+              }}
+            >
+              ▶ RETOMAR LUTA
+            </button>
+
+            <div className="pause-settings-grid">
+              <button
+                type="button"
+                className={`arcane-mini-btn ${bgmOn ? 'is-selected' : ''}`}
+                onClick={() => setBgmOn(soundEngine.toggleBgm())}
+              >
+                BGM: {bgmOn ? 'ON' : 'OFF'}
+              </button>
+              <button
+                type="button"
+                className={`arcane-mini-btn ${!sfxMuted ? 'is-selected' : ''}`}
+                onClick={() => setSfxMuted(soundEngine.toggleMute())}
+              >
+                SFX: {sfxMuted ? 'OFF' : 'ON'}
+              </button>
+              <button
+                type="button"
+                className={`arcane-mini-btn ${hapticsOn ? 'is-selected' : ''}`}
+                onClick={() => setHapticsOn(soundEngine.toggleHaptics())}
+              >
+                VIBRA: {hapticsOn ? 'ON' : 'OFF'}
+              </button>
+              <button
+                type="button"
+                className={`arcane-mini-btn ${shakeOn ? 'is-selected' : ''}`}
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  setShakeOn((prev) => {
+                    const next = !prev;
+                    engineRef.current?.setScreenShakeEnabled(next);
+                    return next;
+                  });
+                }}
+              >
+                SHAKE: {shakeOn ? 'ON' : 'OFF'}
+              </button>
+              <button
+                type="button"
+                className={`arcane-mini-btn ${lowFxOn ? 'is-selected' : ''}`}
+                style={{ gridColumn: 'span 2' }}
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  setLowFxOn((prev) => {
+                    const next = !prev;
+                    engineRef.current?.setLowFxMode(next);
+                    return next;
+                  });
+                }}
+              >
+                MODO LEVE (BATERIA): {lowFxOn ? 'ATIVADO' : 'NORMAL'}
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', marginTop: '10px' }}>
+              <button
+                type="button"
+                className="arcane-bar-btn"
+                style={{ padding: '7px 10px' }}
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  engineRef.current?.setPaused(false);
+                  onExitToSelect();
+                }}
+              >
+                LUTADORES
+              </button>
+              <button
+                type="button"
+                className="arcane-bar-btn"
+                style={{ padding: '7px 10px' }}
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  engineRef.current?.setPaused(false);
+                  onExitToTitle();
+                }}
+              >
+                TÍTULO
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {snapshot.outcome && (
         <div className="outcome-backdrop">
@@ -226,7 +366,15 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
             >
               RANK: {snapshot.outcome.rank} · SCORE: {snapshot.outcome.score}
             </div>
-            <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', marginTop: '14px', flexWrap: 'wrap' }}>
+            <div
+              style={{
+                display: 'flex',
+                gap: '8px',
+                justifyContent: 'center',
+                marginTop: '14px',
+                flexWrap: 'wrap',
+              }}
+            >
               <button
                 type="button"
                 className="arcane-bar-btn is-primary"

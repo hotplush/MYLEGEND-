@@ -15,6 +15,8 @@ export interface ExpansionPackSpec {
   code: string;
   title: string;
   subtitle: string;
+  visualDna: string;
+  biomeRule: string;
   bannerBg: string;
   bannerAccent: string;
   rowTint: string;

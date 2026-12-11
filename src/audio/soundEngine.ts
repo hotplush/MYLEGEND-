@@ -1,13 +1,22 @@
 /**
  * ============================================================================
- * MYLEGEND — MOTOR DE ÁUDIO VISCERAL MULTICAMADA + HÍBRIDO (.ogg / Web Audio)
+ * MYLEGEND — MOTOR DE ÁUDIO VISCERAL 2.0 (GAME-AUDIO + SOUND-DESIGN SKILLS)
  * ============================================================================
- * Sprint 1 — Pacote "Estalo e Euforia":
- * 1. Camada 1 (CRACK): transiente agudo de 25ms (2.4–5.5 kHz) para o "estalo".
- * 2. Camada 2 (BODY): timbre metálico/plasma com micro-variação de pitch (±8%).
- * 3. Camada 3 (SUB-BASS): punch grave (95Hz -> 32Hz) com peso físico nos alto-falantes.
- * 4. Escalada Pentatônica de Combo: cada hit consecutivo sobe um grau musical!
- * 5. Trilha Sonora 32-Bit Procedural (BGM ON/OFF) + Hook para samples .ogg/.wav.
+ * Arquitetura profissional de estúdio:
+ * 1. Priority-Based Dynamic Mixing: Master Compressor + SFX Bus (com saturação
+ *    suave para alto-falantes mobile) + BGM Bus com Sidechain Bus Ducking!
+ * 2. Cadeia de Impacto em 4 Camadas + FM + Round-Robin:
+ *    - Transient/Crack (3.2–5.4 kHz, 26ms) para resposta de 50ms
+ *    - Character FM (modulação metálica/plasma com corte de lama em 250–380 Hz)
+ *    - Sub-Bass Body (52–88 Hz com peso físico limpo)
+ *    - Sweetener Pentatônico de Combo (euforia crescente!)
+ * 3. Áudio Espacial 2D (StereoPannerNode): golpes/feixes à esquerda ou direita
+ *    da arena soam nos canais estéreo correspondentes do tablet.
+ * 4. Música Adaptativa Vertical (3 Camadas):
+ *    - Nível 0: Base 32-bit (Baixo + Arp + Kick/Hat)
+ *    - Nível 1: Combate Aquecido / Combo 5+ (adiciona Snare + drive)
+ *    - Nível 2: Chefe / Clímax / HP Crítico (adiciona Lead heróico + hats duplos)
+ * 5. Voice Count Management (limite de 14 vozes simultâneas) + Pause limpo + Haptics ON/OFF.
  */
 
 const PENTATONIC_HZ = [
@@ -24,7 +33,6 @@ const PENTATONIC_HZ = [
   2093.0, // C7
 ];
 
-// Baixo pulsante 32-bit dark-arcade (A minor / Phrygian)
 const BGM_BASS_NOTES = [
   110.0, 110.0, 130.81, 110.0, 146.83, 110.0, 130.81, 116.54,
   110.0, 110.0, 164.81, 146.83, 130.81, 116.54, 98.0, 103.83,
@@ -35,14 +43,30 @@ const BGM_ARP_NOTES = [
   440.0, 523.25, 659.25, 880.0, 783.99, 659.25, 587.33, 523.25,
 ];
 
+const BGM_CLIMAX_LEAD = [
+  880.0, 0, 1046.5, 987.77, 880.0, 0, 783.99, 880.0,
+  1046.5, 0, 1174.66, 1046.5, 987.77, 880.0, 783.99, 659.25,
+];
+
+const MAX_ACTIVE_VOICES = 14;
+
 class VisceralSoundEngine {
   private ctx: AudioContext | null = null;
-  private sfxMuted = false;
-  private bgmEnabled = true;
+  private masterComp: DynamicsCompressorNode | null = null;
+  private sfxBus: GainNode | null = null;
+  private bgmBus: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private sampleCache = new Map<string, AudioBuffer>();
 
-  // Scheduler leve para BGM 32-bit procedural
+  private sfxMuted = false;
+  private bgmEnabled = true;
+  private hapticsEnabled = true;
+  private paused = false;
+  private musicIntensity: 0 | 1 | 2 = 0;
+
+  private activeVoices = 0;
+  private roundRobinIdx = 0;
+
   private bgmTimer: number | null = null;
   private bgmStep = 0;
   private bgmPlaying = false;
@@ -54,13 +78,51 @@ class VisceralSoundEngine {
         (window as unknown as { webkitAudioContext: typeof AudioContext })
           .webkitAudioContext;
       if (AudioCtx) {
-        this.ctx = new AudioCtx();
+        const ctx = new AudioCtx();
+        this.ctx = ctx;
+
+        // Master bus com DynamicsCompressorNode (cola o mix e evita distorção em speakers mobile)
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -14;
+        comp.knee.value = 18;
+        comp.ratio.value = 5;
+        comp.attack.value = 0.004;
+        comp.release.value = 0.14;
+        comp.connect(ctx.destination);
+        this.masterComp = comp;
+
+        // Saturação leve no SFX bus para harmônicos audíveis em tablets/celulares
+        const shaper = ctx.createWaveShaper();
+        shaper.curve = this.makeSoftClipCurve(0.32);
+        shaper.oversample = 'none';
+
+        const sfxBus = ctx.createGain();
+        sfxBus.gain.value = 0.92;
+        sfxBus.connect(shaper);
+        shaper.connect(comp);
+        this.sfxBus = sfxBus;
+
+        const bgmBus = ctx.createGain();
+        bgmBus.gain.value = 0.78;
+        bgmBus.connect(comp);
+        this.bgmBus = bgmBus;
       }
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
+    if (this.ctx && this.ctx.state === 'suspended' && !this.paused) {
       void this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  private makeSoftClipCurve(amount: number): Float32Array {
+    const samples = 256;
+    const curve = new Float32Array(samples);
+    const k = amount * 12;
+    for (let i = 0; i < samples; i++) {
+      const x = (i * 2) / samples - 1;
+      curve[i] = ((1 + k) * x) / (1 + k * Math.abs(x));
+    }
+    return curve;
   }
 
   private getNoiseBuffer(ctx: AudioContext): AudioBuffer {
@@ -75,13 +137,53 @@ class VisceralSoundEngine {
     return buffer;
   }
 
-  private randPitch(spread = 0.08): number {
-    return 1 - spread + Math.random() * spread * 2;
+  private randPitch(spread = 0.07): number {
+    this.roundRobinIdx = (this.roundRobinIdx + 1) % 5;
+    const rrOffsets = [-0.04, 0.02, -0.015, 0.045, 0.0];
+    const base = 1 + rrOffsets[this.roundRobinIdx];
+    return base + (Math.random() - 0.5) * spread * 1.4;
+  }
+
+  private createPanNode(ctx: AudioContext, pan: number): AudioNode {
+    const dest = this.sfxBus ?? this.masterComp ?? ctx.destination;
+    if (typeof ctx.createStereoPanner === 'function') {
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = Math.max(-0.85, Math.min(0.85, pan));
+      panner.connect(dest);
+      return panner;
+    }
+    return dest;
   }
 
   /**
-   * Permite plugar arquivos .ogg/.wav reais no futuro sem mudar chamadas do motor.
+   * Controle rigoroso de vozes simultâneas (evita picos de CPU/distorção em hordas intensas)
    */
+  private claimVoice(durationSec: number, highPriority = false): boolean {
+    if (!highPriority && this.activeVoices >= MAX_ACTIVE_VOICES) return false;
+    this.activeVoices += 1;
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        this.activeVoices = Math.max(0, this.activeVoices - 1);
+      }, Math.ceil(durationSec * 1000) + 40);
+    }
+    return true;
+  }
+
+  /**
+   * Sidechain Bus Ducking: atenua suavemente a BGM durante impactos pesados, Ultimates e K.O.
+   */
+  public duckBgm(targetLevel = 0.28, holdSec = 0.12, releaseSec = 0.34): void {
+    const ctx = this.ctx;
+    const bus = this.bgmBus;
+    if (!ctx || !bus) return;
+    const now = ctx.currentTime;
+    bus.gain.cancelScheduledValues(now);
+    bus.gain.setValueAtTime(bus.gain.value, now);
+    bus.gain.linearRampToValueAtTime(targetLevel, now + 0.018);
+    bus.gain.setValueAtTime(targetLevel, now + 0.018 + holdSec);
+    bus.gain.linearRampToValueAtTime(0.78, now + 0.018 + holdSec + releaseSec);
+  }
+
   public async loadSample(key: string, url: string): Promise<void> {
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -96,7 +198,12 @@ class VisceralSoundEngine {
     }
   }
 
-  private tryPlaySample(key: string, volume = 0.4, pitchSpread = 0.08): boolean {
+  private tryPlaySample(
+    key: string,
+    volume = 0.4,
+    pitchSpread = 0.08,
+    pan = 0
+  ): boolean {
     if (this.sfxMuted) return true;
     const ctx = this.ensureContext();
     const buf = this.sampleCache.get(key);
@@ -108,7 +215,7 @@ class VisceralSoundEngine {
     const gain = ctx.createGain();
     gain.gain.value = volume;
     src.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.createPanNode(ctx, pan));
     src.start(ctx.currentTime);
     return true;
   }
@@ -130,13 +237,38 @@ class VisceralSoundEngine {
     this.bgmEnabled = !this.bgmEnabled;
     if (!this.bgmEnabled) {
       this.stopBattleBgm();
-    } else if (this.bgmPlaying) {
+    } else if (this.bgmPlaying && !this.paused) {
       this.startBgmLoop();
     }
     return this.bgmEnabled;
   }
 
+  public isHapticsEnabled(): boolean {
+    return this.hapticsEnabled;
+  }
+
+  public toggleHaptics(): boolean {
+    this.hapticsEnabled = !this.hapticsEnabled;
+    if (this.hapticsEnabled) this.vibrate(10);
+    return this.hapticsEnabled;
+  }
+
+  public setPaused(paused: boolean): void {
+    this.paused = paused;
+    if (paused) {
+      this.stopBattleBgm();
+    } else if (this.bgmPlaying && this.bgmEnabled) {
+      this.ensureContext();
+      this.startBgmLoop();
+    }
+  }
+
+  public setMusicIntensity(level: 0 | 1 | 2): void {
+    this.musicIntensity = level;
+  }
+
   public vibrate(ms: number | number[]): void {
+    if (!this.hapticsEnabled) return;
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       try {
         navigator.vibrate(ms);
@@ -146,12 +278,10 @@ class VisceralSoundEngine {
     }
   }
 
-  /**
-   * Inicia trilha sonora 32-bit chiptune/synthwave em 136 BPM (16th notes ~110ms)
-   */
   public startBattleBgm(): void {
     this.bgmPlaying = true;
-    if (!this.bgmEnabled) return;
+    this.musicIntensity = 0;
+    if (!this.bgmEnabled || this.paused) return;
     this.startBgmLoop();
   }
 
@@ -164,77 +294,119 @@ class VisceralSoundEngine {
 
   public endBattleBgm(): void {
     this.bgmPlaying = false;
+    this.musicIntensity = 0;
     this.stopBattleBgm();
   }
 
+  /**
+   * Trilha Sonora Adaptativa Vertical (3 camadas dinâmicas em 130 BPM)
+   */
   private startBgmLoop(): void {
     if (this.bgmTimer !== null || typeof window === 'undefined') return;
     this.bgmTimer = window.setInterval(() => {
-      if (!this.bgmEnabled || this.sfxMuted) return;
+      if (!this.bgmEnabled || this.sfxMuted || this.paused) return;
       const ctx = this.ctx;
-      if (!ctx || ctx.state !== 'running') return;
+      const dest = this.bgmBus ?? ctx?.destination;
+      if (!ctx || !dest || ctx.state !== 'running') return;
 
       const now = ctx.currentTime;
       const step = this.bgmStep % 16;
+      const tier = this.musicIntensity;
       this.bgmStep++;
 
-      // 1. Baixo square/saw filtrado (pulso drive 32-bit)
+      // Camada Base 1: Baixo saw filtrado (pulso drive 32-bit)
       const bassOsc = ctx.createOscillator();
       const bassFilter = ctx.createBiquadFilter();
       const bassGain = ctx.createGain();
       bassOsc.type = 'sawtooth';
-      bassOsc.frequency.setValueAtTime(BGM_BASS_NOTES[step], now);
+      const bassOct = tier >= 1 && step % 4 === 2 ? 2 : 1;
+      bassOsc.frequency.setValueAtTime(BGM_BASS_NOTES[step] * bassOct, now);
       bassFilter.type = 'lowpass';
-      bassFilter.frequency.setValueAtTime(step % 4 === 0 ? 520 : 340, now);
-      bassGain.gain.setValueAtTime(0.045, now);
+      bassFilter.frequency.setValueAtTime(
+        step % 4 === 0 ? 580 + tier * 140 : 340 + tier * 90,
+        now
+      );
+      bassGain.gain.setValueAtTime(0.052, now);
       bassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
       bassOsc.connect(bassFilter);
       bassFilter.connect(bassGain);
-      bassGain.connect(ctx.destination);
+      bassGain.connect(dest);
       bassOsc.start(now);
       bassOsc.stop(now + 0.115);
 
-      // 2. Arpejo chiptune sutil em colcheias
-      if (step % 2 === 0) {
+      // Camada Base 2: Arpejo chiptune
+      if (step % 2 === 0 || tier === 2) {
         const arpOsc = ctx.createOscillator();
         const arpGain = ctx.createGain();
         arpOsc.type = 'square';
         arpOsc.frequency.setValueAtTime(BGM_ARP_NOTES[step], now);
-        arpGain.gain.setValueAtTime(0.018, now);
-        arpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        arpGain.gain.setValueAtTime(tier === 2 ? 0.02 : 0.016, now);
+        arpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
         arpOsc.connect(arpGain);
-        arpGain.connect(ctx.destination);
+        arpGain.connect(dest);
         arpOsc.start(now);
-        arpOsc.stop(now + 0.095);
+        arpOsc.stop(now + 0.09);
       }
 
-      // 3. Kick grave nos tempos fortes (0, 4, 8, 12) + Hi-hat nos contratempo
+      // Camada Base 3: Kick + Hi-Hat
       if (step % 4 === 0) {
         const kOsc = ctx.createOscillator();
         const kGain = ctx.createGain();
         kOsc.type = 'sine';
-        kOsc.frequency.setValueAtTime(118, now);
+        kOsc.frequency.setValueAtTime(122, now);
         kOsc.frequency.exponentialRampToValueAtTime(38, now + 0.085);
-        kGain.gain.setValueAtTime(0.07, now);
+        kGain.gain.setValueAtTime(0.08, now);
         kGain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
         kOsc.connect(kGain);
-        kGain.connect(ctx.destination);
+        kGain.connect(dest);
         kOsc.start(now);
         kOsc.stop(now + 0.1);
-      } else if (step % 2 === 1) {
+      } else if (step % 2 === 1 || tier === 2) {
         const hh = ctx.createBufferSource();
         hh.buffer = this.getNoiseBuffer(ctx);
         const hp = ctx.createBiquadFilter();
         hp.type = 'highpass';
-        hp.frequency.setValueAtTime(6800, now);
+        hp.frequency.setValueAtTime(7200, now);
         const hg = ctx.createGain();
-        hg.gain.setValueAtTime(0.018, now);
-        hg.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+        hg.gain.setValueAtTime(step % 2 === 1 ? 0.02 : 0.011, now);
+        hg.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
         hh.connect(hp);
         hp.connect(hg);
-        hg.connect(ctx.destination);
+        hg.connect(dest);
         hh.start(now);
-        hh.stop(now + 0.035);
+        hh.stop(now + 0.034);
+      }
+
+      // Camada Vertical Tier 1+: Snare seca nos tempos 4 e 12 (combate aquecido!)
+      if (tier >= 1 && (step === 4 || step === 12)) {
+        const sn = ctx.createBufferSource();
+        sn.buffer = this.getNoiseBuffer(ctx);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(2100, now);
+        bp.Q.value = 1.2;
+        const sg = ctx.createGain();
+        sg.gain.setValueAtTime(0.048, now);
+        sg.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+        sn.connect(bp);
+        bp.connect(sg);
+        sg.connect(dest);
+        sn.start(now);
+        sn.stop(now + 0.08);
+      }
+
+      // Camada Vertical Tier 2: Lead heróico agudo para Chefes e Clímax!
+      if (tier === 2 && BGM_CLIMAX_LEAD[step] > 0) {
+        const lead = ctx.createOscillator();
+        const lg = ctx.createGain();
+        lead.type = 'triangle';
+        lead.frequency.setValueAtTime(BGM_CLIMAX_LEAD[step], now);
+        lg.gain.setValueAtTime(0.032, now);
+        lg.gain.exponentialRampToValueAtTime(0.001, now + 0.105);
+        lead.connect(lg);
+        lg.connect(dest);
+        lead.start(now);
+        lead.stop(now + 0.11);
       }
     }, 115);
   }
@@ -244,25 +416,28 @@ class VisceralSoundEngine {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
+    const dest = this.sfxBus ?? ctx.destination;
 
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'square';
-    osc.frequency.setValueAtTime(1320 * this.randPitch(0.03), now);
+    osc.frequency.setValueAtTime(1320 * this.randPitch(0.04), now);
     osc.frequency.exponentialRampToValueAtTime(660, now + 0.038);
     gain.gain.setValueAtTime(0.09, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.042);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(dest);
     osc.start(now);
     osc.stop(now + 0.045);
   }
 
   public playUiConfirm(): void {
+    this.vibrate(10);
     if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
+    const dest = this.sfxBus ?? ctx.destination;
 
     [587.33, 880, 1174.66].forEach((f, idx) => {
       const osc = ctx.createOscillator();
@@ -273,7 +448,7 @@ class VisceralSoundEngine {
       gain.gain.setValueAtTime(0.11, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(dest);
       osc.start(t);
       osc.stop(t + 0.2);
     });
@@ -284,123 +459,160 @@ class VisceralSoundEngine {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
+    const dest = this.sfxBus ?? ctx.destination;
 
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'square';
-    osc.frequency.setValueAtTime(440, now);
+    osc.frequency.setValueAtTime(440 * this.randPitch(0.03), now);
     osc.frequency.exponentialRampToValueAtTime(880, now + 0.07);
     gain.gain.setValueAtTime(0.07, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(dest);
     osc.start(now);
     osc.stop(now + 0.09);
   }
 
-  /**
-   * Whoosh de lâmina/garra no Startup com micro-variação de pitch
-   */
-  public playSwing(heavy: boolean, isFinisher = false): void {
-    if (this.tryPlaySample(isFinisher ? 'swing_finisher' : heavy ? 'swing_heavy' : 'swing_light', 0.36)) {
+  public playSwing(heavy: boolean, isFinisher = false, pan = 0): void {
+    if (
+      this.tryPlaySample(
+        isFinisher ? 'swing_finisher' : heavy ? 'swing_heavy' : 'swing_light',
+        0.36,
+        0.08,
+        pan
+      )
+    ) {
       return;
     }
-    if (this.sfxMuted) return;
+    if (this.sfxMuted || !this.claimVoice(0.22)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
     const p = this.randPitch(0.09);
+    const out = this.createPanNode(ctx, pan);
 
     const src = ctx.createBufferSource();
     src.buffer = this.getNoiseBuffer(ctx);
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.setValueAtTime((heavy ? 720 : 1850) * p, now);
-    bp.frequency.exponentialRampToValueAtTime((isFinisher ? 140 : heavy ? 210 : 480) * p, now + (isFinisher ? 0.19 : 0.11));
-    bp.Q.value = isFinisher ? 1.5 : 2.4;
+    bp.frequency.setValueAtTime((heavy ? 760 : 1920) * p, now);
+    bp.frequency.exponentialRampToValueAtTime(
+      (isFinisher ? 150 : heavy ? 220 : 510) * p,
+      now + (isFinisher ? 0.18 : 0.11)
+    );
+    bp.Q.value = isFinisher ? 1.5 : 2.3;
 
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(isFinisher ? 0.26 : heavy ? 0.2 : 0.14, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + (isFinisher ? 0.21 : 0.12));
+    gain.gain.setValueAtTime(isFinisher ? 0.25 : heavy ? 0.19 : 0.13, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (isFinisher ? 0.2 : 0.12));
 
     src.connect(bp);
     bp.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(out);
     src.start(now);
-    src.stop(now + 0.22);
+    src.stop(now + 0.21);
   }
 
   /**
-   * IMPACTO VISCERAL EM 3 CAMADAS + ESCALADA PENTATÔNICA DE COMBO!
-   * - Camada 1 (CRACK): estalo agudo instantâneo (2.8–5.2 kHz, 26ms)
-   * - Camada 2 (BODY): timbre lava/metal ou neon/plasma com pitch aleatório ±8%
-   * - Camada 3 (SUB-BASS): grave 95Hz -> 32Hz que dá peso tátil
-   * - Camada 4 (COMBO DOPAMINA): ping pentatônico subindo com o comboCount!
+   * IMPACTO VISCERAL 2.0 (FM + 3 Camadas Esculpidas em Frequência + Ducking + Estéreo)
    */
   public playHit(
     style: 'lava' | 'neon',
     heavy: boolean,
     comboCount = 1,
-    isFinisher = false
+    isFinisher = false,
+    pan = 0
   ): void {
-    this.vibrate(isFinisher ? 18 : heavy ? 14 : 7);
-    if (this.tryPlaySample(isFinisher ? 'hit_finisher' : heavy ? 'hit_heavy' : 'hit_light', 0.45)) {
+    this.vibrate(isFinisher ? 20 : heavy ? 13 : 7);
+    if (heavy || isFinisher) {
+      this.duckBgm(isFinisher ? 0.24 : 0.42, 0.08, 0.24);
+    }
+    if (
+      this.tryPlaySample(
+        isFinisher ? 'hit_finisher' : heavy ? 'hit_heavy' : 'hit_light',
+        0.45,
+        0.08,
+        pan
+      )
+    ) {
       return;
     }
-    if (this.sfxMuted) return;
+    if (this.sfxMuted || !this.claimVoice(0.26, heavy || isFinisher)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
     const pitch = this.randPitch(0.08);
-    const power = isFinisher ? 1.32 : heavy ? 1.15 : 0.85;
+    const power = isFinisher ? 1.32 : heavy ? 1.14 : 0.86;
+    const out = this.createPanNode(ctx, pan);
 
-    // CAMADA 1: CRACK (Estalo agudo nos primeiros 28ms)
+    // 1. TRANSIENT / CRACK (3.2–5.2 kHz, 28ms -> resposta tátil de 50ms)
     const crackNoise = ctx.createBufferSource();
     crackNoise.buffer = this.getNoiseBuffer(ctx);
     const hp = ctx.createBiquadFilter();
     hp.type = 'highpass';
-    hp.frequency.setValueAtTime((style === 'neon' ? 3200 : 2200) * pitch, now);
+    hp.frequency.setValueAtTime((style === 'neon' ? 3500 : 2600) * pitch, now);
     const crackGain = ctx.createGain();
-    crackGain.gain.setValueAtTime(0.26 * power, now);
-    crackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+    crackGain.gain.setValueAtTime(0.28 * power, now);
+    crackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
     crackNoise.connect(hp);
     hp.connect(crackGain);
-    crackGain.connect(ctx.destination);
+    crackGain.connect(out);
     crackNoise.start(now);
-    crackNoise.stop(now + 0.036);
+    crackNoise.stop(now + 0.034);
 
-    // CAMADA 2: BODY (Carne / Metal / Plasma)
-    const bodyOsc = ctx.createOscillator();
-    const bodyFilter = ctx.createBiquadFilter();
+    // 2. CHARACTER FM (Modulador FM -> Portadora metálica/plasma + corte de lama 280 Hz!)
+    const modOsc = ctx.createOscillator();
+    const modGain = ctx.createGain();
+    const carrier = ctx.createOscillator();
+    const mudCut = ctx.createBiquadFilter();
     const bodyGain = ctx.createGain();
-    bodyOsc.type = style === 'lava' ? 'sawtooth' : 'square';
-    bodyOsc.frequency.setValueAtTime((style === 'lava' ? 210 : 420) * pitch, now);
-    bodyOsc.frequency.exponentialRampToValueAtTime((style === 'lava' ? 58 : 115) * pitch, now + (isFinisher ? 0.16 : 0.1));
-    bodyFilter.type = 'bandpass';
-    bodyFilter.frequency.setValueAtTime(style === 'lava' ? 920 : 1650, now);
-    bodyFilter.Q.value = 1.6;
+
+    carrier.type = style === 'lava' ? 'sawtooth' : 'triangle';
+    const baseFreq = (style === 'lava' ? 230 : 460) * pitch;
+    carrier.frequency.setValueAtTime(baseFreq, now);
+    carrier.frequency.exponentialRampToValueAtTime(
+      (style === 'lava' ? 68 : 135) * pitch,
+      now + (isFinisher ? 0.16 : 0.1)
+    );
+
+    modOsc.type = 'sine';
+    modOsc.frequency.setValueAtTime(baseFreq * (style === 'lava' ? 1.414 : 2.75), now);
+    modGain.gain.setValueAtTime((style === 'lava' ? 180 : 320) * power, now);
+    modGain.gain.exponentialRampToValueAtTime(1, now + 0.09);
+
+    mudCut.type = 'peaking';
+    mudCut.frequency.value = 300;
+    mudCut.Q.value = 1.4;
+    mudCut.gain.value = -7;
+
     bodyGain.gain.setValueAtTime(0.2 * power, now);
     bodyGain.gain.exponentialRampToValueAtTime(0.001, now + (isFinisher ? 0.17 : 0.11));
-    bodyOsc.connect(bodyFilter);
-    bodyFilter.connect(bodyGain);
-    bodyGain.connect(ctx.destination);
-    bodyOsc.start(now);
-    bodyOsc.stop(now + 0.18);
 
-    // CAMADA 3: SUB-BASS THUMP (Peso físico no peito/alto-falantes)
+    modOsc.connect(modGain);
+    modGain.connect(carrier.frequency);
+    carrier.connect(mudCut);
+    mudCut.connect(bodyGain);
+    bodyGain.connect(out);
+    modOsc.start(now);
+    carrier.start(now);
+    modOsc.stop(now + 0.18);
+    carrier.stop(now + 0.18);
+
+    // 3. SUB-BASS BODY (mono abaixo de 150 Hz para máximo punch sem cancelamento de fase!)
     const subOsc = ctx.createOscillator();
     const subGain = ctx.createGain();
     subOsc.type = 'sine';
-    subOsc.frequency.setValueAtTime(isFinisher ? 112 : heavy ? 96 : 84, now);
-    subOsc.frequency.exponentialRampToValueAtTime(30, now + (isFinisher ? 0.22 : 0.13));
-    subGain.gain.setValueAtTime(0.28 * power, now);
+    subOsc.frequency.setValueAtTime(isFinisher ? 108 : heavy ? 92 : 80, now);
+    subOsc.frequency.exponentialRampToValueAtTime(34, now + (isFinisher ? 0.22 : 0.13));
+    subGain.gain.setValueAtTime(0.29 * power, now);
     subGain.gain.exponentialRampToValueAtTime(0.001, now + (isFinisher ? 0.24 : 0.14));
     subOsc.connect(subGain);
-    subGain.connect(ctx.destination);
+    subGain.connect(this.sfxBus ?? ctx.destination);
     subOsc.start(now);
     subOsc.stop(now + 0.25);
 
-    // CAMADA 4: ESCALADA PENTATÔNICA DE COMBO (Euforia progressiva!)
+    // 4. SWEETENER PENTATÔNICO DE COMBO (Dopamina progressiva!)
     if (comboCount >= 2) {
       const idx = Math.min(PENTATONIC_HZ.length - 1, comboCount - 2);
       const pingOsc = ctx.createOscillator();
@@ -410,21 +622,27 @@ class VisceralSoundEngine {
       pingGain.gain.setValueAtTime(Math.min(0.14, 0.055 + comboCount * 0.006), now + 0.01);
       pingGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
       pingOsc.connect(pingGain);
-      pingGain.connect(ctx.destination);
+      pingGain.connect(out);
       pingOsc.start(now + 0.01);
       pingOsc.stop(now + 0.15);
     }
   }
 
-  public playSpecial(style: 'lava' | 'neon', tier: 1 | 2 | 3, overdrive = false): void {
+  public playSpecial(
+    style: 'lava' | 'neon',
+    tier: 1 | 2 | 3,
+    overdrive = false,
+    pan = 0
+  ): void {
     this.vibrate(tier === 3 || overdrive ? [16, 20, 28] : 14);
-    if (this.sfxMuted) return;
+    this.duckBgm(tier === 3 || overdrive ? 0.2 : 0.45, 0.18, 0.36);
+    if (this.sfxMuted || !this.claimVoice(0.55, true)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
     const p = this.randPitch(0.05);
+    const out = this.createPanNode(ctx, pan);
 
-    // Sub-bass de carga/disparo
     const sub = ctx.createOscillator();
     const subG = ctx.createGain();
     sub.type = 'sine';
@@ -433,11 +651,10 @@ class VisceralSoundEngine {
     subG.gain.setValueAtTime(overdrive ? 0.34 : 0.24, now);
     subG.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
     sub.connect(subG);
-    subG.connect(ctx.destination);
+    subG.connect(this.sfxBus ?? ctx.destination);
     sub.start(now);
     sub.stop(now + 0.44);
 
-    // Feixe / energia assinatura
     const osc = ctx.createOscillator();
     const osc2 = ctx.createOscillator();
     const filter = ctx.createBiquadFilter();
@@ -470,13 +687,12 @@ class VisceralSoundEngine {
     osc.connect(filter);
     osc2.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(out);
     osc.start(now);
     osc2.start(now);
     osc.stop(now + 0.52);
     osc2.stop(now + 0.52);
 
-    // Estalo elétrico extra no Overdrive!
     if (overdrive) {
       [1046.5, 1318.5, 1567.98].forEach((f, i) => {
         const o = ctx.createOscillator();
@@ -487,21 +703,117 @@ class VisceralSoundEngine {
         g.gain.setValueAtTime(0.09, t);
         g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
         o.connect(g);
-        g.connect(ctx.destination);
+        g.connect(out);
         o.start(t);
         o.stop(t + 0.15);
       });
     }
   }
 
-  public playDash(): void {
+  /**
+   * Stinger cinematográfico de Super-Flash (Ultimate / Overdrive — Skill game-cinematic-storyboard)
+   */
+  public playSuperFlash(): void {
+    this.vibrate([12, 18, 32]);
+    this.duckBgm(0.14, 0.28, 0.38);
     if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
-    const p = this.randPitch(0.07);
+    const dest = this.sfxBus ?? ctx.destination;
 
-    // Ruído curto + varredura rápida de ar
+    const sweep = ctx.createOscillator();
+    const sg = ctx.createGain();
+    sweep.type = 'sawtooth';
+    sweep.frequency.setValueAtTime(220, now);
+    sweep.frequency.exponentialRampToValueAtTime(1760, now + 0.18);
+    sg.gain.setValueAtTime(0.16, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    sweep.connect(sg);
+    sg.connect(dest);
+    sweep.start(now);
+    sweep.stop(now + 0.28);
+
+    const boom = ctx.createOscillator();
+    const bg = ctx.createGain();
+    boom.type = 'sine';
+    boom.frequency.setValueAtTime(140, now + 0.06);
+    boom.frequency.exponentialRampToValueAtTime(28, now + 0.36);
+    bg.gain.setValueAtTime(0.32, now + 0.06);
+    bg.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    boom.connect(bg);
+    bg.connect(dest);
+    boom.start(now + 0.06);
+    boom.stop(now + 0.4);
+  }
+
+  /**
+   * Stinger de entrada de Chefe (alarme grave + trompa sintética)
+   */
+  public playBossIntro(): void {
+    this.vibrate([22, 35, 35]);
+    this.duckBgm(0.22, 0.45, 0.5);
+    if (this.sfxMuted) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const dest = this.sfxBus ?? ctx.destination;
+
+    [110, 103.83].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const f = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      const t = now + i * 0.22;
+      osc.frequency.setValueAtTime(freq, t);
+      f.type = 'lowpass';
+      f.frequency.setValueAtTime(780, t);
+      f.frequency.exponentialRampToValueAtTime(220, t + 0.38);
+      g.gain.setValueAtTime(0.2, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+      osc.connect(f);
+      f.connect(g);
+      g.connect(dest);
+      osc.start(t);
+      osc.stop(t + 0.42);
+    });
+  }
+
+  /**
+   * Esquiva Perfeita (Just-Evade — Skill core-game-mechanics-designer!)
+   */
+  public playPerfectDodge(pan = 0): void {
+    this.vibrate(14);
+    this.duckBgm(0.35, 0.1, 0.22);
+    if (this.sfxMuted) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const out = this.createPanNode(ctx, pan);
+
+    [880, 1318.51, 1760].forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      const t = now + idx * 0.028;
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.13, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t);
+      osc.stop(t + 0.18);
+    });
+  }
+
+  public playDash(pan = 0): void {
+    if (this.sfxMuted || !this.claimVoice(0.14)) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const p = this.randPitch(0.07);
+    const out = this.createPanNode(ctx, pan);
+
     const src = ctx.createBufferSource();
     src.buffer = this.getNoiseBuffer(ctx);
     const bp = ctx.createBiquadFilter();
@@ -513,7 +825,7 @@ class VisceralSoundEngine {
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
     src.connect(bp);
     bp.connect(g);
-    g.connect(ctx.destination);
+    g.connect(out);
     src.start(now);
     src.stop(now + 0.13);
 
@@ -525,16 +837,18 @@ class VisceralSoundEngine {
     og.gain.setValueAtTime(0.11, now);
     og.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
     osc.connect(og);
-    og.connect(ctx.destination);
+    og.connect(out);
     osc.start(now);
     osc.stop(now + 0.12);
   }
 
   public playLootPickup(kind: 'health_heart' | 'energy_orb'): void {
+    this.vibrate(8);
     if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
+    const dest = this.sfxBus ?? ctx.destination;
     const notes = kind === 'health_heart' ? [523.25, 659.25, 1046.5] : [659.25, 880, 1318.51];
     notes.forEach((f, i) => {
       const o = ctx.createOscillator();
@@ -545,17 +859,19 @@ class VisceralSoundEngine {
       g.gain.setValueAtTime(0.11, t);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
       o.connect(g);
-      g.connect(ctx.destination);
+      g.connect(dest);
       o.start(t);
       o.stop(t + 0.18);
     });
   }
 
   public playWaveClear(): void {
+    this.duckBgm(0.32, 0.22, 0.35);
     if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
+    const dest = this.sfxBus ?? ctx.destination;
     [440, 554.37, 659.25, 880].forEach((freq, i) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -565,23 +881,21 @@ class VisceralSoundEngine {
       gain.gain.setValueAtTime(0.14, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(dest);
       osc.start(t);
       osc.stop(t + 0.34);
     });
   }
 
-  /**
-   * Drop cinematográfico de Slow-Motion no K.O. ou morte de Chefe!
-   */
   public playKo(victory: boolean): void {
     this.vibrate([25, 30, 45]);
+    this.duckBgm(0.12, 0.5, 0.65);
     if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
+    const dest = this.sfxBus ?? ctx.destination;
 
-    // Impacto Sub-Bass Slow-Mo Drop (120Hz -> 24Hz em 0.55s!)
     const drop = ctx.createOscillator();
     const dropG = ctx.createGain();
     drop.type = 'sine';
@@ -590,11 +904,10 @@ class VisceralSoundEngine {
     dropG.gain.setValueAtTime(0.36, now);
     dropG.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
     drop.connect(dropG);
-    dropG.connect(ctx.destination);
+    dropG.connect(dest);
     drop.start(now);
     drop.stop(now + 0.6);
 
-    // Fanfarra ou acorde de K.O.
     const seq = victory ? [523.25, 659.25, 783.99, 1046.5] : [293.66, 246.94, 196, 130.81];
     seq.forEach((f, idx) => {
       const osc = ctx.createOscillator();
@@ -605,7 +918,7 @@ class VisceralSoundEngine {
       gain.gain.setValueAtTime(0.15, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(dest);
       osc.start(t);
       osc.stop(t + 0.46);
     });

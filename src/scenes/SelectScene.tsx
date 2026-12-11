@@ -110,9 +110,9 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
     }
   };
 
-  const handleLockedSlotClick = (packCode: string, packTitle: string) => {
+  const handleLockedSlotClick = (packCode: string, packTitle: string, visualDna: string) => {
     soundEngine.playUiClick();
-    setStatusNotice(`◆ ${packCode} · ${packTitle} — NOVO LUTADOR EM PRODUÇÃO`);
+    setStatusNotice(`◆ ${packCode} · ${packTitle} — ${visualDna}`);
   };
 
   return (
@@ -301,8 +301,8 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                           key={`${pack.id}-locked-${slotIdx}`}
                           type="button"
                           className="bbtag-portrait-slot is-locked"
-                          onClick={() => handleLockedSlotClick(pack.code, pack.title)}
-                          title={`${pack.code} · ${pack.title} (Em breve)`}
+                          onClick={() => handleLockedSlotClick(pack.code, pack.title, pack.visualDna)}
+                          title={`${pack.code} · ${pack.title} — ${pack.biomeRule}`}
                         >
                           <span className="bbtag-diamond" style={{ color: pack.bannerAccent }}>
                             ◆

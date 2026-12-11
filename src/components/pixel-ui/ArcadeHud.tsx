@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import type { CombatSnapshot, HordeUpgradeId } from '../../types/game';
 import { CHARACTERS_DB } from '../../data/charactersDb';
 import { PixelEnergyBar, PixelHealthBar } from './PixelStatusBars';
@@ -6,22 +6,23 @@ import { soundEngine } from '../../audio/soundEngine';
 
 interface ArcadeHudProps {
   snapshot: CombatSnapshot;
+  isPaused: boolean;
+  onTogglePause: () => void;
   onMoveP1: (dir: number) => void;
   onActionP1: (action: 'jump' | 'attack' | 'dash' | 'special1' | 'special2' | 'special3') => void;
   onChooseUpgrade: (id: HordeUpgradeId) => void;
-  onExit: () => void;
 }
 
 export const ArcadeHud: React.FC<ArcadeHudProps> = ({
   snapshot,
+  isPaused,
+  onTogglePause,
   onMoveP1,
   onActionP1,
   onChooseUpgrade,
-  onExit,
 }) => {
-  const [muted, setMuted] = useState(soundEngine.isMuted());
-  const [bgmOn, setBgmOn] = useState(soundEngine.isBgmEnabled());
   const p1Spec = CHARACTERS_DB[snapshot.p1.characterId];
+  const p1Critical = snapshot.p1.hp > 0 && snapshot.p1.hp <= snapshot.p1.maxHp * 0.28;
 
   const mins = String(Math.floor(snapshot.matchSeconds / 60)).padStart(2, '0');
   const secs = String(Math.floor(snapshot.matchSeconds % 60)).padStart(2, '0');
@@ -32,7 +33,12 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
 
   return (
     <div className="hud-layer">
-      {/* TOP BAR: Coração Rubi + Orbe Energia + Placar / Rival */}
+      {/* Alerta diegético de HP Crítico nas bordas (Tier 1 Survival — Skill game-ui-ux-designer) */}
+      {p1Critical && !snapshot.outcome && (
+        <div className="hud-critical-vignette" aria-hidden="true" />
+      )}
+
+      {/* TOP BAR: Hierarquia Tier 1 (HP/Energia) + Centro limpo (Placar + PAUSE instantâneo) */}
       <div className="hud-top">
         <div className="hud-meter-block">
           <PixelHealthBar
@@ -54,7 +60,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           )}
         </div>
 
-        {/* Center Arcade Counter */}
+        {/* Center Arcade Counter + Instant Pause (sem poluição de 3 botões no topo) */}
         <div className="hud-center-box">
           {snapshot.mode === 'horde' ? (
             <>
@@ -79,27 +85,13 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           <div className="hud-mini-actions">
             <button
               type="button"
-              className="hud-tiny-btn"
-              onClick={() => setBgmOn(soundEngine.toggleBgm())}
-            >
-              {bgmOn ? 'BGM:ON' : 'BGM:OFF'}
-            </button>
-            <button
-              type="button"
-              className="hud-tiny-btn"
-              onClick={() => setMuted(soundEngine.toggleMute())}
-            >
-              {muted ? 'SFX:OFF' : 'SFX:ON'}
-            </button>
-            <button
-              type="button"
-              className="hud-tiny-btn"
+              className="hud-tiny-btn is-pause"
               onClick={() => {
                 soundEngine.playUiClick();
-                onExit();
+                onTogglePause();
               }}
             >
-              MENU
+              {isPaused ? '▶ PLAY' : 'II PAUSE'}
             </button>
           </div>
         </div>
@@ -126,7 +118,10 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             <div className="font-arcade" style={{ fontSize: '7.5px', color: '#84fff2' }}>
               {snapshot.horde.stageName}
             </div>
-            <div className="font-arcade" style={{ fontSize: '8px', color: '#ffd166', marginTop: '3px' }}>
+            <div
+              className="font-arcade"
+              style={{ fontSize: '8px', color: '#ffd166', marginTop: '3px' }}
+            >
               RESTANTES: {snapshot.horde.remainingEnemies}
             </div>
           </div>
@@ -136,18 +131,23 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
       {/* Wave Banner */}
       {snapshot.mode === 'horde' &&
         snapshot.horde.bannerTimer > 0 &&
-        !snapshot.horde.pendingUpgrade && (
-          <div className="hud-banner">{snapshot.horde.bannerText}</div>
-        )}
+        !snapshot.horde.pendingUpgrade &&
+        !isPaused && <div className="hud-banner">{snapshot.horde.bannerText}</div>}
 
-      {/* REST BEAT UPGRADE MODAL (entre Fases do Modo Horda — Skill game-design!) */}
-      {snapshot.mode === 'horde' && snapshot.horde.pendingUpgrade && (
+      {/* REST BEAT UPGRADE MODAL (entre Fases do Modo Horda) */}
+      {snapshot.mode === 'horde' && snapshot.horde.pendingUpgrade && !isPaused && (
         <div className="outcome-backdrop">
           <div className="arcane-panel" style={{ maxWidth: '90%' }}>
-            <div className="font-arcade" style={{ fontSize: '12px', color: '#ffd166', textShadow: '2px 2px 0 #000' }}>
+            <div
+              className="font-arcade"
+              style={{ fontSize: '12px', color: '#ffd166', textShadow: '2px 2px 0 #000' }}
+            >
               FASE CONCLUÍDA! ESCOLHA SUA BÊNÇÃO
             </div>
-            <div className="font-pixel" style={{ fontSize: '13px', color: '#e5d8ff', marginTop: '4px' }}>
+            <div
+              className="font-pixel"
+              style={{ fontSize: '13px', color: '#e5d8ff', marginTop: '4px' }}
+            >
               RESPIRO TÁTICO ANTES DO PRÓXIMO BIOMA
             </div>
             <div className="upgrade-grid">
@@ -172,7 +172,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
         </div>
       )}
 
-      {/* BOTTOM TOUCH & SKILL DECK */}
+      {/* BOTTOM TOUCH & SKILL DECK (Safe-Area Aware — Skill responsive-game-hud-canvas) */}
       <div className="hud-bottom">
         <div className="touch-dpad">
           <button
@@ -244,7 +244,9 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
               <button
                 key={sp.id}
                 type="button"
-                className={`px-skill-btn ${snapshot.p1.overdriveReady && cd <= 0.05 ? 'is-overdrive-btn' : ''}`}
+                className={`px-skill-btn ${
+                  snapshot.p1.overdriveReady && cd <= 0.05 ? 'is-overdrive-btn' : ''
+                }`}
                 style={{ borderColor: cd <= 0.05 ? sp.primaryColor : '#5e6880' }}
                 onPointerDown={(e) => {
                   e.preventDefault();

@@ -602,6 +602,7 @@ class SpriteNormalizerPipeline {
   }
 
   private paletteFrameCache = new Map<string, HTMLCanvasElement>();
+  private readonly maxPaletteCacheEntries = 160;
 
   public getPalettedFrame(
     id: CharacterId,
@@ -618,7 +619,12 @@ class SpriteNormalizerPipeline {
 
     const key = `${id}:${state}:${frameIndex}:${palette}`;
     const cached = this.paletteFrameCache.get(key);
-    if (cached) return cached;
+    if (cached) {
+      // Atualiza recência no cache LRU (Skill mobile-game-engineer)
+      this.paletteFrameCache.delete(key);
+      this.paletteFrameCache.set(key, cached);
+      return cached;
+    }
 
     const palSpec = getPaletteSpec(palette);
     const [out, ctx] = makePixelCanvas(frame.canvas.width, frame.canvas.height);
@@ -626,6 +632,13 @@ class SpriteNormalizerPipeline {
     ctx.filter = palSpec.filterCss;
     ctx.drawImage(frame.canvas, 0, 0);
     ctx.filter = 'none';
+
+    if (this.paletteFrameCache.size >= this.maxPaletteCacheEntries) {
+      const oldestKey = this.paletteFrameCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.paletteFrameCache.delete(oldestKey);
+      }
+    }
     this.paletteFrameCache.set(key, out);
     return out;
   }

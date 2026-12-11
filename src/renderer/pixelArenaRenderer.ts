@@ -184,10 +184,16 @@ export class PixelArenaRenderer {
       ctx.fillStyle = col;
       ctx.fillRect(0, y0, LOGICAL_WIDTH, bandH + 1);
       if (i > 0) {
+        // 2x2 Ordered Bayer Dithering (Skill pixel-art-retro-concept-art)
         ctx.fillStyle = pal.skyBands[i - 1];
-        for (let x = 0; x < LOGICAL_WIDTH; x += 2) {
-          ctx.fillRect(x, y0, 1, 1);
-          ctx.fillRect(x + 1, y0 + 1, 1, 1);
+        for (let dy = 0; dy < 4; dy++) {
+          for (let x = 0; x < LOGICAL_WIDTH; x++) {
+            const bayer = ((x & 1) * 2 + (dy & 1)) * 0.25;
+            const threshold = 1 - (dy + 0.5) / 4;
+            if (bayer < threshold) {
+              ctx.fillRect(x, y0 + dy, 1, 1);
+            }
+          }
         }
       }
     });
@@ -441,14 +447,15 @@ export class PixelArenaRenderer {
     cameraX: number,
     dt: number,
     theme: ArenaTheme,
-    shadows: PixelShadowSpec[]
+    shadows: PixelShadowSpec[],
+    cameraY = 0
   ): void {
     this.ensureThemeBaked(theme);
     this.animTime += dt;
     ctx.imageSmoothingEnabled = false;
     const pal = BIOMES[theme];
 
-    // Camada 0: Céu + Astro
+    // Camada 0: Céu + Astro (Ultra-Background)
     if (this.skyLayer) ctx.drawImage(this.skyLayer, 0, 0);
 
     // Estrelas cintilantes 1px
@@ -458,25 +465,28 @@ export class PixelArenaRenderer {
       ctx.fillRect(s.x, s.y, 1, 1);
     }
 
-    // Camada 1: Silhuetas Distantes (0.08x)
+    // Camada 1: Silhuetas Distantes (0.08x X / 0.06x Y)
     if (this.farLayer) {
       const ms = this.farLayer.width - LOGICAL_WIDTH;
       const x = Math.round(Math.max(-ms, Math.min(0, -ms * 0.5 - cameraX * 0.08)));
-      ctx.drawImage(this.farLayer, x, 0);
+      const y = Math.round(-cameraY * 0.06);
+      ctx.drawImage(this.farLayer, x, y);
     }
 
-    // Camada 2: Arquitetura / Cristais Médios (0.24x)
+    // Camada 2: Arquitetura / Cristais Médios (0.24x X / 0.14x Y)
     if (this.midLayer) {
       const ms = this.midLayer.width - LOGICAL_WIDTH;
       const x = Math.round(Math.max(-ms, Math.min(0, -ms * 0.5 - cameraX * 0.24)));
-      ctx.drawImage(this.midLayer, x, 0);
+      const y = Math.round(-cameraY * 0.14);
+      ctx.drawImage(this.midLayer, x, y);
     }
 
-    // Camada 3: Plano Médio Próximo (0.50x)
+    // Camada 3: Plano Médio Próximo (0.50x X / 0.26x Y)
     if (this.nearLayer) {
       const ms = this.nearLayer.width - LOGICAL_WIDTH;
       const x = Math.round(Math.max(-ms, Math.min(0, -ms * 0.5 - cameraX * 0.5)));
-      ctx.drawImage(this.nearLayer, x, 0);
+      const y = Math.round(-cameraY * 0.26);
+      ctx.drawImage(this.nearLayer, x, y);
     }
 
     // Camada 4: Piso da Arena Reflexivo com Rim Light (1.00x)
@@ -488,11 +498,12 @@ export class PixelArenaRenderer {
     ctx.fillStyle = pal.floorDark;
     ctx.fillRect(0, GROUND_Y + 36, LOGICAL_WIDTH, fh - 36);
 
-    // Linha de luz de recorte no horizonte do piso
-    ctx.fillStyle = pal.rimLine;
+    // Linha de luz de recorte no horizonte do piso (Color-Cycling sutil)
+    const cyclePulse = Math.sin(this.animTime * 4) > 0;
+    ctx.fillStyle = cyclePulse ? pal.rimLine : pal.accent1;
     ctx.fillRect(0, GROUND_Y, LOGICAL_WIDTH, 2);
 
-    // Reflexos horizontais dithered no piso molhado/pedra (ref. 693382e7)
+    // Reflexos horizontais dithered no piso molhado/pedra
     const shimmer = Math.round(Math.sin(this.animTime * 3) * 4);
     ctx.fillStyle = pal.floorReflect;
     ctx.globalAlpha = 0.22;
@@ -509,7 +520,7 @@ export class PixelArenaRenderer {
       ctx.fillStyle = '#070611';
       ctx.fillRect(sx, GROUND_Y + 2, 2, 12);
       ctx.fillRect(sx + 20, GROUND_Y + 16, 2, 20);
-      ctx.fillStyle = pal.accent1;
+      ctx.fillStyle = cyclePulse ? pal.accent1 : pal.accent2;
       ctx.globalAlpha = 0.4;
       ctx.fillRect(sx + 2, GROUND_Y + 4, 2, 5);
       ctx.globalAlpha = 1;
@@ -533,22 +544,27 @@ export class PixelArenaRenderer {
   }
 
   /**
-   * Camadas 6 & 7: Foreground Parallax (1.34x) + Partículas atmosféricas 1px-2px
+   * Camadas 6 & 7: Foreground Parallax Multi-Eixo (1.34x X / 0.38x Y) + Partículas atmosféricas
    */
   public renderForegroundParallax(
     ctx: CanvasRenderingContext2D,
     cameraX: number,
-    dt: number
+    dt: number,
+    cameraY = 0,
+    lowFx = false
   ): void {
     ctx.imageSmoothingEnabled = false;
 
     if (this.foregroundLayer) {
       const ms = this.foregroundLayer.width - LOGICAL_WIDTH;
       const fx = Math.round(Math.max(-ms, Math.min(0, -ms * 0.5 - cameraX * 1.34)));
-      ctx.drawImage(this.foregroundLayer, fx, 0);
+      const fy = Math.round(-cameraY * 0.38);
+      ctx.drawImage(this.foregroundLayer, fx, fy);
     }
 
-    for (const p of this.spores) {
+    const step = lowFx ? 2 : 1;
+    for (let i = 0; i < this.spores.length; i += step) {
+      const p = this.spores[i];
       p.phase += dt * 2.5;
       p.x += (p.vx + Math.sin(p.phase) * 9) * dt;
       p.y += p.vy * dt;

@@ -118,15 +118,28 @@ export class PixelCombatEngine {
   private p1CoyoteTimer = 0;
   private p2CoyoteTimer = 0;
 
-  // Câmera, Hitstop escalonado, Screen Shake, Zoom Punch e Slow-Mo de K.O.
+  // Câmera, Hitstop escalonado, Screen Shake, Zoom Punch, Cinema e Slow-Mo de K.O.
   private cameraX = 0;
+  private cameraY = 0;
   private hitstopFrames = 0;
   private shakeFrames = 0;
   private shakeIntensity = 0;
   private zoomPunch = 0;
   private slowMoTimer = 0;
   private koFlashFrames = 0;
+  private superFlashFrames = 0;
+  private superFlashColor = '#FF2A9D';
+  private superFlashLabel = '';
+  private superFlashX = 0;
+  private bossIntroTimer = 0;
+  private bossIntroTitle = '';
   private activeOverdriveCast = new Set<string>();
+
+  // Controle de Pause, Acessibilidade e Modo Economia Mobile
+  private paused = false;
+  private screenShakeEnabled = true;
+  private lowFxMode = false;
+  private lowHpPulseAccum = 0;
 
   private matchSeconds = 0;
   private p1Combo = 0;
@@ -277,11 +290,37 @@ export class PixelCombatEngine {
   }
 
   public stop(): void {
+    soundEngine.setPaused(false);
     soundEngine.endBattleBgm();
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+  }
+
+  public setPaused(paused: boolean): void {
+    this.paused = paused;
+    soundEngine.setPaused(paused);
+    if (!paused) {
+      this.lastTimestamp = performance.now();
+      this.accumulatorMs = 0;
+    }
+  }
+
+  public setScreenShakeEnabled(enabled: boolean): void {
+    this.screenShakeEnabled = enabled;
+    if (!enabled) {
+      this.shakeFrames = 0;
+      this.shakeIntensity = 0;
+    }
+  }
+
+  public setLowFxMode(enabled: boolean): void {
+    this.lowFxMode = enabled;
+  }
+
+  private getSpatialPan(worldX: number): number {
+    return Math.max(-0.85, Math.min(0.85, (worldX - this.cameraX) / 280));
   }
 
   public setMoveX(player: 'p1' | 'p2', moveX: number): void {
@@ -296,6 +335,7 @@ export class PixelCombatEngine {
     player: 'p1' | 'p2',
     action: 'jump' | 'attack' | 'dash' | 'special1' | 'special2' | 'special3'
   ): void {
+    if (this.paused) return;
     const target = player === 'p1' ? this.p1Input : this.p2Input;
     target[action] = INPUT_BUFFER_SEC;
   }
@@ -318,9 +358,14 @@ export class PixelCombatEngine {
   }
 
   private fixedUpdate(rawDt: number): void {
-    // Decaimento suave do Zoom Punch e flash de K.O.
+    // Pause instantâneo (congelamento absoluto sem drift de timers — Skill game-ui-ux-designer)
+    if (this.paused) return;
+
+    // Decaimento suave do Zoom Punch, Super-Flash, Boss Intro e flash de K.O.
     if (this.zoomPunch > 0) this.zoomPunch = Math.max(0, this.zoomPunch - rawDt * 0.24);
     if (this.koFlashFrames > 0) this.koFlashFrames -= 1;
+    if (this.superFlashFrames > 0) this.superFlashFrames -= 1;
+    if (this.bossIntroTimer > 0) this.bossIntroTimer = Math.max(0, this.bossIntroTimer - rawDt);
 
     // Pausa limpa no Rest Beat de Escolha de Upgrade
     if (this.stageManager.pendingStageUpgrade) {
@@ -328,11 +373,41 @@ export class PixelCombatEngine {
       return;
     }
 
-    // Slow-Motion cinematográfico (0.28x) ao dar K.O. ou derrotar Chefe!
+    // Slow-Motion cinematográfico (0.28x) ao dar K.O., Esquiva Perfeita ou derrotar Chefe!
     let dt = rawDt;
     if (this.slowMoTimer > 0) {
       this.slowMoTimer = Math.max(0, this.slowMoTimer - rawDt);
       dt = rawDt * 0.28;
+    }
+
+    // Parallax vertical sutil acompanhando saltos (Skill parallax-depth-specialist)
+    const targetCamY = Math.max(-22, Math.min(0, this.p1.y * 0.22));
+    this.cameraY += (targetCamY - this.cameraY) * Math.min(1, rawDt * 8);
+
+    // Intensidade adaptativa vertical da BGM (0 = base, 1 = combate/combo, 2 = chefe/clímax)
+    const hasBossAlive = this.enemies.some((e) => e.isBoss && e.state !== 'death');
+    const p1Critical = this.p1.hp > 0 && this.p1.hp <= this.p1.maxHp * 0.28;
+    soundEngine.setMusicIntensity(
+      hasBossAlive || p1Critical || this.p1Combo >= 10
+        ? 2
+        : this.p1Combo >= 4 || this.config.mode === 'fight'
+          ? 1
+          : 0
+    );
+
+    // Linguagem corporal de sobrevivência quando HP crítico (Skill acting-alfie-allen)
+    if (p1Critical && !this.lowFxMode && this.p1.state !== 'death') {
+      this.lowHpPulseAccum += rawDt;
+      if (this.lowHpPulseAccum >= 0.42) {
+        this.lowHpPulseAccum = 0;
+        this.vfx.spawnBurst(
+          Math.round(this.p1.x),
+          Math.round(this.p1.y - 38),
+          '#FF3864',
+          '#FFD166',
+          2
+        );
+      }
     }
 
     if (this.outcome) {
@@ -563,7 +638,30 @@ export class PixelCombatEngine {
     actor.invulnFrames = Math.round(spec.dashDuration * 60) + 4;
     this.setActorState(actor, 'dash', true);
     this.pushAfterimage(actor);
-    soundEngine.playDash();
+
+    const pan = this.getSpatialPan(actor.x);
+    // ESQUIVA PERFEITA (Just-Evade — Skill core-game-mechanics-designer: risco voluntário recompensado!)
+    const foes = actor.team === 'p1' ? this.enemies : [this.p1];
+    const meleeThreat = foes.some(
+      (f) =>
+        f.state !== 'death' &&
+        (f.state === 'attack' || f.state.startsWith('special')) &&
+        Math.abs(f.x - actor.x) <= 118
+    );
+    const projThreat = this.vfx.projectiles.some(
+      (p) => p.team !== actor.team && Math.abs(p.x - actor.x) <= 88
+    );
+
+    if (meleeThreat || projThreat) {
+      actor.energy = Math.min(actor.maxEnergy, actor.energy + 22);
+      actor.invulnFrames += 8;
+      this.slowMoTimer = Math.max(this.slowMoTimer, 0.14);
+      this.vfx.spawnBurst(Math.round(actor.x), Math.round(actor.y - 32), '#54FFE8', '#FFFFFF', 10);
+      this.vfx.spawnDamageNumber(actor.x, actor.y - 72, 'ESQUIVA PERFEITA!', '#54FFE8');
+      soundEngine.playPerfectDodge(pan);
+    } else {
+      soundEngine.playDash(pan);
+    }
   }
 
   private startBasicAttack(actor: FighterActor): void {
@@ -578,7 +676,8 @@ export class PixelCombatEngine {
     this.setActorState(actor, 'attack', true);
     soundEngine.playSwing(
       spec.sizeTier !== 'minion' && actor.characterId === 'lava_knight',
-      isFinisher
+      isFinisher,
+      this.getSpatialPan(actor.x)
     );
   }
 
@@ -593,14 +692,23 @@ export class PixelCombatEngine {
     if (isOverdrive) {
       actor.energy = 0;
       this.activeOverdriveCast.add(actor.uid);
-      this.zoomPunch = Math.max(this.zoomPunch, 0.04);
+      this.zoomPunch = Math.max(this.zoomPunch, 0.045);
       this.vfx.spawnDamageNumber(actor.x, actor.y - 72, 'OVERDRIVE!', '#FFE047');
     } else {
       this.activeOverdriveCast.delete(actor.uid);
     }
 
-    if (idx === 2) {
-      this.zoomPunch = Math.max(this.zoomPunch, 0.035);
+    // SUPER-FLASH CINEMATOGRÁFICO em Ultimate (idx === 2) ou Overdrive (Skill game-cinematic-storyboard)
+    if (idx === 2 || isOverdrive) {
+      this.zoomPunch = Math.max(this.zoomPunch, 0.042);
+      if (!this.lowFxMode) {
+        this.superFlashFrames = 20;
+        this.superFlashColor = isOverdrive ? '#FFE047' : move.primaryColor;
+        this.superFlashLabel = isOverdrive ? `OVERDRIVE · ${move.name}` : move.name;
+        this.superFlashX = actor.x;
+        this.hitstopFrames = Math.max(this.hitstopFrames, 7);
+        soundEngine.playSuperFlash();
+      }
     }
 
     if (move.invulnerable) {
@@ -618,7 +726,8 @@ export class PixelCombatEngine {
         ? 'lava'
         : 'neon',
       (idx + 1) as 1 | 2 | 3,
-      isOverdrive
+      isOverdrive,
+      this.getSpatialPan(actor.x)
     );
     return true;
   }
@@ -868,7 +977,7 @@ export class PixelCombatEngine {
       contactY,
       accentColor,
       '#FFFFFF',
-      isUltimate ? 18 : isHeavy ? 13 : 7
+      this.lowFxMode ? 5 : isUltimate ? 18 : isHeavy ? 13 : 7
     );
     this.vfx.spawnDamageNumber(
       target.x,
@@ -881,7 +990,8 @@ export class PixelCombatEngine {
       attackerId === 'lava_knight' || attackerId === 'obsidian_titan' ? 'lava' : 'neon',
       isHeavy,
       currentCombo,
-      isFinisher || isUltimate
+      isFinisher || isUltimate,
+      this.getSpatialPan(target.x)
     );
 
     if (target.hp <= 0) {
@@ -926,6 +1036,7 @@ export class PixelCombatEngine {
   }
 
   private triggerScreenShake(frames: number, intensityPx: number): void {
+    if (!this.screenShakeEnabled) return;
     this.shakeFrames = Math.max(this.shakeFrames, frames);
     this.shakeIntensity = Math.max(this.shakeIntensity, intensityPx);
   }
@@ -944,7 +1055,7 @@ export class PixelCombatEngine {
       alpha: 0.72,
       color: palSpec.afterimageOverride ?? spec.afterimageColor,
     });
-    if (this.afterimages.length > 26) this.afterimages.shift();
+    if (this.afterimages.length > (this.lowFxMode ? 12 : 26)) this.afterimages.shift();
   }
 
   private decayAfterimages(dt: number): void {
@@ -969,7 +1080,20 @@ export class PixelCombatEngine {
         nextSpawn.isBoss
       );
       this.enemies.push(mob);
-      this.vfx.spawnBurst(spawnX, -28, CHARACTERS_DB[nextSpawn.characterId].primaryColor, '#FFFFFF', 10);
+      this.vfx.spawnBurst(
+        spawnX,
+        -28,
+        CHARACTERS_DB[nextSpawn.characterId].primaryColor,
+        '#FFFFFF',
+        this.lowFxMode ? 5 : 10
+      );
+      // BOSS INTRO CINEMATOGRÁFICA sem quebrar continuidade espacial (Skill game-cinematic-storyboard)
+      if (nextSpawn.isBoss) {
+        this.bossIntroTimer = 1.45;
+        this.bossIntroTitle = `⚠ CHEFE · ${CHARACTERS_DB[nextSpawn.characterId].name}`;
+        this.triggerScreenShake(8, 3);
+        soundEngine.playBossIntro();
+      }
     }
 
     const prog = this.stageManager.checkWaveProgression(alive);
@@ -1205,6 +1329,7 @@ export class PixelCombatEngine {
     }
 
     const camInt = Math.round(this.cameraX);
+    const camYInt = Math.round(this.cameraY);
     const theme: ArenaTheme =
       this.config.mode === 'horde'
         ? this.stageManager.currentStage.arenaTheme
@@ -1223,8 +1348,27 @@ export class PixelCombatEngine {
       accentColor: CHARACTERS_DB[a.characterId].primaryColor,
     }));
 
-    const renderDt = this.slowMoTimer > 0 ? FIXED_DT * 0.28 : FIXED_DT;
-    this.arena.renderBackground(ctx, camInt, renderDt, theme, shadows);
+    const renderDt = this.paused ? 0 : this.slowMoTimer > 0 ? FIXED_DT * 0.28 : FIXED_DT;
+    this.arena.renderBackground(ctx, camInt, renderDt, theme, shadows, camYInt);
+
+    // Super-Flash: escurece o fundo mantendo o lutador aceso (Skill game-cinematic-storyboard)
+    if (this.superFlashFrames > 0) {
+      ctx.fillStyle = 'rgba(7, 3, 18, 0.56)';
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+      const focusX = Math.round(this.superFlashX - camInt + LOGICAL_WIDTH * 0.5);
+      const focusY = Math.round(GROUND_Y - 38);
+      const ringR = Math.round(18 + (20 - this.superFlashFrames) * 5);
+      ctx.strokeStyle = this.superFlashColor;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(focusX - ringR, focusY - ringR, ringR * 2, ringR * 2);
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.strokeRect(
+        focusX - Math.round(ringR * 0.6),
+        focusY - Math.round(ringR * 0.6),
+        Math.round(ringR * 1.2),
+        Math.round(ringR * 1.2)
+      );
+    }
 
     for (const af of this.afterimages) {
       this.drawPixelAfterimage(ctx, af, camInt);
@@ -1236,7 +1380,29 @@ export class PixelCombatEngine {
     this.drawNormalizedActor(ctx, this.p1, camInt);
 
     this.vfx.render(ctx, camInt);
-    this.arena.renderForegroundParallax(ctx, camInt, renderDt);
+    this.arena.renderForegroundParallax(ctx, camInt, renderDt, camYInt, this.lowFxMode);
+
+    // Barras cinematográficas pixeladas em Super-Flash ou Boss Intro (continuidade espacial 100%)
+    if (this.superFlashFrames > 0 || this.bossIntroTimer > 0) {
+      const barH = this.superFlashFrames > 0 ? 22 : Math.round(Math.min(18, this.bossIntroTimer * 28));
+      ctx.fillStyle = '#07040F';
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, barH);
+      ctx.fillRect(0, LOGICAL_HEIGHT - barH, LOGICAL_WIDTH, barH);
+      ctx.fillStyle = this.superFlashFrames > 0 ? this.superFlashColor : '#FF3864';
+      ctx.fillRect(0, barH, LOGICAL_WIDTH, 2);
+      ctx.fillRect(0, LOGICAL_HEIGHT - barH - 2, LOGICAL_WIDTH, 2);
+
+      const label = this.superFlashFrames > 0 ? this.superFlashLabel : this.bossIntroTitle;
+      if (label) {
+        ctx.font = 'bold 10px "Press Start 2P", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#000000';
+        ctx.fillText(label, LOGICAL_WIDTH * 0.5 + 2, 15);
+        ctx.fillStyle = this.superFlashFrames > 0 ? '#FFF2B2' : '#FF70C2';
+        ctx.fillText(label, LOGICAL_WIDTH * 0.5, 13);
+        ctx.textAlign = 'start';
+      }
+    }
 
     // Flash dramático de 2 frames no instante do K.O. / Morte de Chefe
     if (this.koFlashFrames > 0) {
