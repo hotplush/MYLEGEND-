@@ -1,6 +1,10 @@
 # MYLEGEND — Y2K Chrome / Dorfic 3D Alien-Medieval Arena Fighter
 
-Jogo de combate 2D travado a **60 FPS** com estética de hardware **Y2K Chrome + Dorfic 3D + Placas Cyber-Ciano**, cenários atmosféricos 3D alienígena-medieval em 5 camadas de parallax e build automático para **Android (PWA + Capacitor APK via GitHub Actions)**.
+> ### 📦 Download Direto do APK Android (Galaxy Tab S9 FE / Tablets & Celulares)
+> **[⬇️ Baixar `MYLEGEND-v2.0-TabS9FE.apk` (694 KB · Assinado v2+v3 · Tela Cheia Paisagem)](./apk/MYLEGEND-v2.0-TabS9FE.apk)**
+> *(Toque no link acima e clique em **Download raw file** no GitHub para baixar e instalar diretamente no Android.)*
+
+Jogo de combate 2D travado a **60 FPS** com estética de hardware **Y2K Chrome + Dorfic 3D + Placas Cyber-Ciano**, cenários atmosféricos 3D alienígena-medieval em 5 camadas de parallax e build automático para **Android (PWA + Capacitor + APK)**.
 
 ## Arquitetura Modular
 
