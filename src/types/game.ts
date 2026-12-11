@@ -66,6 +66,9 @@ export interface SpecialMoveSpec {
   vfxKind: VfxKind;
   /** Mini-ficha VFX opcional (ex: raio 3 linhas crab_beam_vfx.jpg) */
   beamVfxSrc?: string;
+  /** Ponto exato de disparo relativo ao centro do corpo e chão (px lógicos 640x360) */
+  muzzleOffsetX?: number;
+  muzzleOffsetY?: number;
   primaryColor: string;
   secondaryColor: string;
   lungeSpeed?: number;
@@ -198,6 +201,20 @@ export interface PixelParticle {
   life: number;
   maxLife: number;
   gravity: number;
+}
+
+/**
+ * Hitspark direcional pixel-art (3 quadros nítidos no exato ponto do impacto)
+ */
+export interface PixelHitspark {
+  x: number;
+  y: number;
+  facing: 1 | -1;
+  color: string;
+  secondaryColor: string;
+  heavy: boolean;
+  frame: number;
+  timer: number;
 }
 
 /**

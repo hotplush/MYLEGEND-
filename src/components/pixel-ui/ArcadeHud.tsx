@@ -20,6 +20,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
   onExit,
 }) => {
   const [muted, setMuted] = useState(soundEngine.isMuted());
+  const [bgmOn, setBgmOn] = useState(soundEngine.isBgmEnabled());
   const p1Spec = CHARACTERS_DB[snapshot.p1.characterId];
 
   const mins = String(Math.floor(snapshot.matchSeconds / 60)).padStart(2, '0');
@@ -76,6 +77,13 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             </>
           )}
           <div className="hud-mini-actions">
+            <button
+              type="button"
+              className="hud-tiny-btn"
+              onClick={() => setBgmOn(soundEngine.toggleBgm())}
+            >
+              {bgmOn ? 'BGM:ON' : 'BGM:OFF'}
+            </button>
             <button
               type="button"
               className="hud-tiny-btn"
