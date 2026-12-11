@@ -11,7 +11,12 @@ interface ArcadeHudProps {
   onMoveP1: (dir: number) => void;
   onActionP1: (action: 'jump' | 'attack' | 'dash' | 'special1' | 'special2' | 'special3') => void;
   onAttackHoldP1: (held: boolean) => void;
+  onBlockHoldP1: (held: boolean) => void;
   onChooseUpgrade: (id: HordeUpgradeId) => void;
+  onTrainingResetCd?: () => void;
+  onTrainingToggleDummy?: () => void;
+  onTrainingSpawnCrystal?: () => void;
+  onCycleTrainingFighter?: () => void;
 }
 
 export const ArcadeHud: React.FC<ArcadeHudProps> = ({
@@ -21,7 +26,12 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
   onMoveP1,
   onActionP1,
   onAttackHoldP1,
+  onBlockHoldP1,
   onChooseUpgrade,
+  onTrainingResetCd,
+  onTrainingToggleDummy,
+  onTrainingSpawnCrystal,
+  onCycleTrainingFighter,
 }) => {
   const p1Spec = CHARACTERS_DB[snapshot.p1.characterId];
   const p1Critical = snapshot.p1.hp > 0 && snapshot.p1.hp <= snapshot.p1.maxHp * 0.28;
@@ -37,7 +47,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
 
   return (
     <div className="hud-layer">
-      {/* Alerta diegético de HP Crítico nas bordas (Tier 1 Survival — Skill game-ui-ux-designer) */}
+      {/* Alerta diegético de HP Crítico nas bordas (Tier 1 Survival) */}
       {p1Critical && !snapshot.outcome && (
         <div className="hud-critical-vignette" aria-hidden="true" />
       )}
@@ -64,7 +74,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           )}
         </div>
 
-        {/* Center Arcade Counter + Instant Pause (sem poluição de 3 botões no topo) */}
+        {/* Center Arcade Counter + Instant Pause */}
         <div className="hud-center-box">
           {snapshot.mode === 'horde' ? (
             <>
@@ -74,6 +84,14 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
               </div>
               <div className="hud-center-num">
                 KO:{String(snapshot.horde.kills).padStart(2, '0')} · {snapshot.p1.score}
+              </div>
+            </>
+          ) : snapshot.mode === 'training' ? (
+            <>
+              <div className="hud-center-title">TEST_ARENA · SANDBOX</div>
+              <div className="hud-center-num">
+                HIT:{snapshot.training?.lastHitDamage ?? 0} · COMBO:
+                {snapshot.training?.comboDamage ?? 0}
               </div>
             </>
           ) : (
@@ -100,14 +118,18 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           </div>
         </div>
 
-        {/* P2 Symmetrical Bars (Fight) OR Horde Stage Info */}
-        {snapshot.mode === 'fight' && snapshot.p2 ? (
+        {/* P2 Symmetrical Bars (Fight / Training) OR Horde Stage Info */}
+        {(snapshot.mode === 'fight' || snapshot.mode === 'training') && snapshot.p2 ? (
           <div className="hud-meter-block">
             <PixelHealthBar
               hp={snapshot.p2.hp}
               trailHp={snapshot.p2.trailHp}
               maxHp={snapshot.p2.maxHp}
-              label={`${snapshot.p2.name} · ${snapshot.opponentType === 'p2' ? 'P2' : 'CPU'}`}
+              label={
+                snapshot.mode === 'training'
+                  ? 'BONECO DE TESTES (∞)'
+                  : `${snapshot.p2.name} · ${snapshot.opponentType === 'p2' ? 'P2' : 'CPU'}`
+              }
               reversed
             />
             <PixelEnergyBar
@@ -131,6 +153,48 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           </div>
         )}
       </div>
+
+      {/* BARRA SANDBOX DE TREINO RÁPIDO (TEST_ARENA) */}
+      {snapshot.mode === 'training' && snapshot.training && !isPaused && (
+        <div className="training-sandbox-bar">
+          <span className="font-arcade training-stat">
+            TOTAL: {snapshot.training.totalDamage}
+          </span>
+          <button
+            type="button"
+            className="hud-tiny-btn is-sandbox"
+            onClick={() => onTrainingResetCd?.()}
+          >
+            ⚡ ZERA CD
+          </button>
+          <button
+            type="button"
+            className={`hud-tiny-btn is-sandbox ${snapshot.training.dummyAttacking ? 'is-hot' : ''}`}
+            onClick={() => onTrainingToggleDummy?.()}
+          >
+            🛡 PARRY: {snapshot.training.dummyAttacking ? 'ON' : 'OFF'}
+          </button>
+          <button
+            type="button"
+            className="hud-tiny-btn is-sandbox"
+            onClick={() => onTrainingSpawnCrystal?.()}
+          >
+            ◆ CRISTAL
+          </button>
+          {onCycleTrainingFighter && (
+            <button
+              type="button"
+              className="hud-tiny-btn is-sandbox"
+              onClick={() => {
+                soundEngine.playModeSwitch();
+                onCycleTrainingFighter();
+              }}
+            >
+              ↻ LUTADOR
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Wave Banner */}
       {snapshot.mode === 'horde' &&
@@ -176,7 +240,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
         </div>
       )}
 
-      {/* BOTTOM TOUCH & SKILL DECK (Safe-Area Aware — Skill responsive-game-hud-canvas) */}
+      {/* BOTTOM TOUCH & SKILL DECK */}
       <div className="hud-bottom">
         <div className="touch-dpad">
           <button
@@ -217,6 +281,20 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             }}
           >
             ▲
+          </button>
+          <button
+            type="button"
+            className={`px-pad-btn is-def ${snapshot.p1.blocking ? 'is-active-def' : ''}`}
+            aria-label="Defesa e Parry"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              onBlockHoldP1(true);
+            }}
+            onPointerUp={() => onBlockHoldP1(false)}
+            onPointerLeave={() => onBlockHoldP1(false)}
+            onPointerCancel={() => onBlockHoldP1(false)}
+          >
+            DEF
           </button>
         </div>
 

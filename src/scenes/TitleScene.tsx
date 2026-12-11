@@ -154,10 +154,21 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
               >
                 ⚔ MODO FIGHT 1x1 (CPU OU P2 LOCAL)
               </button>
+
+              <button
+                type="button"
+                className="arcane-bar-btn is-training"
+                onClick={() => {
+                  soundEngine.playUiConfirm();
+                  onChooseMode('training');
+                }}
+              >
+                ⚙ TREINO / TESTE (ARENA SANDBOX)
+              </button>
             </div>
 
             <div className="arcane-ribbon-footer font-pixel">
-              A/D MOVER · W PULO · SHIFT DASH · J ATK · K/L/U ESPECIAIS · TOUCH ATIVO
+              A/D MOVER · W PULO · S DEF/PARRY · SHIFT DASH · J ATK/CARGA · K/L/U ESPECIAIS
             </div>
           </div>
         </div>

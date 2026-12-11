@@ -1007,6 +1007,118 @@ class VisceralSoundEngine {
     src.start(now);
     src.stop(now + 0.25);
   }
+
+  /**
+   * Defesa Comum (Block): impacto metálico abafado
+   */
+  public playBlock(pan = 0): void {
+    this.vibrate(10);
+    if (this.sfxMuted || !this.claimVoice(0.14)) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const out = this.createPanNode(ctx, pan);
+
+    const osc = ctx.createOscillator();
+    const flt = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(320 * this.randPitch(0.05), now);
+    osc.frequency.exponentialRampToValueAtTime(110, now + 0.09);
+    flt.type = 'lowpass';
+    flt.frequency.value = 950;
+    g.gain.setValueAtTime(0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+    osc.connect(flt);
+    flt.connect(g);
+    g.connect(out);
+    osc.start(now);
+    osc.stop(now + 0.11);
+  }
+
+  /**
+   * PARRY PERFEITO! Sino FM metálico agudo + contra-ataque aberto + ducking na BGM
+   */
+  public playParry(pan = 0): void {
+    this.vibrate([14, 18, 26]);
+    this.duckBgm(0.18, 0.2, 0.34);
+    if (this.sfxMuted) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const out = this.createPanNode(ctx, pan);
+
+    [1174.66, 1760.0, 2349.32].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = idx === 0 ? 'triangle' : 'sine';
+      const t = now + idx * 0.015;
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.16, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t);
+      osc.stop(t + 0.3);
+    });
+
+    const sub = ctx.createOscillator();
+    const sg = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(140, now);
+    sub.frequency.exponentialRampToValueAtTime(42, now + 0.16);
+    sg.gain.setValueAtTime(0.24, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    sub.connect(sg);
+    sg.connect(this.sfxBus ?? ctx.destination);
+    sub.start(now);
+    sub.stop(now + 0.19);
+  }
+
+  public playCrystalBreak(pan = 0): void {
+    this.vibrate(12);
+    if (this.sfxMuted) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const out = this.createPanNode(ctx, pan);
+    [1318.5, 1567.98, 2093.0, 2637.02].forEach((f, i) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'triangle';
+      const t = now + i * 0.025;
+      o.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.11, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      o.connect(g);
+      g.connect(out);
+      o.start(t);
+      o.stop(t + 0.2);
+    });
+  }
+
+  public playBossPhase(): void {
+    this.vibrate([20, 24, 34]);
+    this.duckBgm(0.16, 0.35, 0.45);
+    if (this.sfxMuted) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const dest = this.sfxBus ?? ctx.destination;
+    [130.81, 155.56, 196.0].forEach((f, idx) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sawtooth';
+      const t = now + idx * 0.08;
+      o.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.15, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+      o.connect(g);
+      g.connect(dest);
+      o.start(t);
+      o.stop(t + 0.35);
+    });
+  }
 }
 
 export const soundEngine = new VisceralSoundEngine();

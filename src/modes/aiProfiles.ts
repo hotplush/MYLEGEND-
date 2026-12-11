@@ -1,0 +1,212 @@
+import type { FighterActor } from '../types/game';
+import { CHARACTERS_DB } from '../data/charactersDb';
+
+export interface AiEvalContext {
+  actor: FighterActor;
+  target: FighterActor;
+  dt: number;
+  thinkScale: number;
+  incomingThreat: boolean;
+  onStartDash: (actor: FighterActor, dir: 1 | -1) => void;
+  onStartAttack: (actor: FighterActor) => void;
+  onStartSpecial: (actor: FighterActor, idx: 0 | 1 | 2) => boolean;
+  onSetState: (actor: FighterActor, state: 'idle' | 'walk' | 'run') => void;
+  onBossPhaseChange: (boss: FighterActor, newPhase: 2 | 3) => void;
+}
+
+/**
+ * ============================================================================
+ * AI_PROFILES — PERFIS MODULARES E REUTILIZÁVEIS DE INTELIGÊNCIA ARTIFICIAL
+ * ============================================================================
+ * Basta definir `aiProfile: 'rushdown' | 'zoner' | 'bruiser' | 'boss_multiphase'`
+ * no CHARACTERS_DB de qualquer lutador, inimigo ou chefe!
+ */
+export function evaluateModularAI(ctx: AiEvalContext): void {
+  const { actor, target, dt, thinkScale, incomingThreat } = ctx;
+  if (actor.state === 'death' || actor.hitstunFrames > 0) return;
+
+  // Chefe multi-fase verifica transições em 60% e 30% de HP
+  if (actor.aiProfile === 'boss_multiphase' && actor.hp > 0) {
+    const ratio = actor.hp / Math.max(1, actor.maxHp);
+    if (ratio <= 0.3 && actor.bossPhase < 3) {
+      actor.bossPhase = 3;
+      ctx.onBossPhaseChange(actor, 3);
+      return;
+    }
+    if (ratio <= 0.6 && actor.bossPhase < 2) {
+      actor.bossPhase = 2;
+      ctx.onBossPhaseChange(actor, 2);
+      return;
+    }
+  }
+
+  const busy = actor.state === 'attack' || actor.state === 'dash' || actor.state.startsWith('special');
+  if (busy) return;
+
+  const spec = CHARACTERS_DB[actor.characterId];
+  const dx = target.x - actor.x;
+  const dist = Math.abs(dx);
+  const dir: 1 | -1 = dx >= 0 ? 1 : -1;
+  actor.facing = dir;
+
+  // Movimento contínuo conforme o perfil
+  switch (actor.aiProfile) {
+    case 'rushdown': {
+      if (dist > spec.attackRange * 0.8) {
+        actor.vx = dir * spec.runSpeed * 0.94;
+        if (actor.y === 0) ctx.onSetState(actor, 'run');
+      } else {
+        actor.vx *= 0.68;
+        if (actor.y === 0) ctx.onSetState(actor, 'idle');
+      }
+      break;
+    }
+
+    case 'zoner': {
+      const minComfort = 128;
+      const maxComfort = 230;
+      if (dist < minComfort) {
+        // Recua mantendo o rosto virado para o alvo
+        actor.vx = -dir * spec.runSpeed * 0.78;
+        if (actor.y === 0) ctx.onSetState(actor, 'walk');
+      } else if (dist > maxComfort) {
+        actor.vx = dir * spec.walkSpeed * 1.05;
+        if (actor.y === 0) ctx.onSetState(actor, 'walk');
+      } else {
+        actor.vx *= 0.65;
+        if (actor.y === 0) ctx.onSetState(actor, 'idle');
+      }
+      break;
+    }
+
+    case 'bruiser': {
+      if (dist > spec.attackRange * 0.88) {
+        actor.vx = dir * spec.walkSpeed * 1.18;
+        if (actor.y === 0) ctx.onSetState(actor, 'walk');
+      } else {
+        actor.vx *= 0.7;
+        if (actor.y === 0) ctx.onSetState(actor, 'idle');
+      }
+      break;
+    }
+
+    case 'boss_multiphase': {
+      const speedMult = actor.bossPhase === 3 ? 1.18 : actor.bossPhase === 2 ? 1.0 : 0.82;
+      if (dist > spec.attackRange * 0.86) {
+        actor.vx = dir * spec.runSpeed * speedMult;
+        if (actor.y === 0) ctx.onSetState(actor, actor.bossPhase >= 2 ? 'run' : 'walk');
+      } else {
+        actor.vx *= 0.7;
+        if (actor.y === 0) ctx.onSetState(actor, 'idle');
+      }
+      break;
+    }
+  }
+
+  actor.aiDecisionTimer -= dt;
+  if (actor.aiDecisionTimer > 0) return;
+
+  // Ritmo de decisão por perfil (boss acelera nas fases 2 e 3!)
+  const phaseScale =
+    actor.aiProfile === 'boss_multiphase'
+      ? actor.bossPhase === 3
+        ? 0.58
+        : actor.bossPhase === 2
+          ? 0.76
+          : 1.0
+      : 1.0;
+
+  actor.aiDecisionTimer =
+    (actor.aiProfile === 'rushdown'
+      ? 0.18 + Math.random() * 0.16
+      : actor.aiProfile === 'zoner'
+        ? 0.32 + Math.random() * 0.25
+        : actor.aiProfile === 'bruiser'
+          ? 0.26 + Math.random() * 0.2
+          : 0.34 + Math.random() * 0.22) *
+    thinkScale *
+    phaseScale;
+
+  // Reação defensiva / esquiva contra ameaças
+  if (incomingThreat && actor.dashCooldown <= 0) {
+    const dodgeChance =
+      actor.aiProfile === 'rushdown' ? 0.64 : actor.aiProfile === 'zoner' ? 0.52 : 0.3;
+    if (Math.random() < dodgeChance) {
+      ctx.onStartDash(actor, actor.aiProfile === 'zoner' ? (-dir as 1 | -1) : dir);
+      return;
+    }
+  }
+
+  // Escolha de ações conforme perfil
+  if (actor.aiProfile === 'rushdown') {
+    if (dist > 155 && actor.dashCooldown <= 0 && Math.random() < 0.55) {
+      ctx.onStartDash(actor, dir);
+      return;
+    }
+    if (dist < 130 && actor.specialCooldowns[1] <= 0 && Math.random() < 0.45) {
+      if (ctx.onStartSpecial(actor, 1)) return;
+    }
+    if (dist <= spec.attackRange + 8 && actor.attackCooldown <= 0) {
+      ctx.onStartAttack(actor);
+      return;
+    }
+    if (dist < 240 && actor.specialCooldowns[0] <= 0 && Math.random() < 0.4) {
+      if (ctx.onStartSpecial(actor, 0)) return;
+    }
+    if (dist < 210 && actor.specialCooldowns[2] <= 0 && Math.random() < 0.32) {
+      ctx.onStartSpecial(actor, 2);
+    }
+    return;
+  }
+
+  if (actor.aiProfile === 'zoner') {
+    if (dist < 78 && actor.dashCooldown <= 0 && Math.random() < 0.55) {
+      ctx.onStartDash(actor, -dir as 1 | -1);
+      return;
+    }
+    if (dist >= 90 && dist <= 310 && actor.specialCooldowns[0] <= 0 && Math.random() < 0.65) {
+      if (ctx.onStartSpecial(actor, 0)) return;
+    }
+    if (dist >= 110 && dist <= 340 && actor.specialCooldowns[2] <= 0 && Math.random() < 0.35) {
+      if (ctx.onStartSpecial(actor, 2)) return;
+    }
+    if (dist <= spec.attackRange + 6 && actor.attackCooldown <= 0) {
+      ctx.onStartAttack(actor);
+    }
+    return;
+  }
+
+  if (actor.aiProfile === 'bruiser') {
+    if (dist < 165 && actor.specialCooldowns[2] <= 0 && Math.random() < 0.46) {
+      if (ctx.onStartSpecial(actor, 2)) return;
+    }
+    if (dist > 75 && dist < 290 && actor.specialCooldowns[1] <= 0 && Math.random() < 0.5) {
+      if (ctx.onStartSpecial(actor, 1)) return;
+    }
+    if (dist < 210 && actor.specialCooldowns[0] <= 0 && Math.random() < 0.48) {
+      if (ctx.onStartSpecial(actor, 0)) return;
+    }
+    if (dist <= spec.attackRange + 8 && actor.attackCooldown <= 0) {
+      ctx.onStartAttack(actor);
+    }
+    return;
+  }
+
+  // boss_multiphase (alterna padrões de acordo com Fase 1 / 2 / 3)
+  if (actor.bossPhase >= 2 && dist < 175 && actor.specialCooldowns[2] <= 0 && Math.random() < 0.52) {
+    if (ctx.onStartSpecial(actor, 2)) return;
+  }
+  if (dist > 80 && dist < 300 && actor.specialCooldowns[1] <= 0 && Math.random() < 0.5) {
+    if (ctx.onStartSpecial(actor, 1)) return;
+  }
+  if (dist < 240 && actor.specialCooldowns[0] <= 0 && Math.random() < 0.55) {
+    if (ctx.onStartSpecial(actor, 0)) return;
+  }
+  if (actor.bossPhase === 3 && dist > 160 && actor.dashCooldown <= 0 && Math.random() < 0.45) {
+    ctx.onStartDash(actor, dir);
+    return;
+  }
+  if (dist <= spec.attackRange + 10 && actor.attackCooldown <= 0) {
+    ctx.onStartAttack(actor);
+  }
+}

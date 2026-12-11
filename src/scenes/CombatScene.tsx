@@ -23,6 +23,7 @@ interface CombatSceneProps {
   p2Id: CharacterId;
   p1Palette: PaletteId;
   p2Palette: PaletteId;
+  onCycleTrainingFighter?: () => void;
   onExitToSelect: () => void;
   onExitToTitle: () => void;
 }
@@ -49,6 +50,7 @@ function makeInitialSnapshot(
       maxEnergy: 100,
       overdriveReady: false,
       chargeRatio: 0,
+      blocking: false,
       dashCd: 0,
       dashMaxCd: s1.dashCooldown,
       specialCds: [0, 0, 0],
@@ -62,13 +64,13 @@ function makeInitialSnapshot(
       score: 0,
     },
     p2:
-      mode === 'fight'
+      mode === 'fight' || mode === 'training'
         ? {
             characterId: p2Id,
-            name: CHARACTERS_DB[p2Id].name,
-            hp: 1000,
-            trailHp: 1000,
-            maxHp: 1000,
+            name: mode === 'training' ? 'BONECO DE TESTES' : CHARACTERS_DB[p2Id].name,
+            hp: mode === 'training' ? 9999 : 1000,
+            trailHp: mode === 'training' ? 9999 : 1000,
+            maxHp: mode === 'training' ? 9999 : 1000,
             energy: 20,
             maxEnergy: 100,
             comboCount: 0,
@@ -87,6 +89,10 @@ function makeInitialSnapshot(
       pendingUpgrade: false,
       upgradeChoices: [],
     },
+    training:
+      mode === 'training'
+        ? { lastHitDamage: 0, comboDamage: 0, totalDamage: 0, dummyAttacking: false }
+        : undefined,
     matchSeconds: 0,
     outcome: null,
   };
@@ -101,6 +107,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
   p2Id,
   p1Palette,
   p2Palette,
+  onCycleTrainingFighter,
   onExitToSelect,
   onExitToTitle,
 }) => {
@@ -181,6 +188,9 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       if (e.code === 'KeyW' || (!localP2 && e.code === 'ArrowUp')) {
         engine.triggerAction('p1', 'jump');
       }
+      if (e.code === 'KeyS' || (!localP2 && e.code === 'ArrowDown')) {
+        engine.setBlockHold('p1', true);
+      }
       if (e.code === 'ShiftLeft' || e.code === 'Space') {
         e.preventDefault();
         engine.triggerAction('p1', 'dash');
@@ -192,6 +202,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
 
       if (localP2) {
         if (e.code === 'ArrowUp') engine.triggerAction('p2', 'jump');
+        if (e.code === 'ArrowDown') engine.setBlockHold('p2', true);
         if (e.code === 'KeyM' || e.code === 'Numpad0' || e.code === 'ShiftRight') {
           engine.triggerAction('p2', 'dash');
         }
@@ -206,8 +217,14 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       held.delete(e.code);
       syncAxes();
       if (e.code === 'KeyJ') engine.setAttackHold('p1', false);
+      if (e.code === 'KeyS' || (!localP2 && e.code === 'ArrowDown')) {
+        engine.setBlockHold('p1', false);
+      }
       if (localP2 && (e.code === 'KeyI' || e.code === 'Numpad1')) {
         engine.setAttackHold('p2', false);
+      }
+      if (localP2 && e.code === 'ArrowDown') {
+        engine.setBlockHold('p2', false);
       }
     };
 
@@ -237,7 +254,12 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         onMoveP1={(dir) => engineRef.current?.setMoveX('p1', dir)}
         onActionP1={(act) => engineRef.current?.triggerAction('p1', act)}
         onAttackHoldP1={(held) => engineRef.current?.setAttackHold('p1', held)}
+        onBlockHoldP1={(held) => engineRef.current?.setBlockHold('p1', held)}
         onChooseUpgrade={(id) => engineRef.current?.applyHordeUpgrade(id)}
+        onTrainingResetCd={() => engineRef.current?.resetTrainingCooldowns()}
+        onTrainingToggleDummy={() => engineRef.current?.toggleTrainingDummyAttack()}
+        onTrainingSpawnCrystal={() => engineRef.current?.spawnTrainingCrystal()}
+        onCycleTrainingFighter={onCycleTrainingFighter}
       />
 
       {/* PAUSE MENU INSTANTÂNEO (Resume padrão + Áudio + Háptico + Acessibilidade + Bateria) */}

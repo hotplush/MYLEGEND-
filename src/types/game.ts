@@ -1,6 +1,6 @@
 export type GameScene = 'title' | 'select' | 'combat';
 
-export type GameMode = 'horde' | 'fight';
+export type GameMode = 'horde' | 'fight' | 'training';
 
 export type FightOpponentType = 'cpu' | 'p2';
 
@@ -9,6 +9,67 @@ export type DifficultyLevel = 'normal' | 'hard' | 'insane';
 export type PaletteId = 'original' | 'eclipse' | 'solar';
 
 export type ComboRank = 'D' | 'C' | 'B' | 'A' | 'S' | 'SS';
+
+export type AiProfileId = 'rushdown' | 'zoner' | 'bruiser' | 'boss_multiphase';
+
+export type StatusEffectType = 'burn' | 'slow' | 'stun' | 'superArmor' | 'lifesteal';
+
+export interface ActiveStatusEffect {
+  type: StatusEffectType;
+  remaining: number;
+  power: number;
+  tickTimer: number;
+}
+
+export type SkillModule =
+  | {
+      kind: 'melee_launcher';
+      range: number;
+      damageMult?: number;
+      knockup: number;
+      armorBreak?: boolean;
+    }
+  | {
+      kind: 'projectile';
+      trajectory: 'straight' | 'arc' | 'homing';
+      speed: number;
+      piercing?: boolean;
+      count?: number;
+      beamVfxSrc?: string;
+      onHitStatus?: { effect: StatusEffectType; duration: number; power?: number };
+    }
+  | {
+      kind: 'beam';
+      length: number;
+      thickness: number;
+      duration: number;
+      beamVfxSrc?: string;
+      onHitStatus?: { effect: StatusEffectType; duration: number; power?: number };
+    }
+  | {
+      kind: 'ground_hazard';
+      hazardKind: 'lava_pool' | 'thorns' | 'toxic_mist';
+      radius: number;
+      duration: number;
+      dps: number;
+      slowFactor?: number;
+      color: string;
+      secondaryColor: string;
+      offsetX?: number;
+    }
+  | {
+      kind: 'status_effect';
+      effect: StatusEffectType;
+      target: 'self' | 'enemy';
+      duration: number;
+      power?: number;
+    }
+  | {
+      kind: 'summon';
+      characterId: CharacterId;
+      duration: number;
+      offsetX: number;
+    };
 
 export interface ExpansionPackSpec {
   id: string;
@@ -89,6 +150,9 @@ export interface SpecialMoveSpec {
   secondaryColor: string;
   lungeSpeed?: number;
   invulnerable?: boolean;
+  armorBreak?: boolean;
+  /** Biblioteca Plug-and-Play SKILL_MODULES combináveis */
+  modules?: SkillModule[];
 }
 
 export interface CharacterSpec {
@@ -99,6 +163,7 @@ export interface CharacterSpec {
   playable: boolean;
   sizeTier: CharacterSizeTier;
   targetHeight: number;
+  aiProfile?: AiProfileId;
   primaryColor: string;
   secondaryColor: string;
   afterimageColor: string;
@@ -180,6 +245,8 @@ export interface BeamVfx {
   primaryColor: string;
   secondaryColor: string;
   beamVfxSrc?: string;
+  armorBreak?: boolean;
+  onHitStatus?: { effect: StatusEffectType; duration: number; power?: number };
   timer: number;
   duration: number;
   hitUids: Set<string>;
@@ -190,6 +257,7 @@ export interface PixelProjectile {
   ownerUid: string;
   team: 'p1' | 'p2';
   kind: 'eruption_wave' | 'crescent_wave' | 'neon_bolt';
+  trajectory?: 'straight' | 'arc' | 'homing';
   x: number;
   y: number;
   vx: number;
@@ -203,10 +271,62 @@ export interface PixelProjectile {
   primaryColor: string;
   secondaryColor: string;
   beamVfxSrc?: string;
+  armorBreak?: boolean;
+  onHitStatus?: { effect: StatusEffectType; duration: number; power?: number };
   life: number;
   maxLife: number;
   piercing: boolean;
   hitUids: Set<string>;
+}
+
+export interface GroundHazardZone {
+  id: number;
+  ownerUid: string;
+  team: 'p1' | 'p2';
+  hazardKind: 'lava_pool' | 'thorns' | 'toxic_mist';
+  x: number;
+  radius: number;
+  duration: number;
+  maxDuration: number;
+  dps: number;
+  slowFactor: number;
+  color: string;
+  secondaryColor: string;
+  tickTimer: number;
+}
+
+export interface StagePlatform {
+  x: number;
+  y: number; // relativo ao chão (negativo = acima do chão, ex: -66)
+  width: number;
+}
+
+export interface StageCrystal {
+  id: number;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  reward: 'heal' | 'cooldown_reset';
+  color: string;
+  hitFlash: number;
+}
+
+export interface StageEruption {
+  id: number;
+  x: number;
+  radius: number;
+  telegraphTimer: number;
+  activeTimer: number;
+  damage: number;
+  hitUids: Set<string>;
+}
+
+export interface StageHazardConfig {
+  platforms: StagePlatform[];
+  crystalPositions: Array<{ x: number; reward: 'heal' | 'cooldown_reset' }>;
+  eruptionsEnabled: boolean;
+  eruptionInterval: number;
 }
 
 export interface PixelParticle {
@@ -266,6 +386,12 @@ export interface FighterActor {
   palette: PaletteId;
   team: 'p1' | 'p2';
   isBoss: boolean;
+  aiProfile: AiProfileId;
+  bossPhase: 1 | 2 | 3;
+  isSummon?: boolean;
+  summonLife?: number;
+  isTrainingDummy?: boolean;
+  dummyRegenTimer?: number;
   x: number;
   y: number;
   vx: number;
@@ -294,6 +420,11 @@ export interface FighterActor {
   hitFlashFrames: number;
   invulnFrames: number;
   superArmorFrames: number;
+  isBlocking: boolean;
+  parryWindowFrames: number;
+  blockCooldown: number;
+  dropThroughTimer: number;
+  statuses: ActiveStatusEffect[];
   chargeTime: number;
   chargeReleaseLevel: 0 | 1 | 2;
   chargePulseTimer: number;
@@ -357,6 +488,7 @@ export interface CombatSnapshot {
     maxEnergy: number;
     overdriveReady: boolean;
     chargeRatio: number;
+    blocking: boolean;
     dashCd: number;
     dashMaxCd: number;
     specialCds: [number, number, number];
@@ -387,6 +519,12 @@ export interface CombatSnapshot {
     bannerTimer: number;
     pendingUpgrade: boolean;
     upgradeChoices: HordeUpgradeChoice[];
+  };
+  training?: {
+    lastHitDamage: number;
+    comboDamage: number;
+    totalDamage: number;
+    dummyAttacking: boolean;
   };
   matchSeconds: number;
   outcome: null | {

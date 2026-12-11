@@ -8,6 +8,7 @@ import type {
   GameScene,
   PaletteId,
 } from './types/game';
+import { PLAYABLE_CHARACTERS } from './data/charactersDb';
 import { TitleScene } from './scenes/TitleScene';
 import { SelectScene } from './scenes/SelectScene';
 import { CombatScene } from './scenes/CombatScene';
@@ -24,6 +25,12 @@ export const App: React.FC = () => {
   const [p1Palette, setP1Palette] = useState<PaletteId>('original');
   const [p2Palette, setP2Palette] = useState<PaletteId>('eclipse');
   const [crtEnabled, setCrtEnabled] = useState(true);
+
+  const cycleTrainingFighter = () => {
+    const idx = PLAYABLE_CHARACTERS.findIndex((c) => c.id === p1Id);
+    const next = PLAYABLE_CHARACTERS[(idx + 1) % PLAYABLE_CHARACTERS.length];
+    if (next) setP1Id(next.id);
+  };
 
   return (
     <main className="letterbox-root" onContextMenu={(e) => e.preventDefault()}>
@@ -43,7 +50,7 @@ export const App: React.FC = () => {
           <TitleScene
             onChooseMode={(chosen) => {
               setMode(chosen);
-              setScene('select');
+              setScene(chosen === 'training' ? 'combat' : 'select');
             }}
           />
         )}
@@ -82,7 +89,8 @@ export const App: React.FC = () => {
             p2Id={p2Id}
             p1Palette={p1Palette}
             p2Palette={p2Palette}
-            onExitToSelect={() => setScene('select')}
+            onCycleTrainingFighter={cycleTrainingFighter}
+            onExitToSelect={() => setScene(mode === 'training' ? 'title' : 'select')}
             onExitToTitle={() => setScene('title')}
           />
         )}

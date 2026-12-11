@@ -1,0 +1,47 @@
+================================================================================
+MYLEGEND — GDD_CORE.TXT (RESUMO TÉCNICO PARA ANEXAR EM NOVAS CONVERSAS)
+================================================================================
+REPOSITÓRIO: hotplush/MYLEGEND- (branch ativa: mylegend-v2 | PR #1)
+ALVO PRINCIPAL: Android Tablet (Galaxy Tab S9 FE, landscape fullscreen via Capacitor 6)
+
+1. REGRAS IMUTÁVEIS DE MOTOR & ESTÉTICA
+- Resolução lógica fixa: 640x360 (16:9 letterbox), image-rendering: pixelated,
+  ctx.imageSmoothingEnabled = false a cada frame, coordenadas inteiras Math.round().
+- UI 32-bit estrita: border-radius: 0, bordas sólidas 2px, sombras duras 3px 3px 0 #000,
+  fontes 'Press Start 2P' & 'Pixelify Sans', toggle CRT: ON/OFF.
+- Fixed Timestep 60 FPS reais (FIXED_STEP_MS = 1000/60, clamp deltaTime <= 100ms).
+- SpriteNormalizer: multi-linha (cols x rows), Chroma-Key inteligente em (0,0) #00FF00,
+  Auto-Scale pelo tronco central (hero: 72px, boss: 88px, minion: 52px), ancoragem Bottom-Center,
+  cache LRU de paletas (160 entradas).
+- Escopo enxuto: ZERO inventário/grind RPG complexo. Foco em combate visceral, áudio FM,
+  Lotes Temáticos (BBTAG) e fluidez imediata.
+
+2. CAMADAS MODULARES PLUG-AND-PLAY JÁ IMPLEMENTADAS
+- SKILL_MODULES (src/data/charactersDb.ts + src/engine/combatEngine.ts):
+  * melee_launcher (knockup + armorBreak)
+  * projectile (straight / arc / homing + sprite VFX beamVfxSrc + onHitStatus)
+  * beam (raios contínuos com sprite VFX + onHitStatus)
+  * ground_hazard (lava_pool / thorns / toxic_mist -> DoT + slow)
+  * status_effect (burn / slow / stun / superArmor / lifesteal com badges pixelados)
+  * summon (aliado temporário lutando na arena)
+- COMBATE TÁTIL: Combo 1-2-Finisher, Golpe Carregado (segurar ATK/J -> Super-Armadura + Socão),
+  Esquiva Perfeita (Just-Evade no Dash), Bloqueio & PARRY PERFEITO (segurar DEF/S, 10 frames!).
+- AI_PROFILES (src/modes/aiProfiles.ts): rushdown, zoner, bruiser, boss_multiphase (60% & 30% HP).
+- STAGE_HAZARDS (src/data/stageHazards.ts): plataformas atravessáveis (Baixo+Pulo desce),
+  cristais destrutíveis (Cura / -50% Cooldown), erupções telegrafadas, câmera zoom 1v1.
+- TEST_ARENA (Modo Treino/Teste): boneco imortal com auto-regen, telemetria de dano/combo,
+  botões ZERA CD, MODO PARRY, CRISTAL e TROCAR LUTADOR.
+
+3. PERSONAGENS & LOTES TEMÁTICOS ATUAIS (src/data/expansionPacks.ts)
+- LOTE 01 · ABISMO & FORJA (2/5):
+  * neon_crab (Caranguejo Neon Rosa — 8 fichas reais + raio 1x3, AI: rushdown)
+  * lava_knight (Cavaleiro de Lava — sprite base preservado, AI: bruiser)
+- LOTE 02 · CYBER-ARCANO (0/5 ◆): runas ciano + vidro negro (aberto para novos lutadores)
+- LOTE 03 · RUÍNAS ESTELARES (0/5 ◆): pedra crepuscular dourada sob a Lua Dourada
+- INIMIGOS HORDA: crab_drone (zoner), obsidian_titan (boss_multiphase)
+
+4. CONTROLES
+- P1: A/D mover | W pulo | S defesa/parry (S+W desce plataforma) | Shift dash |
+      J ataque (segurar = Golpe Carregado) | K/L/U especiais | Esc/P pause
+- P2 Local (Fight): Setas mover/pulo/defesa | M/ShiftDir dash | I/Num1 atk/carga | O/P/Enter especiais
+================================================================================

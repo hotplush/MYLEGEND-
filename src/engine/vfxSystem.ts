@@ -2,22 +2,42 @@ import type {
   BeamVfx,
   FighterActor,
   FloatingPixelNumber,
+  GroundHazardZone,
   PixelHitspark,
   PixelLootDrop,
   PixelParticle,
   PixelProjectile,
   SpecialMoveSpec,
+  StageCrystal,
+  StageEruption,
+  StagePlatform,
+  StatusEffectType,
 } from '../types/game';
 import { GROUND_Y, LOGICAL_WIDTH } from '../renderer/pixelArenaRenderer';
 import { spriteNormalizer } from './spriteNormalizer';
 
+export interface VfxHitPayload {
+  ownerUid: string;
+  target: FighterActor;
+  damage: number;
+  kbX: number;
+  kbY: number;
+  hitstunFrames: number;
+  color: string;
+  armorBreak?: boolean;
+  onHitStatus?: { effect: StatusEffectType; duration: number; power?: number };
+}
+
 /**
- * Sistema Desacoplado de Raios (`BeamVFX` com mini-ficha 3-linhas real!), Projéteis,
- * Hitsparks Direcionais Pixel-Art (3 quadros nítidos), Partículas e Drops de Loot.
+ * Sistema Modular Plug-and-Play de VFX, Projéteis (reto/arco/teleguiado),
+ * Zonas de Perigo no Chão (Ground Hazards), Cristais Destrutíveis, Erupções e Hitsparks!
  */
 export class PixelVfxSystem {
   public beams: BeamVfx[] = [];
   public projectiles: PixelProjectile[] = [];
+  public hazards: GroundHazardZone[] = [];
+  public crystals: StageCrystal[] = [];
+  public eruptions: StageEruption[] = [];
   public particles: PixelParticle[] = [];
   public hitsparks: PixelHitspark[] = [];
   public floats: FloatingPixelNumber[] = [];
@@ -27,6 +47,9 @@ export class PixelVfxSystem {
   public clear(): void {
     this.beams = [];
     this.projectiles = [];
+    this.hazards = [];
+    this.crystals = [];
+    this.eruptions = [];
     this.particles = [];
     this.hitsparks = [];
     this.floats = [];
@@ -53,6 +76,85 @@ export class PixelVfxSystem {
     });
   }
 
+  public spawnGroundHazard(
+    ownerUid: string,
+    team: 'p1' | 'p2',
+    x: number,
+    hazardKind: 'lava_pool' | 'thorns' | 'toxic_mist',
+    radius: number,
+    duration: number,
+    dps: number,
+    slowFactor: number,
+    color: string,
+    secondaryColor: string
+  ): void {
+    this.hazards.push({
+      id: this.nextId++,
+      ownerUid,
+      team,
+      hazardKind,
+      x: Math.round(x),
+      radius,
+      duration,
+      maxDuration: duration,
+      dps,
+      slowFactor,
+      color,
+      secondaryColor,
+      tickTimer: 0.15,
+    });
+    if (this.hazards.length > 6) this.hazards.shift();
+  }
+
+  public spawnCrystal(x: number, reward: 'heal' | 'cooldown_reset'): void {
+    this.crystals.push({
+      id: this.nextId++,
+      x: Math.round(x),
+      y: 0,
+      hp: 80,
+      maxHp: 80,
+      reward,
+      color: reward === 'heal' ? '#FF3B7A' : '#54FFE8',
+      hitFlash: 0,
+    });
+    if (this.crystals.length > 4) this.crystals.shift();
+  }
+
+  public spawnEruption(x: number, damage = 52): void {
+    this.eruptions.push({
+      id: this.nextId++,
+      x: Math.round(x),
+      radius: 26,
+      telegraphTimer: 1.05,
+      activeTimer: 0.42,
+      damage,
+      hitUids: new Set(),
+    });
+  }
+
+  public damageCrystalsAt(
+    x: number,
+    range: number,
+    facing: 1 | -1,
+    damage: number,
+    onBreak: (crystal: StageCrystal) => void
+  ): void {
+    for (let i = this.crystals.length - 1; i >= 0; i--) {
+      const c = this.crystals[i];
+      const dx = (c.x - x) * facing;
+      if (dx >= -24 && dx <= range + 20) {
+        c.hp -= damage;
+        c.hitFlash = 4;
+        this.spawnBurst(c.x, -18, c.color, '#FFFFFF', 6);
+        if (c.hp <= 0) {
+          this.spawnBurst(c.x, -20, c.color, '#FFFFFF', 16);
+          onBreak(c);
+          this.crystals.splice(i, 1);
+        }
+      }
+    }
+  }
+
   public spawnSpecialVfx(
     caster: FighterActor,
     spec: SpecialMoveSpec,
@@ -62,6 +164,9 @@ export class PixelVfxSystem {
     const offY = spec.muzzleOffsetY ?? -30;
     const originX = Math.round(caster.x + caster.facing * offX);
     const originY = Math.round(caster.y + offY);
+
+    const projMod = spec.modules?.find((m) => m.kind === 'projectile');
+    const beamMod = spec.modules?.find((m) => m.kind === 'beam');
 
     switch (spec.vfxKind) {
       case 'magma_beam':
@@ -74,17 +179,26 @@ export class PixelVfxSystem {
           x: originX,
           y: originY,
           facing: caster.facing,
-          length: 440,
-          thickness: spec.vfxKind === 'plasma_beam' ? 32 : 24,
+          length: beamMod && beamMod.kind === 'beam' ? beamMod.length : 440,
+          thickness:
+            beamMod && beamMod.kind === 'beam'
+              ? beamMod.thickness
+              : spec.vfxKind === 'plasma_beam'
+                ? 32
+                : 24,
           damage: effectiveDamage,
           knockbackX: spec.knockbackX,
           knockbackY: spec.knockbackY,
           hitstunFrames: spec.hitstunFrames,
           primaryColor: spec.primaryColor,
           secondaryColor: spec.secondaryColor,
-          beamVfxSrc: spec.beamVfxSrc,
+          beamVfxSrc:
+            (beamMod && beamMod.kind === 'beam' ? beamMod.beamVfxSrc : undefined) ??
+            spec.beamVfxSrc,
+          armorBreak: spec.armorBreak,
+          onHitStatus: beamMod && beamMod.kind === 'beam' ? beamMod.onHitStatus : undefined,
           timer: 0,
-          duration: 0.46,
+          duration: beamMod && beamMod.kind === 'beam' ? beamMod.duration : 0.46,
           hitUids: new Set(),
         });
         this.spawnBurst(originX, originY, spec.primaryColor, spec.secondaryColor, 16);
@@ -109,6 +223,7 @@ export class PixelVfxSystem {
           hitstunFrames: spec.hitstunFrames,
           primaryColor: spec.primaryColor,
           secondaryColor: spec.secondaryColor,
+          armorBreak: spec.armorBreak,
           timer: 0,
           duration: 0.34,
           hitUids: new Set(),
@@ -117,56 +232,44 @@ export class PixelVfxSystem {
         break;
       }
 
-      case 'eruption_wave': {
-        this.projectiles.push({
-          id: this.nextId++,
-          ownerUid: caster.uid,
-          team: caster.team,
-          kind: 'eruption_wave',
-          x: originX,
-          y: originY,
-          vx: caster.facing * 265,
-          vy: 0,
-          width: 34,
-          height: 36,
-          damage: effectiveDamage,
-          knockbackX: spec.knockbackX,
-          knockbackY: spec.knockbackY,
-          hitstunFrames: spec.hitstunFrames,
-          primaryColor: spec.primaryColor,
-          secondaryColor: spec.secondaryColor,
-          beamVfxSrc: spec.beamVfxSrc,
-          life: 0.95,
-          maxLife: 0.95,
-          piercing: true,
-          hitUids: new Set(),
-        });
-        this.spawnBurst(originX, originY, spec.primaryColor, spec.secondaryColor, 12);
-        break;
-      }
-
+      case 'eruption_wave':
       case 'crescent_wave': {
+        const trajectory =
+          projMod && projMod.kind === 'projectile' ? projMod.trajectory : 'straight';
+        const speed =
+          projMod && projMod.kind === 'projectile'
+            ? projMod.speed
+            : spec.vfxKind === 'crescent_wave'
+              ? 295
+              : 265;
         this.projectiles.push({
           id: this.nextId++,
           ownerUid: caster.uid,
           team: caster.team,
-          kind: 'crescent_wave',
+          kind: spec.vfxKind,
+          trajectory,
           x: originX,
           y: originY,
-          vx: caster.facing * 295,
-          vy: 0,
-          width: 24,
-          height: 44,
+          vx: caster.facing * speed,
+          vy: trajectory === 'arc' ? -155 : 0,
+          width: spec.vfxKind === 'crescent_wave' ? 24 : 34,
+          height: spec.vfxKind === 'crescent_wave' ? 44 : 36,
           damage: effectiveDamage,
           knockbackX: spec.knockbackX,
           knockbackY: spec.knockbackY,
           hitstunFrames: spec.hitstunFrames,
           primaryColor: spec.primaryColor,
           secondaryColor: spec.secondaryColor,
-          beamVfxSrc: spec.beamVfxSrc,
-          life: 0.78,
-          maxLife: 0.78,
-          piercing: true,
+          beamVfxSrc:
+            (projMod && projMod.kind === 'projectile' ? projMod.beamVfxSrc : undefined) ??
+            spec.beamVfxSrc,
+          armorBreak: spec.armorBreak,
+          onHitStatus:
+            projMod && projMod.kind === 'projectile' ? projMod.onHitStatus : undefined,
+          life: spec.vfxKind === 'crescent_wave' ? 0.85 : 1.0,
+          maxLife: spec.vfxKind === 'crescent_wave' ? 0.85 : 1.0,
+          piercing:
+            projMod && projMod.kind === 'projectile' ? Boolean(projMod.piercing) : true,
           hitUids: new Set(),
         });
         this.spawnBurst(originX, originY, spec.primaryColor, spec.secondaryColor, 14);
@@ -242,16 +345,9 @@ export class PixelVfxSystem {
     arenaHalfWidth: number,
     player: FighterActor,
     getTargets: (team: 'p1' | 'p2') => FighterActor[],
-    onHit: (
-      ownerUid: string,
-      target: FighterActor,
-      damage: number,
-      kbX: number,
-      kbY: number,
-      hitstunFrames: number,
-      color: string
-    ) => void,
-    onCollectLoot: (drop: PixelLootDrop) => void
+    onHit: (payload: VfxHitPayload) => void,
+    onCollectLoot: (drop: PixelLootDrop) => void,
+    onCrystalBreak?: (crystal: StageCrystal) => void
   ): void {
     // 1. Beams
     for (let i = this.beams.length - 1; i >= 0; i--) {
@@ -262,7 +358,7 @@ export class PixelVfxSystem {
         continue;
       }
 
-      if (Math.random() < 0.78) {
+      if (Math.random() < 0.72) {
         const px =
           b.kind === 'obsidian_nova' || b.kind === 'abyssal_slam'
             ? b.x + (Math.random() - 0.5) * b.length * 1.6
@@ -290,28 +386,66 @@ export class PixelVfxSystem {
             if (dist <= b.length) {
               b.hitUids.add(t.uid);
               const dir = t.x >= b.x ? 1 : -1;
-              onHit(b.ownerUid, t, b.damage, b.knockbackX * dir, b.knockbackY, b.hitstunFrames, b.primaryColor);
+              onHit({
+                ownerUid: b.ownerUid,
+                target: t,
+                damage: b.damage,
+                kbX: b.knockbackX * dir,
+                kbY: b.knockbackY,
+                hitstunFrames: b.hitstunFrames,
+                color: b.primaryColor,
+                armorBreak: b.armorBreak,
+                onHitStatus: b.onHitStatus,
+              });
             }
           } else {
             const dx = (t.x - b.x) * b.facing;
             const dy = Math.abs(t.y - 32 - b.y);
             if (dx >= -10 && dx <= b.length && dy <= b.thickness * 0.85 + 26) {
               b.hitUids.add(t.uid);
-              onHit(b.ownerUid, t, b.damage, b.knockbackX * b.facing, b.knockbackY, b.hitstunFrames, b.primaryColor);
+              onHit({
+                ownerUid: b.ownerUid,
+                target: t,
+                damage: b.damage,
+                kbX: b.knockbackX * b.facing,
+                kbY: b.knockbackY,
+                hitstunFrames: b.hitstunFrames,
+                color: b.primaryColor,
+                armorBreak: b.armorBreak,
+                onHitStatus: b.onHitStatus,
+              });
             }
           }
         }
       }
     }
 
-    // 2. Projectiles
+    // 2. Projectiles (reto, arco parabólico ou teleguiado!)
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       p.life -= dt;
+      const targets = getTargets(p.team);
+
+      if (p.trajectory === 'arc') {
+        p.vy += 460 * dt;
+        if (p.y > -12 && p.vy > 0) {
+          p.y = -12;
+          p.vy = -p.vy * 0.52;
+        }
+      } else if (p.trajectory === 'homing') {
+        const nearest = targets.find((t) => t.state !== 'death' && !p.hitUids.has(t.uid));
+        if (nearest) {
+          const desiredY = nearest.y - 28;
+          const dy = desiredY - p.y;
+          p.vy += Math.max(-240, Math.min(240, dy * 4.5)) * dt;
+          p.vy = Math.max(-140, Math.min(140, p.vy));
+        }
+      }
+
       p.x += p.vx * dt;
       p.y += p.vy * dt;
 
-      if (Math.random() < 0.7) {
+      if (Math.random() < 0.65) {
         this.particles.push({
           x: p.x,
           y: p.y + (Math.random() - 0.5) * p.height * 0.6,
@@ -325,14 +459,42 @@ export class PixelVfxSystem {
         });
       }
 
+      // Projéteis também quebram cristais destrutíveis da arena
+      if (onCrystalBreak) {
+        for (let ci = this.crystals.length - 1; ci >= 0; ci--) {
+          const c = this.crystals[ci];
+          if (Math.abs(c.x - p.x) <= p.width * 0.5 + 16 && Math.abs(-18 - p.y) <= 34) {
+            c.hp -= p.damage;
+            c.hitFlash = 4;
+            if (c.hp <= 0) {
+              this.spawnBurst(c.x, -20, c.color, '#FFFFFF', 14);
+              onCrystalBreak(c);
+              this.crystals.splice(ci, 1);
+            }
+          }
+        }
+      }
+
       let remove = p.life <= 0 || Math.abs(p.x) > arenaHalfWidth + 120;
-      const targets = getTargets(p.team);
       for (const t of targets) {
         if (t.state === 'death' || t.invulnFrames > 0 || p.hitUids.has(t.uid)) continue;
-        if (Math.abs(t.x - p.x) <= p.width * 0.5 + 18 && Math.abs(t.y - 32 - p.y) <= p.height * 0.5 + 32) {
+        if (
+          Math.abs(t.x - p.x) <= p.width * 0.5 + 18 &&
+          Math.abs(t.y - 32 - p.y) <= p.height * 0.5 + 32
+        ) {
           p.hitUids.add(t.uid);
           const dir = p.vx >= 0 ? 1 : -1;
-          onHit(p.ownerUid, t, p.damage, p.knockbackX * dir, p.knockbackY, p.hitstunFrames, p.primaryColor);
+          onHit({
+            ownerUid: p.ownerUid,
+            target: t,
+            damage: p.damage,
+            kbX: p.knockbackX * dir,
+            kbY: p.knockbackY,
+            hitstunFrames: p.hitstunFrames,
+            color: p.primaryColor,
+            armorBreak: p.armorBreak,
+            onHitStatus: p.onHitStatus,
+          });
           if (!p.piercing) {
             remove = true;
             break;
@@ -343,7 +505,99 @@ export class PixelVfxSystem {
       if (remove) this.projectiles.splice(i, 1);
     }
 
-    // 3. Hitsparks Direcionais (3 quadros nítidos a 22 FPS = ~135ms)
+    // 3. Ground Hazards (Poças de Lava, Espinhos, Névoa Tóxica — DoT + Slow!)
+    for (let i = this.hazards.length - 1; i >= 0; i--) {
+      const h = this.hazards[i];
+      h.duration -= dt;
+      if (h.duration <= 0) {
+        this.hazards.splice(i, 1);
+        continue;
+      }
+      h.tickTimer -= dt;
+      if (Math.random() < 0.35) {
+        this.particles.push({
+          x: h.x + (Math.random() - 0.5) * h.radius * 1.8,
+          y: -2,
+          vx: (Math.random() - 0.5) * 16,
+          vy: -(28 + Math.random() * 34),
+          size: 2,
+          color: Math.random() > 0.5 ? h.color : h.secondaryColor,
+          life: 0.3,
+          maxLife: 0.3,
+          gravity: 40,
+        });
+      }
+      if (h.tickTimer <= 0) {
+        h.tickTimer = 0.45;
+        const targets = getTargets(h.team);
+        for (const t of targets) {
+          if (t.state === 'death' || Math.abs(t.y) > 12) continue;
+          if (Math.abs(t.x - h.x) <= h.radius) {
+            onHit({
+              ownerUid: h.ownerUid,
+              target: t,
+              damage: Math.max(8, Math.round(h.dps * 0.45)),
+              kbX: 0,
+              kbY: 0,
+              hitstunFrames: 0,
+              color: h.color,
+              onHitStatus:
+                h.slowFactor < 1
+                  ? { effect: 'slow', duration: 0.75, power: h.slowFactor }
+                  : { effect: 'burn', duration: 1.2, power: 12 },
+            });
+          }
+        }
+      }
+    }
+
+    // 4. Erupções Ambientais Telegrafadas (STAGE_HAZARDS)
+    for (let i = this.eruptions.length - 1; i >= 0; i--) {
+      const er = this.eruptions[i];
+      if (er.telegraphTimer > 0) {
+        er.telegraphTimer -= dt;
+      } else {
+        er.activeTimer -= dt;
+        if (Math.random() < 0.85) {
+          this.particles.push({
+            x: er.x + (Math.random() - 0.5) * er.radius * 1.4,
+            y: -Math.random() * 88,
+            vx: (Math.random() - 0.5) * 40,
+            vy: -120,
+            size: 3,
+            color: Math.random() > 0.4 ? '#FF4500' : '#FFD166',
+            life: 0.25,
+            maxLife: 0.25,
+            gravity: 220,
+          });
+        }
+        const allFoes = [...getTargets('p1'), ...getTargets('p2')];
+        for (const t of allFoes) {
+          if (t.state === 'death' || t.invulnFrames > 0 || er.hitUids.has(t.uid)) continue;
+          if (Math.abs(t.x - er.x) <= er.radius && Math.abs(t.y) <= 78) {
+            er.hitUids.add(t.uid);
+            onHit({
+              ownerUid: 'stage_hazard',
+              target: t,
+              damage: er.damage,
+              kbX: (t.x >= er.x ? 1 : -1) * 120,
+              kbY: -135,
+              hitstunFrames: 14,
+              color: '#FF4500',
+              onHitStatus: { effect: 'burn', duration: 2.2, power: 14 },
+            });
+          }
+        }
+        if (er.activeTimer <= 0) this.eruptions.splice(i, 1);
+      }
+    }
+
+    // 5. Crystals hit flash
+    for (const c of this.crystals) {
+      if (c.hitFlash > 0) c.hitFlash -= 1;
+    }
+
+    // 6. Hitsparks Direcionais (3 quadros nítidos a 22 FPS)
     for (let i = this.hitsparks.length - 1; i >= 0; i--) {
       const hs = this.hitsparks[i];
       hs.timer += dt;
@@ -351,14 +605,14 @@ export class PixelVfxSystem {
       if (hs.frame >= 3) this.hitsparks.splice(i, 1);
     }
 
-    // 4. Loot Drops
+    // 7. Loot Drops
     for (let i = this.lootDrops.length - 1; i >= 0; i--) {
       const d = this.lootDrops[i];
       d.life -= dt;
-      d.bobPhase += dt * 5;
+      d.bobPhase += dt * 6;
       d.x += d.vx * dt;
       if (d.y < 0 || d.vy < 0) {
-        d.vy += 580 * dt;
+        d.vy += 520 * dt;
         d.y += d.vy * dt;
         if (d.y >= 0) {
           d.y = 0;
@@ -387,7 +641,7 @@ export class PixelVfxSystem {
       if (d.life <= 0) this.lootDrops.splice(i, 1);
     }
 
-    // 5. Particles
+    // 8. Particles
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const pt = this.particles[i];
       pt.life -= dt;
@@ -400,7 +654,7 @@ export class PixelVfxSystem {
       pt.vy += pt.gravity * dt;
     }
 
-    // 6. Floating Damage Numbers
+    // 9. Floating Damage Numbers
     for (let i = this.floats.length - 1; i >= 0; i--) {
       const fl = this.floats[i];
       fl.life -= dt;
@@ -410,9 +664,99 @@ export class PixelVfxSystem {
     }
   }
 
+  public renderPlatforms(
+    ctx: CanvasRenderingContext2D,
+    cameraX: number,
+    platforms: StagePlatform[],
+    accentColor: string
+  ): void {
+    ctx.imageSmoothingEnabled = false;
+    const toScreenX = (wx: number) => Math.round(wx - cameraX + LOGICAL_WIDTH * 0.5);
+    for (const pl of platforms) {
+      const sx = toScreenX(pl.x - pl.width * 0.5);
+      const sy = Math.round(GROUND_Y + pl.y);
+      ctx.fillStyle = '#070512';
+      ctx.fillRect(sx - 1, sy - 1, pl.width + 2, 10);
+      ctx.fillStyle = '#2A1D42';
+      ctx.fillRect(sx, sy, pl.width, 8);
+      ctx.fillStyle = accentColor;
+      ctx.fillRect(sx, sy, pl.width, 2);
+      ctx.fillStyle = '#140C24';
+      for (let bx = 8; bx < pl.width - 8; bx += 16) {
+        ctx.fillRect(sx + bx, sy + 3, 2, 4);
+      }
+    }
+  }
+
   public render(ctx: CanvasRenderingContext2D, cameraX: number): void {
     ctx.imageSmoothingEnabled = false;
     const toScreenX = (wx: number) => Math.round(wx - cameraX + LOGICAL_WIDTH * 0.5);
+
+    // 0A. Ground Hazard Zones (Poças de Lava / Espinhos / Névoa)
+    for (const h of this.hazards) {
+      const sx = toScreenX(h.x);
+      const fade = Math.min(1, h.duration / 0.6);
+      ctx.save();
+      ctx.globalAlpha = 0.85 * fade;
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(sx - h.radius - 1, GROUND_Y - 3, h.radius * 2 + 2, 8);
+      ctx.fillStyle = h.color;
+      ctx.fillRect(sx - h.radius, GROUND_Y - 2, h.radius * 2, 6);
+      ctx.fillStyle = h.secondaryColor;
+      const wave = Math.round(Math.sin(h.duration * 14) * 4);
+      ctx.fillRect(
+        sx - Math.round(h.radius * 0.7) + wave,
+        GROUND_Y - 1,
+        Math.round(h.radius * 1.2),
+        2
+      );
+      ctx.restore();
+    }
+
+    // 0B. Erupções Telegrafadas & Ativas
+    for (const er of this.eruptions) {
+      const sx = toScreenX(er.x);
+      if (er.telegraphTimer > 0) {
+        const blink = Math.floor(er.telegraphTimer * 14) % 2 === 0;
+        ctx.fillStyle = blink ? '#FF3864' : '#FFD166';
+        ctx.fillRect(sx - er.radius, GROUND_Y - 2, er.radius * 2, 4);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(sx - 2, GROUND_Y - 14, 4, 8);
+        ctx.fillRect(sx - 2, GROUND_Y - 4, 4, 2);
+      } else {
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(sx - er.radius - 1, GROUND_Y - 108, er.radius * 2 + 2, 110);
+        ctx.fillStyle = '#FF4500';
+        ctx.fillRect(sx - er.radius, GROUND_Y - 106, er.radius * 2, 108);
+        ctx.fillStyle = '#FFD166';
+        ctx.fillRect(sx - Math.round(er.radius * 0.55), GROUND_Y - 102, Math.round(er.radius * 1.1), 104);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(sx - 4, GROUND_Y - 96, 8, 98);
+      }
+    }
+
+    // 0C. Cristais Destrutíveis da Arena
+    for (const c of this.crystals) {
+      const sx = toScreenX(c.x);
+      const sy = GROUND_Y;
+      const col = c.hitFlash > 0 ? '#FFFFFF' : c.color;
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(sx - 9, sy - 26, 18, 26);
+      ctx.fillStyle = col;
+      ctx.fillRect(sx - 7, sy - 22, 14, 22);
+      ctx.fillRect(sx - 5, sy - 28, 10, 6);
+      ctx.fillRect(sx - 2, sy - 32, 4, 4);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(sx - 4, sy - 24, 3, 10);
+      // Mini barra de vida do cristal
+      if (c.hp < c.maxHp) {
+        const bw = 20;
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(sx - 10, sy - 38, bw, 4);
+        ctx.fillStyle = c.color;
+        ctx.fillRect(sx - 9, sy - 37, Math.round((bw - 2) * Math.max(0, c.hp / c.maxHp)), 2);
+      }
+    }
 
     // 1. Loot Drops
     for (const d of this.lootDrops) {
@@ -552,7 +896,7 @@ export class PixelVfxSystem {
       }
     }
 
-    // 4. Hitsparks Direcionais Pixel-Art (Cruz & Estrela de Estalo no Ponto do Impacto!)
+    // 4. Hitsparks Direcionais Pixel-Art
     for (const hs of this.hitsparks) {
       const sx = toScreenX(hs.x);
       const sy = Math.round(GROUND_Y + hs.y);
@@ -563,7 +907,6 @@ export class PixelVfxSystem {
       ctx.scale(hs.facing, 1);
 
       if (hs.frame === 0) {
-        // Quadro 0: Estalo branco puro + risco diagonal direcional (máximo contraste!)
         const arm = Math.round(14 * scale);
         ctx.fillStyle = '#000000';
         ctx.fillRect(-arm - 1, -3, arm * 2 + 2, 6);
@@ -571,47 +914,42 @@ export class PixelVfxSystem {
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(-arm, -2, arm * 2, 4);
         ctx.fillRect(-2, -arm, 4, arm * 2);
-        // Risco de corte diagonal na direção do golpe
         ctx.fillStyle = hs.secondaryColor;
         for (let d = -arm; d <= arm; d += 3) {
-          ctx.fillRect(d, Math.round(-d * 0.7), 3, 3);
+          ctx.fillRect(d, -Math.round(d * 0.6), 3, 3);
         }
       } else if (hs.frame === 1) {
-        // Quadro 1: Estrela expandida na cor assinatura + anel quadrado oco
-        const r = Math.round(16 * scale);
+        const r = Math.round(11 * scale);
         ctx.fillStyle = hs.color;
-        ctx.fillRect(-r, -2, r * 2, 4);
-        ctx.fillRect(-2, -r, 4, r * 2);
-        // Anel de choque oco
-        const ring = Math.round(9 * scale);
-        ctx.fillStyle = hs.secondaryColor;
-        ctx.fillRect(-ring, -ring, ring * 2, 2);
-        ctx.fillRect(-ring, ring - 2, ring * 2, 2);
-        ctx.fillRect(-ring, -ring, 2, ring * 2);
-        ctx.fillRect(ring - 2, -ring, 2, ring * 2);
-      } else {
-        // Quadro 2: Estilhaços externos dissipando
-        const d = Math.round(15 * scale);
-        ctx.fillStyle = hs.color;
-        ctx.fillRect(-d, -d + 2, 3, 3);
-        ctx.fillRect(d - 3, -d, 3, 3);
-        ctx.fillRect(-d + 2, d - 3, 3, 3);
-        ctx.fillRect(d - 2, d - 2, 3, 3);
+        ctx.fillRect(r - 2, -r, 4, 4);
+        ctx.fillRect(r - 2, r - 4, 4, 4);
+        ctx.fillRect(-r, -r, 3, 3);
+        ctx.fillRect(-r, r - 3, 3, 3);
         ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(d + 2, -2, 4, 2);
+        ctx.fillRect(Math.round(r * 0.6), -2, Math.round(r * 0.8), 4);
+        ctx.fillRect(-Math.round(r * 0.4), -Math.round(r * 0.4), 4, 4);
+      } else {
+        const r = Math.round(16 * scale);
+        ctx.fillStyle = hs.secondaryColor;
+        ctx.fillRect(r, -r + 2, 2, 2);
+        ctx.fillRect(r + 2, r - 4, 2, 2);
+        ctx.fillRect(r - 4, 0, 3, 2);
+        ctx.fillRect(-r + 4, -4, 2, 2);
       }
       ctx.restore();
     }
 
     // 5. Particles
     for (const pt of this.particles) {
+      const sx = toScreenX(pt.x);
+      const sy = Math.round(GROUND_Y + pt.y);
       ctx.fillStyle = pt.color;
-      ctx.fillRect(toScreenX(pt.x), Math.round(GROUND_Y + pt.y), pt.size, pt.size);
+      ctx.fillRect(sx, sy, pt.size, pt.size);
     }
 
-    // 6. Floating Numbers
+    // 6. Floating Damage Numbers
+    ctx.font = 'bold 9px "Press Start 2P", monospace';
     ctx.textAlign = 'center';
-    ctx.font = 'bold 10px "Press Start 2P", monospace';
     for (const fl of this.floats) {
       const sx = toScreenX(fl.x);
       const sy = Math.round(GROUND_Y + fl.y);
@@ -620,5 +958,6 @@ export class PixelVfxSystem {
       ctx.fillStyle = fl.color;
       ctx.fillText(fl.text, sx, sy);
     }
+    ctx.textAlign = 'start';
   }
 }
