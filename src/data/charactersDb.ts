@@ -8,8 +8,7 @@ import type {
 
 /**
  * ============================================================================
- * CONFIGURAÇÃO GLOBAL DE FPS POR ESTADO (Sistema 2)
- * Mantém a cadência de animação independente do Fixed Timestep de 60 FPS.
+ * CADÊNCIA DE QUADROS INDEPENDENTE POR ESTADO (Sistema 2)
  * ============================================================================
  */
 export const STATE_ANIMATION_FPS: Record<AnimationState, number> = {
@@ -28,7 +27,7 @@ export const STATE_ANIMATION_FPS: Record<AnimationState, number> = {
 
 /**
  * ============================================================================
- * ALTURAS VISUAIS PADRÃO EM PIXELS LÓGICOS (640x360 — Sistema 3 Auto-Scale)
+ * ALTURAS VISUAIS PADRÃO EM PIXELS LÓGICOS (640x360 — Auto-Scale)
  * ============================================================================
  */
 export const TARGET_HEIGHT_BY_TIER: Record<CharacterSizeTier, number> = {
@@ -37,12 +36,7 @@ export const TARGET_HEIGHT_BY_TIER: Record<CharacterSizeTier, number> = {
   minion: 52,
 };
 
-/**
- * Helper para criar o mapa de fichas padrão a partir de um sprite preservado 1x1
- * OU sobrescrever qualquer estado com fichas multi-linha (ex: { src, cols: 6, rows: 1, frames: 6 }
- * ou Ultimates em grade { src, cols: 4, rows: 2, frames: 8 }).
- */
-function buildDefaultSheets(
+function buildSingleAssetSheets(
   baseSpriteSrc: string,
   overrides?: Partial<Record<AnimationState, Partial<SpriteSheetSpec>>>
 ): Record<AnimationState, SpriteSheetSpec> {
@@ -59,35 +53,131 @@ function buildDefaultSheets(
     hit: { src: baseSpriteSrc, cols: 1, rows: 1, frames: 3, fps: STATE_ANIMATION_FPS.hit, loop: false },
     death: { src: baseSpriteSrc, cols: 1, rows: 1, frames: 4, fps: STATE_ANIMATION_FPS.death, loop: false },
   };
-
   if (overrides) {
-    (Object.keys(overrides) as AnimationState[]).forEach((state) => {
-      const patch = overrides[state];
-      if (patch) {
-        defaults[state] = { ...defaults[state], ...patch };
-      }
+    (Object.keys(overrides) as AnimationState[]).forEach((k) => {
+      const p = overrides[k];
+      if (p) defaults[k] = { ...defaults[k], ...p };
     });
   }
   return defaults;
 }
 
 /**
+ * Fichas REAIS do Caranguejo Neon Rosa (`public/sprites/crab/*.jpg`)
+ * Processadas automaticamente pelo `SpriteNormalizer`:
+ * - Chroma-Key inteligente em (0,0) (#00FF00) com limpeza de halo JPEG
+ * - Grade multi-linha (ex: special3 em 4x2 = 8 quadros!)
+ * - Auto-Scale pelo tronco central + Ancoragem Bottom-Center no chão
+ */
+function buildRealCrabSheets(): Record<AnimationState, SpriteSheetSpec> {
+  return {
+    idle: { src: './sprites/crab/crab_idle.jpg', cols: 6, rows: 1, frames: 6, fps: STATE_ANIMATION_FPS.idle, loop: true },
+    walk: { src: './sprites/crab/crab_idle.jpg', cols: 6, rows: 1, frames: 6, fps: STATE_ANIMATION_FPS.walk, loop: true },
+    run: { src: './sprites/crab/crab_idle.jpg', cols: 6, rows: 1, frames: 6, fps: STATE_ANIMATION_FPS.run, loop: true },
+    jump: { src: './sprites/crab/crab_special2.jpg', cols: 6, rows: 1, startFrame: 0, frames: 3, fps: STATE_ANIMATION_FPS.jump, loop: false },
+    attack: { src: './sprites/crab/crab_attack.jpg', cols: 4, rows: 1, frames: 4, fps: STATE_ANIMATION_FPS.attack, loop: false, triggerFrame: 2 },
+    dash: { src: './sprites/crab/crab_dash.jpg', cols: 6, rows: 1, startFrame: 0, frames: 4, fps: STATE_ANIMATION_FPS.dash, loop: false },
+    special1: { src: './sprites/crab/crab_special1.jpg', cols: 6, rows: 1, frames: 6, fps: STATE_ANIMATION_FPS.special1, loop: false, triggerFrame: 2 },
+    special2: { src: './sprites/crab/crab_special2.jpg', cols: 6, rows: 1, frames: 6, fps: STATE_ANIMATION_FPS.special2, loop: false, triggerFrame: 3 },
+    special3: { src: './sprites/crab/crab_special3.jpg', cols: 4, rows: 2, frames: 8, fps: STATE_ANIMATION_FPS.special3, loop: false, triggerFrame: 4 },
+    hit: { src: './sprites/crab/crab_hit_death.jpg', cols: 4, rows: 1, startFrame: 0, frames: 2, fps: STATE_ANIMATION_FPS.hit, loop: false },
+    death: { src: './sprites/crab/crab_hit_death.jpg', cols: 4, rows: 1, startFrame: 0, frames: 4, fps: STATE_ANIMATION_FPS.death, loop: false },
+  };
+}
+
+/**
  * ============================================================================
- * CHARACTERS_DB — REGISTRO DECLARATIVO DE HERÓIS, INIMIGOS E CHEFES
+ * CHARACTERS_DB — REGISTRO DECLARATIVO DE PERSONAGENS, MONSTROS E CHEFES
  * ============================================================================
- * Como adicionar um novo personagem ou ficha em lote:
- * 1. Adicione o novo ID em `CharacterId` (`src/types/game.ts`).
- * 2. Insira uma entrada abaixo definindo `sizeTier` ('hero' = 72px, 'boss' = 88px, 'minion' = 52px).
- * 3. Em `sheets`, aponte cada estado para sua sprite sheet PNG/JPG com `{ src, cols, rows, frames, fps, loop, triggerFrame }`:
- *    - Fichas em linha única: `{ src: './sprites/meu_heroi_run.png', cols: 6, rows: 1, frames: 6, fps: 14, loop: true }`
- *    - Fichas Ultimate multi-linha: `{ src: './sprites/meu_heroi_ult.png', cols: 4, rows: 2, frames: 8, fps: 16, loop: false, triggerFrame: 3 }`
- *    O `SpriteNormalizer` faz Chroma-Key automático (verde #00FF00 / magenta #FF00FF no pixel 0,0),
- *    calcula o Auto-Scale pelo tronco central e ancora cada frame pelo `footY` + `centerX` no chão!
+ * Para adicionar novos heróis/monstros:
+ * 1. Registre o novo ID em `CharacterId` (`src/types/game.ts`).
+ * 2. Adicione o objeto abaixo informando `sizeTier` ('hero' = 72px, 'boss' = 88px, 'minion' = 52px)
+ *    e suas sprite sheets em `sheets` (`cols x rows`, `frames`, `startFrame`, `fps`, `triggerFrame`).
+ * 3. O `SpriteNormalizer` faz Chroma-Key automático, Auto-Scale e ancoragem Bottom-Center!
  */
 export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
   /**
-   * HERÓI 01 — CAVALEIRO CINZA DE LAVA
-   * Combate pesado estilo espadachim de ação 2D: golpes amplos, onda vulcânica e feixe magmático.
+   * CARANGUEJO NEON ROSA — ATUALIZADO COM TODAS AS FICHAS MULTI-QUADRO REAIS + RAIO 3-LINHAS!
+   */
+  neon_crab: {
+    id: 'neon_crab',
+    name: 'CARANGUEJO NEON',
+    title: 'BESTA ABISSAL PLASMA-ROSA',
+    qualityTag: 'MONSTRO · 8 FICHAS REAIS',
+    playable: true,
+    sizeTier: 'hero',
+    targetHeight: 62, // Proporção de caranguejo robusto (largo e compacto a 62px lógicos)
+    primaryColor: '#FF2A9D',
+    secondaryColor: '#FF9AE2',
+    afterimageColor: '#FF2A9D',
+    baseHp: 980,
+    walkSpeed: 96,
+    runSpeed: 198,
+    jumpVelocity: -312,
+    dashSpeed: 425,
+    dashDuration: 0.16,
+    dashCooldown: 0.65,
+    attackDamage: 56,
+    attackRange: 58,
+    attackKnockback: 86,
+    statsDisplay: { atk: 82, spd: 96, rng: 78, spc: 95 },
+    sheets: buildRealCrabSheets(),
+    specials: [
+      {
+        id: 'special1',
+        keyHint: 'K',
+        name: 'CRESCENTE PLASMA',
+        shortLabel: 'CORTE',
+        description: 'Dispara uma meia-lua cortante de plasma rosa atravessando múltiplos inimigos.',
+        cooldown: 2.8,
+        energyCost: 18,
+        damage: 118,
+        knockbackX: 140,
+        knockbackY: -70,
+        hitstunFrames: 14,
+        vfxKind: 'crescent_wave',
+        primaryColor: '#FF2A9D',
+        secondaryColor: '#FFB8EC',
+        lungeSpeed: 120,
+      },
+      {
+        id: 'special2',
+        keyHint: 'L',
+        name: 'IMPACTO ABISSAL',
+        shortLabel: 'SLAM',
+        description: 'Ergue as duas pinças eletrificadas e esmaga o chão com onda de choque rosa.',
+        cooldown: 4.4,
+        energyCost: 26,
+        damage: 146,
+        knockbackX: 180,
+        knockbackY: -135,
+        hitstunFrames: 18,
+        vfxKind: 'abyssal_slam',
+        primaryColor: '#FF1493',
+        secondaryColor: '#FFFFFF',
+      },
+      {
+        id: 'special3',
+        keyHint: 'U',
+        name: 'CANHÃO ABISSAL',
+        shortLabel: 'ULT',
+        description: 'Abre a mandíbula no quadro 4 e dispara o feixe de raios rosa animado por toda a arena!',
+        cooldown: 7.4,
+        energyCost: 45,
+        damage: 210,
+        knockbackX: 215,
+        knockbackY: -105,
+        hitstunFrames: 20,
+        vfxKind: 'plasma_beam',
+        beamVfxSrc: './sprites/crab/crab_beam_vfx.jpg',
+        primaryColor: '#FF1E9B',
+        secondaryColor: '#FFF0FA',
+      },
+    ],
+  },
+
+  /**
+   * CAVALEIRO CINZA DE LAVA — HERÓI PRESERVADO
    */
   lava_knight: {
     id: 'lava_knight',
@@ -100,28 +190,29 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
     primaryColor: '#FF6E0F',
     secondaryColor: '#FFD166',
     afterimageColor: '#FF4E11',
-    baseHp: 1050,
-    walkSpeed: 74,
-    runSpeed: 152,
-    jumpVelocity: -292,
-    dashSpeed: 340,
+    baseHp: 1060,
+    walkSpeed: 76,
+    runSpeed: 156,
+    jumpVelocity: -294,
+    dashSpeed: 345,
     dashDuration: 0.18,
-    dashCooldown: 1.0,
-    attackDamage: 76,
-    attackRange: 66,
-    attackKnockback: 115,
-    statsDisplay: { atk: 94, spd: 68, rng: 90, spc: 88 },
-    sheets: buildDefaultSheets('./sprites/lava-knight.png'),
+    dashCooldown: 0.95,
+    attackDamage: 78,
+    attackRange: 68,
+    attackKnockback: 118,
+    statsDisplay: { atk: 94, spd: 68, rng: 92, spc: 88 },
+    sheets: buildSingleAssetSheets('./sprites/lava-knight.png'),
     specials: [
       {
         id: 'special1',
         keyHint: 'K',
         name: 'MARÉ VULCÂNICA',
         shortLabel: 'ONDA',
-        description: 'Projétil pixel-art de magma rasteiro que atravessa a arena queimando inimigos.',
-        cooldown: 3.8,
-        damage: 132,
-        knockbackX: 160,
+        description: 'Projétil pixel-art de magma rasteiro que atravessa a arena incinerando alvos.',
+        cooldown: 3.6,
+        energyCost: 20,
+        damage: 134,
+        knockbackX: 162,
         knockbackY: -90,
         hitstunFrames: 16,
         vfxKind: 'eruption_wave',
@@ -133,9 +224,10 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
         keyHint: 'L',
         name: 'FEIXE MAGMÁTICO',
         shortLabel: 'RAIO',
-        description: 'Dispara um feixe incandescente de ponta a ponta no Canvas no frame de impacto.',
-        cooldown: 5.5,
-        damage: 158,
+        description: 'Dispara um feixe incandescente de ponta a ponta no Canvas no quadro de impacto.',
+        cooldown: 5.4,
+        energyCost: 30,
+        damage: 162,
         knockbackX: 195,
         knockbackY: -65,
         hitstunFrames: 18,
@@ -148,9 +240,10 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
         keyHint: 'U',
         name: 'NOVA OBSIDIANA',
         shortLabel: 'ULT',
-        description: 'Erupção 360° em pixel art que estilhaça o solo e repele hordas cercadas.',
-        cooldown: 8.5,
-        damage: 215,
+        description: 'Erupção vulcânica 360° que estilhaça o solo e pulveriza inimigos ao redor.',
+        cooldown: 8.2,
+        energyCost: 48,
+        damage: 218,
         knockbackX: 230,
         knockbackY: -150,
         hitstunFrames: 22,
@@ -162,153 +255,78 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
   },
 
   /**
-   * HERÓI / MONSTRO JOGÁVEL 02 — CARANGUEJO NEON ROSA
-   * Estilo assassino hiper-veloz: corrida explosiva, dash relâmpago e raios de plasma rosa.
-   */
-  neon_crab: {
-    id: 'neon_crab',
-    name: 'CARANGUEJO NEON',
-    title: 'PREDADOR PLASMA-ROSA',
-    qualityTag: 'MONSTRO · 32-BIT',
-    playable: true,
-    sizeTier: 'hero',
-    targetHeight: TARGET_HEIGHT_BY_TIER.hero, // 72 px lógicos
-    primaryColor: '#FF2A9D',
-    secondaryColor: '#00FFE5',
-    afterimageColor: '#FF2A9D',
-    baseHp: 940,
-    walkSpeed: 94,
-    runSpeed: 196,
-    jumpVelocity: -315,
-    dashSpeed: 420,
-    dashDuration: 0.16,
-    dashCooldown: 0.65,
-    attackDamage: 54,
-    attackRange: 54,
-    attackKnockback: 82,
-    statsDisplay: { atk: 78, spd: 96, rng: 74, spc: 92 },
-    sheets: buildDefaultSheets('./sprites/neon-crab.png'),
-    specials: [
-      {
-        id: 'special1',
-        keyHint: 'K',
-        name: 'BLITZ DE FASE',
-        shortLabel: 'BLITZ',
-        description: 'Avanço invulnerável com onda cortante de plasma rosa atravessando alvos.',
-        cooldown: 3.0,
-        damage: 112,
-        knockbackX: 135,
-        knockbackY: -75,
-        hitstunFrames: 14,
-        vfxKind: 'phase_slash',
-        primaryColor: '#FF2A9D',
-        secondaryColor: '#70FFF0',
-        lungeSpeed: 370,
-        invulnerable: true,
-      },
-      {
-        id: 'special2',
-        keyHint: 'L',
-        name: 'RAJADA NEON',
-        shortLabel: 'DISPARO',
-        description: 'Dispara 3 projéteis de plasma rosa em leque com alta cadência e precisão.',
-        cooldown: 4.5,
-        damage: 138,
-        knockbackX: 145,
-        knockbackY: -60,
-        hitstunFrames: 15,
-        vfxKind: 'neon_barrage',
-        primaryColor: '#FF2A9D',
-        secondaryColor: '#00FFE5',
-      },
-      {
-        id: 'special3',
-        keyHint: 'U',
-        name: 'CANHÃO PLASMA',
-        shortLabel: 'RAIO',
-        description: 'Feixe longo de plasma rosa/ciano disparado diretamente no Canvas sem cortes.',
-        cooldown: 7.5,
-        damage: 196,
-        knockbackX: 210,
-        knockbackY: -115,
-        hitstunFrames: 20,
-        vfxKind: 'plasma_beam',
-        primaryColor: '#FF1493',
-        secondaryColor: '#70FFF0',
-      },
-    ],
-  },
-
-  /**
-   * INIMIGO MENOR (MODO HORDA) — CARANGUEJO RASTEJADOR (52px lógicos)
+   * INIMIGO MENOR (MODO HORDA) — CRIA DO ENXAME (52px usando as fichas reais do Caranguejo!)
    */
   crab_drone: {
     id: 'crab_drone',
-    name: 'RASTEJADOR NEON',
-    title: 'ENXAME DA FENDA',
-    qualityTag: 'MINION · 52PX',
+    name: 'CRIA ABISSAL',
+    title: 'ENXAME DA CAVERNA',
+    qualityTag: 'MINION · 46PX',
     playable: false,
     sizeTier: 'minion',
-    targetHeight: TARGET_HEIGHT_BY_TIER.minion, // 52 px lógicos
+    targetHeight: 46,
     primaryColor: '#E040FB',
     secondaryColor: '#FF80AB',
     afterimageColor: '#E040FB',
-    baseHp: 175,
+    baseHp: 165,
     walkSpeed: 64,
-    runSpeed: 122,
+    runSpeed: 124,
     jumpVelocity: -260,
-    dashSpeed: 260,
+    dashSpeed: 265,
     dashDuration: 0.14,
     dashCooldown: 1.8,
-    attackDamage: 32,
+    attackDamage: 30,
     attackRange: 44,
-    attackKnockback: 65,
-    statsDisplay: { atk: 45, spd: 72, rng: 45, spc: 35 },
-    sheets: buildDefaultSheets('./sprites/neon-crab.png'),
+    attackKnockback: 64,
+    statsDisplay: { atk: 45, spd: 74, rng: 45, spc: 35 },
+    sheets: buildRealCrabSheets(),
     specials: [
       {
         id: 'special1',
         keyHint: 'K',
-        name: 'INVESTIDA',
-        shortLabel: 'BLITZ',
-        description: 'Investida rápida do enxame.',
+        name: 'CORTE MENOR',
+        shortLabel: 'CORTE',
+        description: 'Onda curta de plasma.',
         cooldown: 4.5,
-        damage: 46,
+        energyCost: 0,
+        damage: 44,
         knockbackX: 90,
         knockbackY: -40,
         hitstunFrames: 10,
-        vfxKind: 'phase_slash',
+        vfxKind: 'crescent_wave',
         primaryColor: '#E040FB',
         secondaryColor: '#FF80AB',
-        lungeSpeed: 260,
       },
       {
         id: 'special2',
         keyHint: 'L',
-        name: 'FAÍSCA NEON',
-        shortLabel: 'TIRO',
-        description: 'Disparo simples de plasma.',
+        name: 'GOLPE DE SOLO',
+        shortLabel: 'SLAM',
+        description: 'Batida sísmica menor.',
         cooldown: 6.0,
-        damage: 42,
-        knockbackX: 80,
-        knockbackY: -30,
-        hitstunFrames: 10,
-        vfxKind: 'neon_barrage',
+        energyCost: 0,
+        damage: 50,
+        knockbackX: 105,
+        knockbackY: -60,
+        hitstunFrames: 12,
+        vfxKind: 'abyssal_slam',
         primaryColor: '#E040FB',
-        secondaryColor: '#00FFE5',
+        secondaryColor: '#FFFFFF',
       },
       {
         id: 'special3',
         keyHint: 'U',
-        name: 'SOBRECARGA',
+        name: 'RAIO MENOR',
         shortLabel: 'RAIO',
         description: 'Feixe curto de plasma.',
         cooldown: 9.0,
+        energyCost: 0,
         damage: 64,
-        knockbackX: 110,
+        knockbackX: 115,
         knockbackY: -50,
         hitstunFrames: 12,
         vfxKind: 'plasma_beam',
+        beamVfxSrc: './sprites/crab/crab_beam_vfx.jpg',
         primaryColor: '#E040FB',
         secondaryColor: '#FFFFFF',
       },
@@ -316,7 +334,7 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
   },
 
   /**
-   * CHEFE DE FASE (MODO HORDA) — TITÃ OBSIDIANO (88px lógicos)
+   * CHEFE DE FASE (MODO HORDA) — TITÃ OBSIDIANO (88px)
    */
   obsidian_titan: {
     id: 'obsidian_titan',
@@ -331,16 +349,16 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
     afterimageColor: '#FF2A00',
     baseHp: 820,
     walkSpeed: 58,
-    runSpeed: 116,
+    runSpeed: 118,
     jumpVelocity: -275,
     dashSpeed: 290,
     dashDuration: 0.18,
     dashCooldown: 1.6,
-    attackDamage: 78,
+    attackDamage: 74,
     attackRange: 78,
     attackKnockback: 145,
     statsDisplay: { atk: 98, spd: 54, rng: 95, spc: 96 },
-    sheets: buildDefaultSheets('./sprites/lava-knight.png'),
+    sheets: buildSingleAssetSheets('./sprites/lava-knight.png'),
     specials: [
       {
         id: 'special1',
@@ -349,7 +367,8 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
         shortLabel: 'ONDA',
         description: 'Onda vulcânica gigante do chefe.',
         cooldown: 4.5,
-        damage: 95,
+        energyCost: 0,
+        damage: 94,
         knockbackX: 170,
         knockbackY: -95,
         hitstunFrames: 16,
@@ -364,7 +383,8 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
         shortLabel: 'RAIO',
         description: 'Feixe contínuo de magma atravessando a arena.',
         cooldown: 6.2,
-        damage: 118,
+        energyCost: 0,
+        damage: 116,
         knockbackX: 195,
         knockbackY: -70,
         hitstunFrames: 18,
@@ -379,7 +399,8 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
         shortLabel: 'NOVA',
         description: 'Explosão vulcânica massiva em área.',
         cooldown: 8.8,
-        damage: 145,
+        energyCost: 0,
+        damage: 142,
         knockbackX: 230,
         knockbackY: -140,
         hitstunFrames: 20,

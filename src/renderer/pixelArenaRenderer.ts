@@ -1,94 +1,90 @@
+import type { ArenaTheme } from '../types/game';
+
 export const LOGICAL_WIDTH = 640;
 export const LOGICAL_HEIGHT = 360;
 export const GROUND_Y = 296;
 
-export type ArenaTheme = 'twilight' | 'bioluminescent' | 'obsidian_forge';
-
-interface ThemePalette {
+interface BiomePalette {
   skyBands: string[];
-  planetLight: string;
-  planetMid: string;
-  planetDark: string;
-  ringColor: string;
-  mountainFar: string;
-  mountainNear: string;
-  cathedral: string;
-  windowGlow: string;
-  pillarMain: string;
-  pillarShade: string;
-  fungiGlow: string;
-  crystalGlow: string;
+  celestialCore: string;
+  celestialHalo: string;
+  farSil: string;
+  midSil: string;
+  nearSil: string;
+  accent1: string;
+  accent2: string;
   floorTop: string;
   floorMid: string;
   floorDark: string;
-  mossColor: string;
+  floorReflect: string;
   rimLine: string;
+  fgRock: string;
   sporeColors: string[];
 }
 
-const PALETTES: Record<ArenaTheme, ThemePalette> = {
-  twilight: {
-    skyBands: ['#09071A', '#130F2E', '#211842', '#382257', '#5C3261', '#8B5465', '#C28E76'],
-    planetLight: '#E8CBA8',
-    planetMid: '#916D9E',
-    planetDark: '#261C44',
-    ringColor: '#E5C49E',
-    mountainFar: '#2A1D42',
-    mountainNear: '#171128',
-    cathedral: '#1E1633',
-    windowGlow: '#F0C08A',
-    pillarMain: '#28223D',
-    pillarShade: '#130F21',
-    fungiGlow: '#00EBD2',
-    crystalGlow: '#C45BFF',
-    floorTop: '#2B243E',
-    floorMid: '#1C172B',
-    floorDark: '#0F0C1A',
-    mossColor: '#1FE5C4',
-    rimLine: '#E2B488',
-    sporeColors: ['#54FFE8', '#C86DFF', '#FF9338', '#FFE4B5'],
+const BIOMES: Record<ArenaTheme, BiomePalette> = {
+  /**
+   * Inspirado nas cidades crepusculares e mercados noturnos (ref. 1444f8ce):
+   * Lua dourada colossal, cúpulas e minaretes ao entardecer, lanternas quentes e fogueiras.
+   */
+  crimson_citadel: {
+    skyBands: ['#18102E', '#2A1842', '#492254', '#7B3459', '#B85148', '#E38343', '#F9C46B'],
+    celestialCore: '#FFF5CC',
+    celestialHalo: '#FFD073',
+    farSil: '#381B3E',
+    midSil: '#24132E',
+    nearSil: '#160E21',
+    accent1: '#FF9A3C',
+    accent2: '#4DE8D4',
+    floorTop: '#33243A',
+    floorMid: '#21172A',
+    floorDark: '#120C18',
+    floorReflect: '#D97B3A',
+    rimLine: '#F5B567',
+    fgRock: '#0A0712',
+    sporeColors: ['#FFD166', '#FF8533', '#FF5CA8', '#FFF2B2'],
   },
-  bioluminescent: {
-    skyBands: ['#050C1A', '#0A192E', '#112945', '#1B3D5E', '#295770', '#417684', '#6DA3A0'],
-    planetLight: '#A8F2EB',
-    planetMid: '#4389A2',
-    planetDark: '#122940',
-    ringColor: '#88F5FF',
-    mountainFar: '#16314A',
-    mountainNear: '#0D1E30',
-    cathedral: '#12263B',
-    windowGlow: '#54FFE8',
-    pillarMain: '#1E3348',
-    pillarShade: '#0E1A29',
-    fungiGlow: '#FF2A9D',
-    crystalGlow: '#00FFE5',
-    floorTop: '#1E3142',
-    floorMid: '#13212E',
-    floorDark: '#0A121B',
-    mossColor: '#FF2A9D',
-    rimLine: '#70FFF0',
-    sporeColors: ['#00FFE5', '#FF2A9D', '#A46BFF', '#B8FFF5'],
+  /**
+   * Inspirado nas cavernas abissais cristalinas (ref. 693382e7 painéis 2, 3, 5):
+   * Estalactites recortadas, aglomerados de cristais azul-ciano brilhantes e piso espelhado.
+   */
+  crystal_cavern: {
+    skyBands: ['#040C18', '#08182C', '#0E2845', '#174063', '#246285', '#4295B5', '#7CE2F2'],
+    celestialCore: '#D4FFFF',
+    celestialHalo: '#54D8F5',
+    farSil: '#12314D',
+    midSil: '#0C2136',
+    nearSil: '#081524',
+    accent1: '#4CF3FF',
+    accent2: '#FF3EA5',
+    floorTop: '#1A3447',
+    floorMid: '#102130',
+    floorDark: '#07111B',
+    floorReflect: '#42C8E8',
+    rimLine: '#80F5FF',
+    fgRock: '#040912',
+    sporeColors: ['#54FFE8', '#8CEEFF', '#FF4EB8', '#FFFFFF'],
   },
-  obsidian_forge: {
-    skyBands: ['#12050A', '#220912', '#381018', '#571A1D', '#802B1F', '#B24B22', '#E07D2B'],
-    planetLight: '#FFE09E',
-    planetMid: '#C95A2C',
-    planetDark: '#381216',
-    ringColor: '#FFAF54',
-    mountainFar: '#3B161C',
-    mountainNear: '#210C12',
-    cathedral: '#2A1017',
-    windowGlow: '#FF9E2C',
-    pillarMain: '#361D24',
-    pillarShade: '#190C11',
-    fungiGlow: '#FF6E0F',
-    crystalGlow: '#FFD166',
-    floorTop: '#331E26',
-    floorMid: '#211319',
-    floorDark: '#12090D',
-    mossColor: '#FF5E00',
-    rimLine: '#FFB84D',
-    sporeColors: ['#FF6E0F', '#FFD166', '#FF2A3C', '#FFF0A6'],
+  /**
+   * Inspirado nas cavernas vulcânicas ao pôr do sol (ref. 693382e7 painéis 1 & 4):
+   * Céu laranja-fogo e violeta profundo, sol baixo incandescente, arcos de obsidiana e estalactites.
+   */
+  sunset_abyss: {
+    skyBands: ['#170B29', '#2E133D', '#541B4B', '#8E284B', '#C94632', '#F07D2B', '#FFCA57'],
+    celestialCore: '#FFF8D6',
+    celestialHalo: '#FF9C38',
+    farSil: '#351836',
+    midSil: '#211026',
+    nearSil: '#130A1A',
+    accent1: '#FF6E0F',
+    accent2: '#5CE6FF',
+    floorTop: '#2E1E33',
+    floorMid: '#1C1222',
+    floorDark: '#0E0812',
+    floorReflect: '#EB6B2A',
+    rimLine: '#FFA347',
+    fgRock: '#07040C',
+    sporeColors: ['#FF7B24', '#FFD65C', '#FF3864', '#A46BFF'],
   },
 };
 
@@ -110,35 +106,45 @@ export interface PixelShadowSpec {
 }
 
 /**
- * Renderizador 32-Bit Pixel Art (640x360 nativo) preservando o cenário alienígena-medieval
- * em 5 camadas com `imageSmoothingEnabled = false` e coordenadas inteiras (`Math.round`).
+ * Renderizador 32-Bit Pixel Art (640x360) com PARALAXE PROFUNDO DE 7 CAMADAS:
+ * 0. Céu Crepuscular/Abissal com dithering + Lua/Sol Gigante
+ * 1. Silhuetas Distantes (0.08x) — Cúpulas/Torres ou Paredões de Caverna
+ * 2. Arquitetura & Cristais Médios (0.24x) — Mercados/Aglomerados Cristalinos
+ * 3. Plano Médio Detalhado (0.50x) — Tendas, Lanternas, Arcos e Pilares
+ * 4. Piso da Arena com Reflexo & Rim Light (1.00x)
+ * 5. [Lutadores + BeamVFX]
+ * 6. FOREGROUND PARALLAX (1.34x) — Estalactites de teto, rochas e correntes passando à frente!
+ * 7. Partículas volumétricas pixeladas (esporos, faíscas e brasas)
  */
 export class PixelArenaRenderer {
   private currentTheme: ArenaTheme | null = null;
   private skyLayer: HTMLCanvasElement | null = null;
-  private horizonLayer: HTMLCanvasElement | null = null;
+  private farLayer: HTMLCanvasElement | null = null;
   private midLayer: HTMLCanvasElement | null = null;
+  private nearLayer: HTMLCanvasElement | null = null;
+  private foregroundLayer: HTMLCanvasElement | null = null;
+
   private spores: AmbientPixelSpore[] = [];
   private stars: Array<{ x: number; y: number; phase: number; bright: boolean }> = [];
   private animTime = 0;
 
   constructor() {
-    let seed = 42197;
+    let seed = 88123;
     const rand = () => {
       seed = (seed * 16807) % 2147483647;
       return (seed - 1) / 2147483646;
     };
-    for (let i = 0; i < 68; i++) {
+    for (let i = 0; i < 64; i++) {
       this.stars.push({
         x: Math.round(rand() * LOGICAL_WIDTH),
-        y: Math.round(rand() * 170),
+        y: Math.round(rand() * 145),
         phase: rand() * Math.PI * 2,
-        bright: rand() > 0.7,
+        bright: rand() > 0.68,
       });
     }
   }
 
-  private createCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  private makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
@@ -150,38 +156,35 @@ export class PixelArenaRenderer {
   private ensureThemeBaked(theme: ArenaTheme): void {
     if (this.currentTheme === theme && this.skyLayer) return;
     this.currentTheme = theme;
-    const pal = PALETTES[theme];
+    const pal = BIOMES[theme];
 
-    this.skyLayer = this.bakeSkyAndPlanet(pal);
-    this.horizonLayer = this.bakeHorizonCathedrals(pal);
-    this.midLayer = this.bakeMidgroundPillarsFungi(pal);
+    this.skyLayer = this.bakeSky(theme, pal);
+    this.farLayer = this.bakeFarLayer(theme, pal);
+    this.midLayer = this.bakeMidLayer(theme, pal);
+    this.nearLayer = this.bakeNearLayer(theme, pal);
+    this.foregroundLayer = this.bakeForegroundParallax(theme, pal);
 
-    this.spores = Array.from({ length: 34 }, (_, i) => ({
+    this.spores = Array.from({ length: 38 }, (_, i) => ({
       x: Math.floor(Math.random() * LOGICAL_WIDTH),
-      y: Math.floor(Math.random() * (GROUND_Y - 10)),
-      vx: (Math.random() - 0.5) * 14,
-      vy: -(6 + Math.random() * 12),
+      y: Math.floor(Math.random() * (GROUND_Y + 12)),
+      vx: (Math.random() - 0.5) * 16,
+      vy: -(6 + Math.random() * 14),
       size: i % 4 === 0 ? 2 : 1,
       phase: Math.random() * Math.PI * 2,
       color: pal.sporeColors[i % pal.sporeColors.length],
     }));
   }
 
-  /**
-   * Camada 1: Céu em faixas 32-bit com dithering pixelado + Planeta Gasoso Anelado + Luas
-   */
-  private bakeSkyAndPlanet(pal: ThemePalette): HTMLCanvasElement {
-    const [canvas, ctx] = this.createCanvas(LOGICAL_WIDTH, LOGICAL_HEIGHT);
-    const bandH = Math.ceil((GROUND_Y + 6) / pal.skyBands.length);
+  private bakeSky(theme: ArenaTheme, pal: BiomePalette): HTMLCanvasElement {
+    const [canvas, ctx] = this.makeCanvas(LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    const bandH = Math.ceil((GROUND_Y + 4) / pal.skyBands.length);
 
-    pal.skyBands.forEach((color, idx) => {
-      const y0 = idx * bandH;
-      ctx.fillStyle = color;
+    pal.skyBands.forEach((col, i) => {
+      const y0 = i * bandH;
+      ctx.fillStyle = col;
       ctx.fillRect(0, y0, LOGICAL_WIDTH, bandH + 1);
-
-      // Dithering ordenado 2x2 pixel-art nas transições entre faixas
-      if (idx > 0) {
-        ctx.fillStyle = pal.skyBands[idx - 1];
+      if (i > 0) {
+        ctx.fillStyle = pal.skyBands[i - 1];
         for (let x = 0; x < LOGICAL_WIDTH; x += 2) {
           ctx.fillRect(x, y0, 1, 1);
           ctx.fillRect(x + 1, y0 + 1, 1, 1);
@@ -189,202 +192,246 @@ export class PixelArenaRenderer {
       }
     });
 
-    // Planeta Gasoso Gigante em Pixel Art
-    const px = 446;
-    const py = 96;
-    const pr = 56;
+    // Lua Dourada Colossal (crimson_citadel) ou Sol Incandescente Baixo (sunset_abyss) ou Fenda Cristalina (crystal_cavern)
+    const cx = theme === 'crimson_citadel' ? 286 : theme === 'sunset_abyss' ? 355 : 420;
+    const cy = theme === 'crimson_citadel' ? 148 : theme === 'sunset_abyss' ? 232 : 178;
+    const r = theme === 'crimson_citadel' ? 68 : theme === 'sunset_abyss' ? 38 : 54;
 
-    // Anéis traseiros em pixels discretos
-    const drawPixelRings = (frontHalf: boolean) => {
-      for (let a = frontHalf ? 0 : Math.PI; a < (frontHalf ? Math.PI : Math.PI * 2); a += 0.02) {
-        const cos = Math.cos(a);
-        const sin = Math.sin(a);
-        [78, 86, 94, 102].forEach((rad, ri) => {
-          const rx = cos * rad;
-          const ry = sin * rad * 0.28;
-          // Rotação de -15°
-          const rotX = rx * 0.966 - ry * -0.258;
-          const rotY = rx * -0.258 + ry * 0.966;
-          ctx.fillStyle = ri === 1 ? '#FFFFFF' : pal.ringColor;
-          ctx.globalAlpha = ri === 3 ? 0.45 : 0.78;
-          ctx.fillRect(Math.round(px + rotX), Math.round(py + rotY), 2, 2);
-        });
-      }
-      ctx.globalAlpha = 1;
-    };
-
-    drawPixelRings(false);
-
-    // Esfera do planeta rasterizada pixel a pixel (sombreamento 32-bit em 3 tons + faixas)
-    for (let dy = -pr; dy <= pr; dy++) {
-      for (let dx = -pr; dx <= pr; dx++) {
-        if (dx * dx + dy * dy > pr * pr) continue;
-        const light = (dx * -0.62 + dy * -0.58) / pr;
-        const band = Math.sin((dy + dx * 0.25) * 0.24) * 0.16;
-        const val = light + band;
-        const dither = ((dx + dy) & 1) === 0 ? 0.06 : -0.06;
-
-        if (val + dither > 0.25) ctx.fillStyle = pal.planetLight;
-        else if (val + dither > -0.22) ctx.fillStyle = pal.planetMid;
-        else ctx.fillStyle = pal.planetDark;
-
-        ctx.fillRect(px + dx, py + dy, 1, 1);
+    // Halo pixelado com dithering xadrez
+    for (let dy = -(r + 18); dy <= r + 18; dy++) {
+      for (let dx = -(r + 18); dx <= r + 18; dx++) {
+        const d2 = dx * dx + dy * dy;
+        if (d2 <= r * r) {
+          ctx.fillStyle = d2 < r * r * 0.65 ? pal.celestialCore : pal.celestialHalo;
+          ctx.fillRect(cx + dx, cy + dy, 1, 1);
+        } else if (d2 <= (r + 16) * (r + 16) && ((dx + dy) & 1) === 0) {
+          ctx.fillStyle = pal.celestialHalo;
+          ctx.globalAlpha = 0.28;
+          ctx.fillRect(cx + dx, cy + dy, 1, 1);
+          ctx.globalAlpha = 1;
+        }
       }
     }
 
-    drawPixelRings(true);
-
-    // Duas luas secundárias em pixel art
-    const drawPixelMoon = (mx: number, my: number, mr: number) => {
-      for (let dy = -mr; dy <= mr; dy++) {
-        for (let dx = -mr; dx <= mr; dx++) {
-          if (dx * dx + dy * dy > mr * mr) continue;
-          const l = (dx * -0.65 + dy * -0.55) / mr;
-          ctx.fillStyle = l > 0.15 ? pal.planetLight : pal.planetDark;
-          ctx.fillRect(mx + dx, my + dy, 1, 1);
-        }
-      }
-    };
-    drawPixelMoon(340, 74, 13);
-    drawPixelMoon(544, 128, 7);
-
-    return canvas;
-  }
-
-  /**
-   * Camada 2: Cordilheiras escarpadas + Catedrais Góticas em ruínas e torres quebradas
-   */
-  private bakeHorizonCathedrals(pal: ThemePalette): HTMLCanvasElement {
-    const w = 880;
-    const [canvas, ctx] = this.createCanvas(w, LOGICAL_HEIGHT);
-
-    // Montanhas distantes serrilhadas em blocos pixel-art
-    const farPeaks = [
-      [0, 215], [60, 175], [120, 198], [190, 148], [260, 188],
-      [340, 158], [420, 194], [510, 144], [600, 182], [690, 156],
-      [780, 190], [880, 210],
-    ];
-    ctx.fillStyle = pal.mountainFar;
-    ctx.beginPath();
-    ctx.moveTo(0, GROUND_Y);
-    farPeaks.forEach(([x, y]) => ctx.lineTo(x, y));
-    ctx.lineTo(w, GROUND_Y);
-    ctx.closePath();
-    ctx.fill();
-
-    // Catedrais Góticas em Ruínas (silhuetas detalhadas com torres quebradas e rosácea)
-    const drawCathedral = (cx: number, h: number) => {
-      const base = GROUND_Y - 12;
-      const cw = Math.round(h * 0.65);
-      ctx.fillStyle = pal.cathedral;
-      // Nave principal
-      ctx.fillRect(cx - Math.round(cw * 0.36), base - Math.round(h * 0.6), Math.round(cw * 0.72), Math.round(h * 0.6));
-      // Torre esquerda quebrada
-      ctx.fillRect(cx - Math.round(cw * 0.44), base - Math.round(h * 0.85), Math.round(cw * 0.2), Math.round(h * 0.85));
-      ctx.fillRect(cx - Math.round(cw * 0.4), base - h, Math.round(cw * 0.1), Math.round(h * 0.18));
-      // Torre direita destruída
-      ctx.fillRect(cx + Math.round(cw * 0.24), base - Math.round(h * 0.78), Math.round(cw * 0.2), Math.round(h * 0.78));
-      ctx.fillRect(cx + Math.round(cw * 0.28), base - Math.round(h * 0.9), Math.round(cw * 0.08), Math.round(h * 0.14));
-      // Arcobotantes laterais
-      ctx.fillRect(cx - Math.round(cw * 0.56), base - Math.round(h * 0.36), Math.round(cw * 0.14), 6);
-      ctx.fillRect(cx + Math.round(cw * 0.42), base - Math.round(h * 0.36), Math.round(cw * 0.14), 6);
-
-      // Rosácea gótica iluminada pelo crepúsculo
-      ctx.fillStyle = pal.windowGlow;
-      ctx.fillRect(cx - 5, base - Math.round(h * 0.44), 10, 10);
-      ctx.fillStyle = pal.cathedral;
-      ctx.fillRect(cx - 1, base - Math.round(h * 0.44), 2, 10);
-      ctx.fillRect(cx - 5, base - Math.round(h * 0.44) + 4, 10, 2);
-
-      // Janelas lancetas
-      ctx.fillStyle = pal.windowGlow;
-      [-12, 0, 12].forEach((ox) => {
-        ctx.fillRect(cx + ox - 2, base - Math.round(h * 0.22), 4, 12);
-      });
-    };
-
-    drawCathedral(190, 118);
-    drawCathedral(515, 136);
-    drawCathedral(765, 96);
-
-    // Crags próximos ancorando o horizonte
-    ctx.fillStyle = pal.mountainNear;
-    ctx.beginPath();
-    ctx.moveTo(0, GROUND_Y);
+    // Nuvens em faixas pixeladas recortadas no céu
+    const cloudCol = pal.skyBands[Math.min(pal.skyBands.length - 1, 3)];
     [
-      [0, 244], [110, 224], [240, 252], [375, 228],
-      [500, 254], [640, 222], [770, 248], [880, 232],
-    ].forEach(([x, y]) => ctx.lineTo(x, y));
-    ctx.lineTo(w, GROUND_Y);
-    ctx.closePath();
-    ctx.fill();
+      [40, 74, 130, 8],
+      [210, 58, 150, 7],
+      [430, 82, 165, 9],
+      [110, 118, 120, 6],
+      [480, 126, 110, 7],
+    ].forEach(([x, y, w, h]) => {
+      ctx.fillStyle = cloudCol;
+      ctx.fillRect(x, y, w, h);
+      ctx.fillRect(x + 14, y - 3, w - 28, 3);
+      ctx.fillStyle = pal.celestialHalo;
+      ctx.fillRect(x + 8, y + h - 1, w - 16, 1);
+    });
+
+    return canvas;
+  }
+
+  private bakeFarLayer(theme: ArenaTheme, pal: BiomePalette): HTMLCanvasElement {
+    const w = 780;
+    const [canvas, ctx] = this.makeCanvas(w, LOGICAL_HEIGHT);
+    ctx.fillStyle = pal.farSil;
+
+    if (theme === 'crimson_citadel') {
+      // Horizonte de cúpulas, torres e minaretes (ref. 1444f8ce)
+      ctx.fillRect(0, GROUND_Y - 56, w, 56);
+      const towers = [60, 130, 215, 295, 360, 445, 535, 620, 705];
+      towers.forEach((tx, i) => {
+        const th = 78 + (i % 3) * 34;
+        const tw = i % 2 === 0 ? 16 : 28;
+        ctx.fillRect(tx - Math.round(tw * 0.5), GROUND_Y - th, tw, th);
+        // Cúpula ou pináculo
+        if (i % 2 === 0) {
+          ctx.fillRect(tx - 4, GROUND_Y - th - 16, 8, 16);
+          ctx.fillRect(tx - 1, GROUND_Y - th - 26, 2, 10);
+        } else {
+          ctx.fillRect(tx - 10, GROUND_Y - th - 10, 20, 10);
+          ctx.fillRect(tx - 6, GROUND_Y - th - 16, 12, 6);
+          ctx.fillRect(tx - 1, GROUND_Y - th - 24, 2, 8);
+        }
+      });
+    } else {
+      // Cordilheiras abissais + silhueta de teto de caverna distante (ref. 693382e7)
+      ctx.beginPath();
+      ctx.moveTo(0, GROUND_Y);
+      [
+        [0, 210], [85, 160], [170, 195], [260, 138], [350, 185],
+        [445, 146], [530, 190], [630, 140], [720, 182], [780, 205],
+      ].forEach(([x, y]) => ctx.lineTo(x, y));
+      ctx.lineTo(w, GROUND_Y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Estalactites distantes no topo da caverna
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      [
+        [0, 34], [95, 62], [185, 28], [295, 76], [410, 36],
+        [525, 68], [640, 30], [740, 58], [780, 34],
+      ].forEach(([x, y]) => ctx.lineTo(x, y));
+      ctx.lineTo(w, 0);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    return canvas;
+  }
+
+  private bakeMidLayer(theme: ArenaTheme, pal: BiomePalette): HTMLCanvasElement {
+    const w = 960;
+    const [canvas, ctx] = this.makeCanvas(w, LOGICAL_HEIGHT);
+
+    if (theme === 'crimson_citadel') {
+      // Construções medievais de telhados inclinados + janelas acesas
+      [40, 175, 330, 510, 675, 825].forEach((bx, i) => {
+        const bw = 92 + (i % 2) * 28;
+        const bh = 95 + (i % 3) * 26;
+        ctx.fillStyle = pal.midSil;
+        ctx.fillRect(bx, GROUND_Y - bh, bw, bh);
+        // Telhado triangular em degraus pixel-art
+        for (let step = 0; step < 16; step += 2) {
+          ctx.fillRect(bx - 4 + step, GROUND_Y - bh - step, bw + 8 - step * 2, 2);
+        }
+        // Janelas com luz quente dourada
+        ctx.fillStyle = pal.accent1;
+        for (let wy = GROUND_Y - bh + 18; wy < GROUND_Y - 28; wy += 20) {
+          ctx.fillRect(bx + 14, wy, 7, 10);
+          ctx.fillRect(bx + bw - 22, wy, 7, 10);
+        }
+      });
+    } else if (theme === 'crystal_cavern') {
+      // Aglomerados gigantes de cristais azuis/ciano brilhantes (ref. 693382e7 painel 2 & 5)
+      [110, 340, 585, 815].forEach((cx, i) => {
+        const mainH = 112 + (i % 2) * 34;
+        const drawShard = (ox: number, sw: number, sh: number) => {
+          ctx.fillStyle = pal.midSil;
+          ctx.fillRect(cx + ox - Math.round(sw * 0.5) - 1, GROUND_Y - sh, sw + 2, sh);
+          ctx.fillStyle = pal.accent1;
+          ctx.fillRect(cx + ox - Math.round(sw * 0.5), GROUND_Y - sh, sw, sh);
+          // Faceta sombreada à direita
+          ctx.fillStyle = '#186E91';
+          ctx.fillRect(cx + ox, GROUND_Y - sh + 4, Math.round(sw * 0.5), sh - 4);
+          // Brilho especular branco na aresta esquerda
+          ctx.fillStyle = '#E6FFFF';
+          ctx.fillRect(cx + ox - Math.round(sw * 0.5) + 1, GROUND_Y - sh + 2, 2, sh - 6);
+          // Ponta chanfrada
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(cx + ox - 2, GROUND_Y - sh - 6, 4, 6);
+        };
+        drawShard(-24, 14, Math.round(mainH * 0.58));
+        drawShard(0, 22, mainH);
+        drawShard(24, 16, Math.round(mainH * 0.72));
+        drawShard(40, 10, Math.round(mainH * 0.42));
+      });
+    } else {
+      // Grandes arcos vulcânicos de obsidiana + espinhos rochosos (ref. 693382e7 painel 1 & 4)
+      ctx.fillStyle = pal.midSil;
+      [140, 480, 810].forEach((ax) => {
+        ctx.fillRect(ax - 24, 0, 48, GROUND_Y);
+        ctx.fillRect(ax - 54, 0, 108, 44);
+        ctx.fillRect(ax - 38, 44, 76, 22);
+        ctx.fillRect(ax - 36, GROUND_Y - 32, 72, 32);
+        // Rim light laranja voltado para o sol
+        ctx.fillStyle = pal.accent1;
+        ctx.fillRect(ax + 22, 44, 2, GROUND_Y - 76);
+        ctx.fillStyle = pal.midSil;
+      });
+    }
+
+    return canvas;
+  }
+
+  private bakeNearLayer(theme: ArenaTheme, pal: BiomePalette): HTMLCanvasElement {
+    const w = 1140;
+    const [canvas, ctx] = this.makeCanvas(w, LOGICAL_HEIGHT);
+
+    if (theme === 'crimson_citadel') {
+      // Tendas do mercado noturno, postes com lanternas quentes e bandeiras (ref. 1444f8ce)
+      [115, 385, 680, 960].forEach((mx, i) => {
+        // Postes de madeira
+        ctx.fillStyle = pal.nearSil;
+        ctx.fillRect(mx - 48, GROUND_Y - 62, 5, 62);
+        ctx.fillRect(mx + 44, GROUND_Y - 62, 5, 62);
+        // Toldo de tecido avermelhado/laranja
+        ctx.fillStyle = i % 2 === 0 ? '#A83228' : '#7D2448';
+        ctx.fillRect(mx - 54, GROUND_Y - 66, 108, 12);
+        ctx.fillStyle = '#E06832';
+        for (let sx = mx - 50; sx < mx + 50; sx += 16) {
+          ctx.fillRect(sx, GROUND_Y - 66, 8, 12);
+        }
+        // Balcão escuro
+        ctx.fillStyle = pal.nearSil;
+        ctx.fillRect(mx - 40, GROUND_Y - 22, 80, 22);
+        // Lanterna brilhante pendurada
+        ctx.fillStyle = '#FFF0A6';
+        ctx.fillRect(mx - 3, GROUND_Y - 50, 6, 8);
+        ctx.fillStyle = pal.accent1;
+        ctx.globalAlpha = 0.25;
+        ctx.fillRect(mx - 12, GROUND_Y - 56, 24, 20);
+        ctx.globalAlpha = 1;
+      });
+    } else {
+      // Pilares antigos desgastados + fungos/cristais bioluminescentes no plano médio próximo
+      [120, 390, 675, 955].forEach((px, i) => {
+        const ph = 118 + (i % 2) * 32;
+        ctx.fillStyle = pal.nearSil;
+        ctx.fillRect(px - 14, GROUND_Y - ph, 28, ph);
+        ctx.fillStyle = pal.accent1;
+        ctx.fillRect(px - 14, GROUND_Y - ph, 2, ph);
+        // Cristais na base
+        ctx.fillStyle = pal.accent2;
+        ctx.fillRect(px + 12, GROUND_Y - 22, 7, 22);
+        ctx.fillRect(px + 20, GROUND_Y - 14, 5, 14);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(px + 13, GROUND_Y - 20, 2, 16);
+      });
+    }
 
     return canvas;
   }
 
   /**
-   * Camada 3: Pilares antigos, Fungos alienígenas bioluminescentes com lamelas e Cristais
+   * CAMADA 6: FOREGROUND PARALLAX (1.34x) — Estalactites de teto, rochas baixas e correntes
+   * que passam MAIS RÁPIDO que a câmera para criar profundidade dinâmica durante a luta!
    */
-  private bakeMidgroundPillarsFungi(pal: ThemePalette): HTMLCanvasElement {
-    const w = 1040;
-    const [canvas, ctx] = this.createCanvas(w, LOGICAL_HEIGHT);
+  private bakeForegroundParallax(theme: ArenaTheme, pal: BiomePalette): HTMLCanvasElement {
+    const w = 1360;
+    const [canvas, ctx] = this.makeCanvas(w, LOGICAL_HEIGHT);
+    ctx.fillStyle = pal.fgRock;
 
-    // Pilares antigos desgastados + cristais na base
-    [82, 295, 520, 745, 955].forEach((px, idx) => {
-      const pw = idx % 2 === 0 ? 28 : 22;
-      const ph = 132 + (idx % 3) * 24;
-      ctx.fillStyle = pal.pillarMain;
-      ctx.fillRect(px - Math.round(pw * 0.5), GROUND_Y - ph, pw, ph);
-      ctx.fillStyle = pal.pillarShade;
-      ctx.fillRect(px, GROUND_Y - ph, Math.round(pw * 0.5), ph);
-      // Topo quebrado irregular em blocos
-      ctx.clearRect(px - Math.round(pw * 0.5), GROUND_Y - ph, 7, 8);
-      ctx.clearRect(px + 3, GROUND_Y - ph, 8, 12);
-      // Sulcos verticais
-      ctx.fillStyle = '#090712';
-      ctx.fillRect(px - 6, GROUND_Y - ph + 14, 2, ph - 18);
-      ctx.fillRect(px + 4, GROUND_Y - ph + 16, 2, ph - 20);
-      // Runas bioluminescentes
-      ctx.fillStyle = pal.fungiGlow;
-      ctx.fillRect(px - 3, GROUND_Y - 42, 2, 6);
-      ctx.fillRect(px - 1, GROUND_Y - 38, 4, 2);
-
-      // Cristais pixel-art na base do pilar
-      ctx.fillStyle = pal.crystalGlow;
-      ctx.fillRect(px - Math.round(pw * 0.5) - 10, GROUND_Y - 18, 6, 18);
-      ctx.fillRect(px - Math.round(pw * 0.5) - 8, GROUND_Y - 24, 3, 6);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(px - Math.round(pw * 0.5) - 9, GROUND_Y - 21, 1, 14);
-    });
-
-    // Fungos alienígenas bioluminescentes com lamelas pixeladas
-    [168, 398, 632, 855].forEach((fx, idx) => {
-      const stemH = 54 + (idx % 2) * 18;
-      const capW = 46 + (idx % 2) * 12;
-      const ty = GROUND_Y - stemH;
-      // Caule
-      ctx.fillStyle = pal.pillarMain;
-      ctx.fillRect(fx - 4, ty, 8, stemH);
-      ctx.fillStyle = pal.pillarShade;
-      ctx.fillRect(fx, ty, 4, stemH);
-      // Lamelas luminosas sob o chapéu
-      ctx.fillStyle = pal.fungiGlow;
-      ctx.fillRect(fx - Math.round(capW * 0.45), ty - 2, Math.round(capW * 0.9), 7);
-      ctx.fillStyle = '#0D0A1A';
-      for (let gx = fx - Math.round(capW * 0.42); gx <= fx + Math.round(capW * 0.42); gx += 4) {
-        ctx.fillRect(gx, ty, 1, 5);
-      }
-      // Cúpula do fungo em degraus 32-bit
-      ctx.fillStyle = pal.pillarMain;
-      ctx.fillRect(fx - Math.round(capW * 0.5), ty - 9, capW, 8);
-      ctx.fillRect(fx - Math.round(capW * 0.36), ty - 14, Math.round(capW * 0.72), 6);
-      ctx.fillRect(fx - Math.round(capW * 0.2), ty - 17, Math.round(capW * 0.4), 4);
-      // Pontos bioluminescentes no topo
-      ctx.fillStyle = pal.fungiGlow;
-      ctx.fillRect(fx - 10, ty - 11, 3, 2);
-      ctx.fillRect(fx + 4, ty - 13, 3, 2);
-      ctx.fillRect(fx + 12, ty - 8, 2, 2);
-    });
+    if (theme === 'crimson_citadel') {
+      // Vigas superiores de madeira/pedra e correntes penduradas nas bordas da tela
+      [160, 560, 980, 1240].forEach((fx) => {
+        ctx.fillRect(fx - 12, 0, 24, 34);
+        ctx.fillRect(fx - 18, 0, 36, 12);
+        // Corrente fina pixelada descendo
+        for (let cy = 34; cy < 72; cy += 6) {
+          ctx.fillRect(fx - 1, cy, 3, 4);
+        }
+        // Pequenas silhuetas de pedras na base inferior (fora da área de visão dos pés)
+        ctx.fillRect(fx - 26, LOGICAL_HEIGHT - 12, 52, 12);
+        ctx.fillRect(fx - 16, LOGICAL_HEIGHT - 18, 32, 6);
+      });
+    } else {
+      // Estalactites recortadas no teto (estilo ref. 693382e7) + rochas baixas em primeiro plano
+      ctx.fillRect(0, 0, w, 10);
+      [90, 260, 440, 640, 820, 1030, 1220].forEach((sx, i) => {
+        const len = 26 + (i % 3) * 18;
+        const bw = 22 + (i % 2) * 14;
+        for (let y = 0; y < len; y += 2) {
+          const curW = Math.max(2, Math.round(bw * (1 - y / len)));
+          ctx.fillRect(sx - Math.round(curW * 0.5), 10 + y, curW, 2);
+        }
+        // Rocha de primeiro plano na borda bem inferior
+        ctx.fillRect(sx - 22, LOGICAL_HEIGHT - 11, 44, 11);
+        ctx.fillRect(sx - 12, LOGICAL_HEIGHT - 16, 24, 5);
+      });
+    }
 
     return canvas;
   }
@@ -399,74 +446,76 @@ export class PixelArenaRenderer {
     this.ensureThemeBaked(theme);
     this.animTime += dt;
     ctx.imageSmoothingEnabled = false;
-    const pal = PALETTES[theme];
+    const pal = BIOMES[theme];
 
-    // Camada 1: Céu + Planeta Anelado
-    if (this.skyLayer) {
-      ctx.drawImage(this.skyLayer, 0, 0);
-    }
+    // Camada 0: Céu + Astro
+    if (this.skyLayer) ctx.drawImage(this.skyLayer, 0, 0);
 
     // Estrelas cintilantes 1px
     for (const s of this.stars) {
-      const blink = Math.sin(this.animTime * 2.4 + s.phase) > -0.25;
-      if (!blink) continue;
-      ctx.fillStyle = s.bright ? '#FFFFFF' : '#B8C8F0';
+      if (Math.sin(this.animTime * 2.4 + s.phase) < -0.25) continue;
+      ctx.fillStyle = s.bright ? '#FFFFFF' : '#C8D8FF';
       ctx.fillRect(s.x, s.y, 1, 1);
     }
 
-    // Camada 2: Horizonte (parallax 0.18, arredondado em pixels inteiros)
-    if (this.horizonLayer) {
-      const maxShift = this.horizonLayer.width - LOGICAL_WIDTH;
-      const hx = Math.round(
-        Math.max(-maxShift, Math.min(0, -maxShift * 0.5 - cameraX * 0.18))
-      );
-      ctx.drawImage(this.horizonLayer, hx, 0);
+    // Camada 1: Silhuetas Distantes (0.08x)
+    if (this.farLayer) {
+      const ms = this.farLayer.width - LOGICAL_WIDTH;
+      const x = Math.round(Math.max(-ms, Math.min(0, -ms * 0.5 - cameraX * 0.08)));
+      ctx.drawImage(this.farLayer, x, 0);
     }
 
-    // Camada 3: Pilares, fungos e cristais (parallax 0.42, arredondado)
+    // Camada 2: Arquitetura / Cristais Médios (0.24x)
     if (this.midLayer) {
-      const maxShift = this.midLayer.width - LOGICAL_WIDTH;
-      const mx = Math.round(
-        Math.max(-maxShift, Math.min(0, -maxShift * 0.5 - cameraX * 0.42))
-      );
-      ctx.drawImage(this.midLayer, mx, 0);
+      const ms = this.midLayer.width - LOGICAL_WIDTH;
+      const x = Math.round(Math.max(-ms, Math.min(0, -ms * 0.5 - cameraX * 0.24)));
+      ctx.drawImage(this.midLayer, x, 0);
     }
 
-    // Camada 4: Piso de lajes de pedra medieval 32-bit com musgo luminescente e rim light
-    const floorH = LOGICAL_HEIGHT - GROUND_Y;
+    // Camada 3: Plano Médio Próximo (0.50x)
+    if (this.nearLayer) {
+      const ms = this.nearLayer.width - LOGICAL_WIDTH;
+      const x = Math.round(Math.max(-ms, Math.min(0, -ms * 0.5 - cameraX * 0.5)));
+      ctx.drawImage(this.nearLayer, x, 0);
+    }
+
+    // Camada 4: Piso da Arena Reflexivo com Rim Light (1.00x)
+    const fh = LOGICAL_HEIGHT - GROUND_Y;
     ctx.fillStyle = pal.floorTop;
     ctx.fillRect(0, GROUND_Y, LOGICAL_WIDTH, 14);
     ctx.fillStyle = pal.floorMid;
     ctx.fillRect(0, GROUND_Y + 14, LOGICAL_WIDTH, 22);
     ctx.fillStyle = pal.floorDark;
-    ctx.fillRect(0, GROUND_Y + 36, LOGICAL_WIDTH, floorH - 36);
+    ctx.fillRect(0, GROUND_Y + 36, LOGICAL_WIDTH, fh - 36);
 
-    // Linha de luz de recorte (rim light do planeta)
+    // Linha de luz de recorte no horizonte do piso
     ctx.fillStyle = pal.rimLine;
     ctx.fillRect(0, GROUND_Y, LOGICAL_WIDTH, 2);
 
-    // Linhas horizontais de profundidade das lajes
-    ctx.fillStyle = '#070611';
-    ctx.fillRect(0, GROUND_Y + 14, LOGICAL_WIDTH, 2);
-    ctx.fillRect(0, GROUND_Y + 36, LOGICAL_WIDTH, 2);
+    // Reflexos horizontais dithered no piso molhado/pedra (ref. 693382e7)
+    const shimmer = Math.round(Math.sin(this.animTime * 3) * 4);
+    ctx.fillStyle = pal.floorReflect;
+    ctx.globalAlpha = 0.22;
+    ctx.fillRect(190 + shimmer, GROUND_Y + 5, 210, 3);
+    ctx.fillRect(230 - shimmer, GROUND_Y + 18, 150, 3);
+    ctx.fillRect(265 + shimmer, GROUND_Y + 30, 90, 2);
+    ctx.globalAlpha = 1;
 
-    // Lajes verticais com parallax 1:1 do chão e musgo luminescente nas fendas
+    // Lajes de pedra com parallax 1:1
     const tileStep = 64;
     const scroll = Math.round(((-cameraX) % tileStep + tileStep) % tileStep);
     for (let x = -tileStep + scroll; x < LOGICAL_WIDTH + tileStep; x += tileStep) {
       const sx = Math.round(x);
       ctx.fillStyle = '#070611';
       ctx.fillRect(sx, GROUND_Y + 2, 2, 12);
-      ctx.fillRect(sx + 18, GROUND_Y + 16, 2, 20);
-      ctx.fillRect(sx - 10, GROUND_Y + 38, 2, floorH - 38);
-
-      // Musgo luminescente pixelado nas rachaduras
-      ctx.fillStyle = pal.mossColor;
-      ctx.fillRect(sx + 2, GROUND_Y + 3, 2, 6);
-      ctx.fillRect(sx + 20, GROUND_Y + 18, 2, 8);
+      ctx.fillRect(sx + 20, GROUND_Y + 16, 2, 20);
+      ctx.fillStyle = pal.accent1;
+      ctx.globalAlpha = 0.4;
+      ctx.fillRect(sx + 2, GROUND_Y + 4, 2, 5);
+      ctx.globalAlpha = 1;
     }
 
-    // Sombras pixeladas dinâmicas sob os pés de cada lutador
+    // Sombras dinâmicas inteiras sob os pés dos lutadores
     for (const sh of shadows) {
       const sx = Math.round(sh.x - cameraX + LOGICAL_WIDTH * 0.5);
       const airScale = Math.max(0.45, 1 - Math.abs(sh.y) / 140);
@@ -476,25 +525,35 @@ export class PixelArenaRenderer {
       ctx.fillStyle = '#05040C';
       ctx.fillRect(sx - Math.round(sw * 0.5), GROUND_Y + 2, sw, shH);
       ctx.fillRect(sx - Math.round(sw * 0.36), GROUND_Y + 1, Math.round(sw * 0.72), shH + 2);
-      // Reflexo colorido sutil no chão
       ctx.fillStyle = sh.accentColor;
-      ctx.globalAlpha = 0.25;
-      ctx.fillRect(sx - Math.round(sw * 0.4), GROUND_Y + 3, Math.round(sw * 0.8), 2);
+      ctx.globalAlpha = 0.28;
+      ctx.fillRect(sx - Math.round(sw * 0.38), GROUND_Y + 3, Math.round(sw * 0.76), 2);
       ctx.globalAlpha = 1;
     }
   }
 
   /**
-   * Camada 5: Partículas volumétricas pixel-perfect (esporos e brasas 1px-2px)
+   * Camadas 6 & 7: Foreground Parallax (1.34x) + Partículas atmosféricas 1px-2px
    */
-  public renderForegroundSpores(ctx: CanvasRenderingContext2D, dt: number): void {
+  public renderForegroundParallax(
+    ctx: CanvasRenderingContext2D,
+    cameraX: number,
+    dt: number
+  ): void {
     ctx.imageSmoothingEnabled = false;
+
+    if (this.foregroundLayer) {
+      const ms = this.foregroundLayer.width - LOGICAL_WIDTH;
+      const fx = Math.round(Math.max(-ms, Math.min(0, -ms * 0.5 - cameraX * 1.34)));
+      ctx.drawImage(this.foregroundLayer, fx, 0);
+    }
+
     for (const p of this.spores) {
-      p.phase += dt * 2.4;
-      p.x += (p.vx + Math.sin(p.phase) * 8) * dt;
+      p.phase += dt * 2.5;
+      p.x += (p.vx + Math.sin(p.phase) * 9) * dt;
       p.y += p.vy * dt;
       if (p.y < -4) {
-        p.y = GROUND_Y + 18;
+        p.y = GROUND_Y + 14;
         p.x = Math.floor(Math.random() * LOGICAL_WIDTH);
       }
       if (p.x < -4) p.x = LOGICAL_WIDTH + 2;

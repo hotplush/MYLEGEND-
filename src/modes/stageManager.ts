@@ -1,26 +1,25 @@
-import type { CharacterId, StageConfig } from '../types/game';
+import type { CharacterId, HordeUpgradeChoice, StageConfig } from '../types/game';
 
 /**
  * ============================================================================
- * STAGES — CONFIGURAÇÃO DECLARATIVA DE FASES E ONDAS (MODO HORDA)
- * Para adicionar novas fases, inimigos ou chefes no futuro, basta inserir
- * novos objetos neste array!
+ * STAGES — MODO HORDA COM 3 BIOMAS PARALAXE & PACING (Skill game-design)
+ * Early wins na Fase 1 -> Escala progressiva -> Rest Beats com upgrades entre fases!
  * ============================================================================
  */
 export const STAGES: StageConfig[] = [
   {
     id: 1,
     name: 'FASE 1: CIDADELA CREPUSCULAR',
-    subtitle: 'ENXAME DA FENDA',
-    arenaTheme: 'twilight',
+    subtitle: 'MERCADO SOB A LUA DOURADA',
+    arenaTheme: 'crimson_citadel',
     clearHealRatio: 0.3,
     waves: [
       {
-        spawnInterval: 1.25,
+        spawnInterval: 1.35,
         enemies: [{ characterId: 'crab_drone', count: 3, side: 'both' }],
       },
       {
-        spawnInterval: 1.05,
+        spawnInterval: 1.1,
         enemies: [
           { characterId: 'crab_drone', count: 4, side: 'both' },
           { characterId: 'neon_crab', count: 1, side: 'right' },
@@ -37,27 +36,27 @@ export const STAGES: StageConfig[] = [
   },
   {
     id: 2,
-    name: 'FASE 2: CATEDRAL BIOLUMINESCENTE',
-    subtitle: 'CAÇADORES DE PLASMA',
-    arenaTheme: 'bioluminescent',
+    name: 'FASE 2: CAVERNA DE CRISTAIS',
+    subtitle: 'PROFUNDAS ÁGUAS CIANO',
+    arenaTheme: 'crystal_cavern',
     clearHealRatio: 0.35,
     waves: [
       {
-        spawnInterval: 1.0,
+        spawnInterval: 1.05,
         enemies: [
           { characterId: 'crab_drone', count: 4, side: 'both' },
           { characterId: 'neon_crab', count: 2, side: 'both' },
         ],
       },
       {
-        spawnInterval: 0.9,
+        spawnInterval: 0.92,
         enemies: [
           { characterId: 'crab_drone', count: 5, side: 'both' },
           { characterId: 'lava_knight', count: 1, side: 'left' },
         ],
       },
       {
-        spawnInterval: 1.1,
+        spawnInterval: 1.08,
         enemies: [
           { characterId: 'neon_crab', count: 2, side: 'left' },
           { characterId: 'obsidian_titan', count: 1, side: 'right', isBoss: true },
@@ -67,13 +66,13 @@ export const STAGES: StageConfig[] = [
   },
   {
     id: 3,
-    name: 'FASE 3: FORJA DO PLANETA ANELADO',
-    subtitle: 'CONFRONTO FINAL',
-    arenaTheme: 'obsidian_forge',
+    name: 'FASE 3: ABISMO DO CREPÚSCULO',
+    subtitle: 'FORJA VULCÂNICA FINAL',
+    arenaTheme: 'sunset_abyss',
     clearHealRatio: 0.4,
     waves: [
       {
-        spawnInterval: 0.9,
+        spawnInterval: 0.92,
         enemies: [
           { characterId: 'crab_drone', count: 4, side: 'both' },
           { characterId: 'lava_knight', count: 2, side: 'both' },
@@ -97,6 +96,27 @@ export const STAGES: StageConfig[] = [
   },
 ];
 
+export const HORDE_UPGRADES: HordeUpgradeChoice[] = [
+  {
+    id: 'power_surge',
+    title: 'FÚRIA RUBI',
+    subtitle: '+25% DANO EM GOLPES E ESPECIAIS',
+    accent: '#FF4E78',
+  },
+  {
+    id: 'swift_flow',
+    title: 'FLUXO ARCANO',
+    subtitle: '-20% RECARGA · +15% VELOCIDADE',
+    accent: '#FFBE33',
+  },
+  {
+    id: 'vital_heart',
+    title: 'CORAÇÃO ANCESTRAL',
+    subtitle: '+220 HP MÁXIMO · CURA TOTAL',
+    accent: '#54FFE8',
+  },
+];
+
 export interface SpawnInstruction {
   characterId: CharacterId;
   side: 'left' | 'right';
@@ -110,6 +130,7 @@ export class StageManager {
   public bannerText = '';
   public bannerTimer = 0;
   public allStagesCleared = false;
+  public pendingStageUpgrade = false;
 
   private spawnQueue: SpawnInstruction[] = [];
   private spawnTimer = 0;
@@ -130,6 +151,8 @@ export class StageManager {
   public loadStage(stageIdx: number, waveIdx: number): void {
     this.stageIndex = stageIdx;
     this.waveIndex = waveIdx;
+    this.pendingStageUpgrade = false;
+
     const stage = this.currentStage;
     const wave = stage.waves[waveIdx];
 
@@ -157,14 +180,18 @@ export class StageManager {
     this.bannerTimer = 2.4;
   }
 
-  /**
-   * Avança o temporizador de spawn e retorna o próximo inimigo a instanciar (se pronto).
-   */
+  public advanceAfterUpgrade(): void {
+    if (!this.pendingStageUpgrade) return;
+    this.loadStage(this.stageIndex + 1, 0);
+  }
+
   public tickSpawn(dt: number, activeEnemyCount: number): SpawnInstruction | null {
     if (this.bannerTimer > 0) {
       this.bannerTimer = Math.max(0, this.bannerTimer - dt);
     }
-    if (this.allStagesCleared || this.spawnQueue.length === 0) return null;
+    if (this.allStagesCleared || this.pendingStageUpgrade || this.spawnQueue.length === 0) {
+      return null;
+    }
     if (activeEnemyCount >= 5) return null;
 
     this.spawnTimer -= dt;
@@ -175,32 +202,34 @@ export class StageManager {
     return null;
   }
 
-  /**
-   * Verifica se a onda atual acabou (fila vazia + 0 inimigos vivos).
-   * Retorna `{ advanced: boolean, healRatio: number, completedAll: boolean }`.
-   */
   public checkWaveProgression(activeEnemyCount: number): {
     advanced: boolean;
     healRatio: number;
+    openedUpgradeBeat: boolean;
     completedAll: boolean;
   } {
-    if (this.allStagesCleared || this.spawnQueue.length > 0 || activeEnemyCount > 0) {
-      return { advanced: false, healRatio: 0, completedAll: false };
+    if (
+      this.allStagesCleared ||
+      this.pendingStageUpgrade ||
+      this.spawnQueue.length > 0 ||
+      activeEnemyCount > 0
+    ) {
+      return { advanced: false, healRatio: 0, openedUpgradeBeat: false, completedAll: false };
     }
 
     const stage = this.currentStage;
     if (this.waveIndex + 1 < stage.waves.length) {
       this.loadStage(this.stageIndex, this.waveIndex + 1);
-      return { advanced: true, healRatio: 0.18, completedAll: false };
+      return { advanced: true, healRatio: 0.16, openedUpgradeBeat: false, completedAll: false };
     }
 
     if (this.stageIndex + 1 < STAGES.length) {
-      const heal = stage.clearHealRatio;
-      this.loadStage(this.stageIndex + 1, 0);
-      return { advanced: true, healRatio: heal, completedAll: false };
+      // Rest Beat + Meaningful Choice entre Fases (Princípio Pacing da skill game-design)
+      this.pendingStageUpgrade = true;
+      return { advanced: true, healRatio: 0, openedUpgradeBeat: true, completedAll: false };
     }
 
     this.allStagesCleared = true;
-    return { advanced: true, healRatio: 0, completedAll: true };
+    return { advanced: true, healRatio: 0, openedUpgradeBeat: false, completedAll: true };
   }
 }

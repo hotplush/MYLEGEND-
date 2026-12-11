@@ -4,6 +4,10 @@ export type GameMode = 'horde' | 'fight';
 
 export type FightOpponentType = 'cpu' | 'p2';
 
+export type DifficultyLevel = 'normal' | 'hard' | 'insane';
+
+export type ComboRank = 'D' | 'C' | 'B' | 'A' | 'S' | 'SS';
+
 export type CharacterSizeTier = 'minion' | 'hero' | 'boss';
 
 export type AnimationState =
@@ -21,13 +25,15 @@ export type AnimationState =
 
 export type CharacterId = 'lava_knight' | 'neon_crab' | 'crab_drone' | 'obsidian_titan';
 
+export type ArenaTheme = 'crimson_citadel' | 'crystal_cavern' | 'sunset_abyss';
+
 export type VfxKind =
   | 'magma_beam'
   | 'eruption_wave'
   | 'obsidian_nova'
   | 'plasma_beam'
-  | 'phase_slash'
-  | 'neon_barrage';
+  | 'crescent_wave'
+  | 'abyssal_slam';
 
 /**
  * Configuração individual de uma ficha de sprite (suporta 1 linha ou grade multi-linha cols x rows).
@@ -37,6 +43,8 @@ export interface SpriteSheetSpec {
   cols: number;
   rows: number;
   frames: number;
+  /** Quadro inicial (0-indexed) caso a ficha compartilhe hit + death na mesma imagem */
+  startFrame?: number;
   fps: number;
   loop: boolean;
   /** Quadro exato (0-indexed) em que o ataque/feixe/projétil dispara sua hitbox ou BeamVFX */
@@ -50,16 +58,17 @@ export interface SpecialMoveSpec {
   shortLabel: string;
   description: string;
   cooldown: number; // segundos
+  energyCost: number;
   damage: number;
   knockbackX: number;
   knockbackY: number;
   hitstunFrames: number;
   vfxKind: VfxKind;
+  /** Mini-ficha VFX opcional (ex: raio 3 linhas crab_beam_vfx.jpg) */
+  beamVfxSrc?: string;
   primaryColor: string;
   secondaryColor: string;
-  /** Avanço horizontal aplicado no momento do golpe (ex: Dash-slash) */
   lungeSpeed?: number;
-  /** Se concede invulnerabilidade breve durante a execução */
   invulnerable?: boolean;
 }
 
@@ -70,21 +79,19 @@ export interface CharacterSpec {
   qualityTag: string;
   playable: boolean;
   sizeTier: CharacterSizeTier;
-  /** Altura visual alvo em pixels lógicos (640x360): 72 herói, 88 chefe, 52 inimigo menor */
   targetHeight: number;
   primaryColor: string;
   secondaryColor: string;
   afterimageColor: string;
-  /** Estatísticas de combate base (normalizadas automaticamente pelo FightBalancer no Modo Fight) */
   baseHp: number;
-  walkSpeed: number; // px lógicos/s
-  runSpeed: number; // px lógicos/s
-  jumpVelocity: number; // px lógicos/s (negativo = sobe)
+  walkSpeed: number;
+  runSpeed: number;
+  jumpVelocity: number;
   dashSpeed: number;
-  dashDuration: number; // segundos
-  dashCooldown: number; // segundos
+  dashDuration: number;
+  dashCooldown: number;
   attackDamage: number;
-  attackRange: number; // px lógicos
+  attackRange: number;
   attackKnockback: number;
   statsDisplay: {
     atk: number;
@@ -92,9 +99,7 @@ export interface CharacterSpec {
     rng: number;
     spc: number;
   };
-  /** Mapa completo de fichas de animação por estado */
   sheets: Record<AnimationState, SpriteSheetSpec>;
-  /** 3 golpes especiais com cooldowns e VFX desacoplados no Canvas */
   specials: [SpecialMoveSpec, SpecialMoveSpec, SpecialMoveSpec];
 }
 
@@ -103,13 +108,9 @@ export interface NormalizedFrame {
   whiteFlashCanvas: HTMLCanvasElement;
   width: number;
   height: number;
-  /** Pixel opaco mais baixo do frame (em pixels originais da célula) */
   footY: number;
-  /** Centro horizontal do tronco (em pixels originais da célula) */
   centerX: number;
-  /** Escala já normalizada para atingir targetHeight sem distorcer por armas/auras */
   scaleMultiplier: number;
-  /** Dimensões inteiras finais no espaço lógico 640x360 */
   drawWidth: number;
   drawHeight: number;
   anchorOffsetX: number;
@@ -146,7 +147,7 @@ export interface BeamVfx {
   id: number;
   ownerUid: string;
   team: 'p1' | 'p2';
-  kind: 'magma_beam' | 'plasma_beam' | 'obsidian_nova';
+  kind: 'magma_beam' | 'plasma_beam' | 'obsidian_nova' | 'abyssal_slam';
   x: number;
   y: number;
   facing: 1 | -1;
@@ -158,9 +159,9 @@ export interface BeamVfx {
   hitstunFrames: number;
   primaryColor: string;
   secondaryColor: string;
+  beamVfxSrc?: string;
   timer: number;
   duration: number;
-  hitTickTimer: number;
   hitUids: Set<string>;
 }
 
@@ -168,7 +169,7 @@ export interface PixelProjectile {
   id: number;
   ownerUid: string;
   team: 'p1' | 'p2';
-  kind: 'eruption_wave' | 'neon_bolt' | 'phase_wave';
+  kind: 'eruption_wave' | 'crescent_wave' | 'neon_bolt';
   x: number;
   y: number;
   vx: number;
@@ -199,6 +200,21 @@ export interface PixelParticle {
   gravity: number;
 }
 
+/**
+ * Drops de Recompensa Variável (Game Design Core Loop: Action -> Feedback -> Reward -> Repeat)
+ */
+export interface PixelLootDrop {
+  id: number;
+  kind: 'health_heart' | 'energy_orb';
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  value: number;
+  life: number;
+  bobPhase: number;
+}
+
 export interface FloatingPixelNumber {
   x: number;
   y: number;
@@ -215,41 +231,41 @@ export interface FighterActor {
   team: 'p1' | 'p2';
   isBoss: boolean;
   x: number;
-  y: number; // 0 = chão; negativo = no ar
+  y: number;
   vx: number;
   vy: number;
   facing: 1 | -1;
   hp: number;
   maxHp: number;
+  /** Barra de HP atrasada (efeito DEPLETING estilo barra pixel-art retrô) */
+  trailHp: number;
+  energy: number;
+  maxEnergy: number;
   state: AnimationState;
   frameIndex: number;
   frameTimer: number;
   stateTriggerFired: boolean;
-  /** Tempo de movimento contínuo para transição walk -> run */
   moveHoldTime: number;
   comboStep: number;
   comboResetTimer: number;
-  /** Proteção anti-combo infinito no Modo Fight */
   hitstunChainCount: number;
   hitstunChainResetTimer: number;
   attackCooldown: number;
   dashCooldown: number;
   dashTimer: number;
   specialCooldowns: [number, number, number];
-  /** Frames exatos a 60 FPS */
   hitstunFrames: number;
   hitFlashFrames: number;
   invulnFrames: number;
   afterimageCounter: number;
   deathHoldTimer: number;
-  /** Estado da IA */
   aiDecisionTimer: number;
   aiPreferredDist: number;
   aiStrafeDir: 1 | -1;
 }
 
 export interface PlayerInputState {
-  moveX: number; // -1, 0, 1
+  moveX: number;
   jump: boolean;
   attack: boolean;
   dash: boolean;
@@ -272,30 +288,49 @@ export interface StageConfig {
   id: number;
   name: string;
   subtitle: string;
-  arenaTheme: 'twilight' | 'bioluminescent' | 'obsidian_forge';
+  arenaTheme: ArenaTheme;
   waves: StageWaveConfig[];
   clearHealRatio: number;
+}
+
+export type HordeUpgradeId = 'power_surge' | 'swift_flow' | 'vital_heart';
+
+export interface HordeUpgradeChoice {
+  id: HordeUpgradeId;
+  title: string;
+  subtitle: string;
+  accent: string;
 }
 
 export interface CombatSnapshot {
   mode: GameMode;
   opponentType: FightOpponentType;
+  difficulty: DifficultyLevel;
   p1: {
     characterId: CharacterId;
     name: string;
     hp: number;
+    trailHp: number;
     maxHp: number;
+    energy: number;
+    maxEnergy: number;
+    overdriveReady: boolean;
     dashCd: number;
     dashMaxCd: number;
     specialCds: [number, number, number];
     specialMaxCds: [number, number, number];
     comboCount: number;
+    comboRank: ComboRank;
+    score: number;
   };
   p2?: {
     characterId: CharacterId;
     name: string;
     hp: number;
+    trailHp: number;
     maxHp: number;
+    energy: number;
+    maxEnergy: number;
     comboCount: number;
   };
   horde: {
@@ -308,11 +343,15 @@ export interface CombatSnapshot {
     remainingEnemies: number;
     bannerText: string;
     bannerTimer: number;
+    pendingUpgrade: boolean;
+    upgradeChoices: HordeUpgradeChoice[];
   };
   matchSeconds: number;
   outcome: null | {
     victory: boolean;
     headline: string;
     detail: string;
+    rank: ComboRank;
+    score: number;
   };
 }

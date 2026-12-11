@@ -1,68 +1,59 @@
 import React, { useState } from 'react';
-import type { CombatSnapshot } from '../../types/game';
+import type { CombatSnapshot, HordeUpgradeId } from '../../types/game';
 import { CHARACTERS_DB } from '../../data/charactersDb';
+import { PixelEnergyBar, PixelHealthBar } from './PixelStatusBars';
 import { soundEngine } from '../../audio/soundEngine';
 
 interface ArcadeHudProps {
   snapshot: CombatSnapshot;
   onMoveP1: (dir: number) => void;
   onActionP1: (action: 'jump' | 'attack' | 'dash' | 'special1' | 'special2' | 'special3') => void;
+  onChooseUpgrade: (id: HordeUpgradeId) => void;
   onExit: () => void;
 }
 
-/**
- * HUD Arcade 32-Bit Retrô:
- * - Topo: Barras de vida simétricas no Modo Fight (P1 vs CPU/P2) ou Fase/Onda/Abates no Modo Horda.
- * - Canto inferior esquerdo: D-Pad touch pixelado para tablet/mobile.
- * - Canto inferior direito: Botões pixelados com cooldown visual do DASH e dos 3 ESPECIAIS + ATK.
- */
 export const ArcadeHud: React.FC<ArcadeHudProps> = ({
   snapshot,
   onMoveP1,
   onActionP1,
+  onChooseUpgrade,
   onExit,
 }) => {
   const [muted, setMuted] = useState(soundEngine.isMuted());
   const p1Spec = CHARACTERS_DB[snapshot.p1.characterId];
-  const p1Ratio = Math.max(0, Math.min(100, (snapshot.p1.hp / Math.max(1, snapshot.p1.maxHp)) * 100));
-  const p2Ratio = snapshot.p2
-    ? Math.max(0, Math.min(100, (snapshot.p2.hp / Math.max(1, snapshot.p2.maxHp)) * 100))
-    : 0;
 
   const mins = String(Math.floor(snapshot.matchSeconds / 60)).padStart(2, '0');
   const secs = String(Math.floor(snapshot.matchSeconds % 60)).padStart(2, '0');
-
-  const dashPct = Math.min(100, (snapshot.p1.dashCd / Math.max(0.01, snapshot.p1.dashMaxCd)) * 100);
+  const dashPct = Math.min(
+    100,
+    (snapshot.p1.dashCd / Math.max(0.01, snapshot.p1.dashMaxCd)) * 100
+  );
 
   return (
     <div className="hud-layer">
-      {/* TOP BAR */}
+      {/* TOP BAR: Coração Rubi + Orbe Energia + Placar / Rival */}
       <div className="hud-top">
-        {/* P1 Arcade HP Bar */}
-        <div className="hud-hp-panel">
-          <div className="hud-hp-header">
-            <span style={{ color: p1Spec.primaryColor }}>P1 · {snapshot.p1.name}</span>
-            <span>
-              {snapshot.p1.hp}/{snapshot.p1.maxHp}
-            </span>
-          </div>
-          <div className="hud-hp-bar">
-            <div
-              className={`hud-hp-fill ${p1Ratio < 28 ? 'low' : ''}`}
-              style={{ width: `${p1Ratio}%` }}
-            />
-          </div>
+        <div className="hud-meter-block">
+          <PixelHealthBar
+            hp={snapshot.p1.hp}
+            trailHp={snapshot.p1.trailHp}
+            maxHp={snapshot.p1.maxHp}
+            label={`P1 · ${snapshot.p1.name}`}
+          />
+          <PixelEnergyBar
+            energy={snapshot.p1.energy}
+            maxEnergy={snapshot.p1.maxEnergy}
+            overdriveReady={snapshot.p1.overdriveReady}
+          />
           {snapshot.p1.comboCount > 1 && (
-            <div
-              className="font-arcade"
-              style={{ fontSize: '8px', color: '#ffd166', marginTop: '3px' }}
-            >
-              {snapshot.p1.comboCount} HIT COMBO!
+            <div className="hud-combo-badge font-arcade">
+              <span className="combo-rank">{snapshot.p1.comboRank}</span>
+              <span>{snapshot.p1.comboCount} HITS</span>
             </div>
           )}
         </div>
 
-        {/* Center Arcade Counter (Stage/Wave OR Fight Timer) */}
+        {/* Center Arcade Counter */}
         <div className="hud-center-box">
           {snapshot.mode === 'horde' ? (
             <>
@@ -70,12 +61,14 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                 F{snapshot.horde.stageIndex + 1} · ONDA {snapshot.horde.waveIndex + 1}/
                 {snapshot.horde.totalWaves}
               </div>
-              <div className="hud-center-num">KO:{String(snapshot.horde.kills).padStart(3, '0')}</div>
+              <div className="hud-center-num">
+                KO:{String(snapshot.horde.kills).padStart(2, '0')} · {snapshot.p1.score}
+              </div>
             </>
           ) : (
             <>
               <div className="hud-center-title">
-                FIGHT 1x1 ({snapshot.opponentType === 'p2' ? 'LOCAL' : 'CPU'})
+                FIGHT 1x1 ({snapshot.opponentType === 'p2' ? 'P2' : 'CPU'})
               </div>
               <div className="hud-center-num">
                 {mins}:{secs}
@@ -103,49 +96,76 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           </div>
         </div>
 
-        {/* P2 Symmetrical HP Bar (Fight) OR Remaining Enemies Counter (Horde) */}
+        {/* P2 Symmetrical Bars (Fight) OR Horde Stage Info */}
         {snapshot.mode === 'fight' && snapshot.p2 ? (
-          <div className="hud-hp-panel">
-            <div className="hud-hp-header">
-              <span>
-                {snapshot.p2.hp}/{snapshot.p2.maxHp}
-              </span>
-              <span style={{ color: '#ff2a9d' }}>
-                {snapshot.p2.name} · {snapshot.opponentType === 'p2' ? 'P2' : 'CPU'}
-              </span>
-            </div>
-            <div className="hud-hp-bar">
-              <div className="hud-hp-fill p2" style={{ width: `${p2Ratio}%` }} />
-            </div>
-            {snapshot.p2.comboCount > 1 && (
-              <div
-                className="font-arcade"
-                style={{ fontSize: '8px', color: '#ff99d6', marginTop: '3px', textAlign: 'right' }}
-              >
-                {snapshot.p2.comboCount} HIT COMBO!
-              </div>
-            )}
+          <div className="hud-meter-block">
+            <PixelHealthBar
+              hp={snapshot.p2.hp}
+              trailHp={snapshot.p2.trailHp}
+              maxHp={snapshot.p2.maxHp}
+              label={`${snapshot.p2.name} · ${snapshot.opponentType === 'p2' ? 'P2' : 'CPU'}`}
+              reversed
+            />
+            <PixelEnergyBar
+              energy={snapshot.p2.energy}
+              maxEnergy={snapshot.p2.maxEnergy}
+              overdriveReady={snapshot.p2.energy >= snapshot.p2.maxEnergy}
+              reversed
+            />
           </div>
         ) : (
-          <div className="hud-hp-panel" style={{ width: '28%', textAlign: 'right' }}>
-            <div className="hud-hp-header" style={{ justifyContent: 'flex-end' }}>
-              <span style={{ color: '#70fff0' }}>{snapshot.horde.stageName}</span>
+          <div className="hud-horde-stage-card">
+            <div className="font-arcade" style={{ fontSize: '7.5px', color: '#84fff2' }}>
+              {snapshot.horde.stageName}
             </div>
-            <div className="font-arcade" style={{ fontSize: '8px', color: '#ffd166' }}>
-              INIMIGOS: {snapshot.horde.remainingEnemies}
+            <div className="font-arcade" style={{ fontSize: '8px', color: '#ffd166', marginTop: '3px' }}>
+              RESTANTES: {snapshot.horde.remainingEnemies}
             </div>
           </div>
         )}
       </div>
 
-      {/* Wave / Stage Announcement Banner */}
-      {snapshot.mode === 'horde' && snapshot.horde.bannerTimer > 0 && (
-        <div className="hud-banner">{snapshot.horde.bannerText}</div>
+      {/* Wave Banner */}
+      {snapshot.mode === 'horde' &&
+        snapshot.horde.bannerTimer > 0 &&
+        !snapshot.horde.pendingUpgrade && (
+          <div className="hud-banner">{snapshot.horde.bannerText}</div>
+        )}
+
+      {/* REST BEAT UPGRADE MODAL (entre Fases do Modo Horda — Skill game-design!) */}
+      {snapshot.mode === 'horde' && snapshot.horde.pendingUpgrade && (
+        <div className="outcome-backdrop">
+          <div className="arcane-panel" style={{ maxWidth: '90%' }}>
+            <div className="font-arcade" style={{ fontSize: '12px', color: '#ffd166', textShadow: '2px 2px 0 #000' }}>
+              FASE CONCLUÍDA! ESCOLHA SUA BÊNÇÃO
+            </div>
+            <div className="font-pixel" style={{ fontSize: '13px', color: '#e5d8ff', marginTop: '4px' }}>
+              RESPIRO TÁTICO ANTES DO PRÓXIMO BIOMA
+            </div>
+            <div className="upgrade-grid">
+              {snapshot.horde.upgradeChoices.map((up) => (
+                <button
+                  key={up.id}
+                  type="button"
+                  className="arcane-bar-btn upgrade-card-btn"
+                  style={{ borderColor: up.accent }}
+                  onClick={() => onChooseUpgrade(up.id)}
+                >
+                  <strong className="font-arcade" style={{ fontSize: '9px', color: up.accent }}>
+                    {up.title}
+                  </strong>
+                  <span className="font-pixel" style={{ fontSize: '12px', color: '#f6f2ff' }}>
+                    {up.subtitle}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
 
-      {/* BOTTOM ARCADE CONTROLS (Multi-touch + Cooldown Visual Indicators) */}
+      {/* BOTTOM TOUCH & SKILL DECK */}
       <div className="hud-bottom">
-        {/* Left Pixel D-Pad */}
         <div className="touch-dpad">
           <button
             type="button"
@@ -188,9 +208,8 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           </button>
         </div>
 
-        {/* Right Arcade Skill Buttons (DASH + SP1 + SP2 + SP3 + ATK) */}
+        {/* Canto Inferior Direito: DASH + 3 ESPECIAIS + ATK */}
         <div className="hud-skill-deck">
-          {/* DASH Button with Cooldown Overlay */}
           <button
             type="button"
             className="px-skill-btn is-dash"
@@ -198,7 +217,6 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
               e.preventDefault();
               onActionP1('dash');
             }}
-            title="Dash / Cancelamento (Shift)"
           >
             {dashPct > 0 && (
               <div className="px-skill-cd-mask" style={{ height: `${dashPct}%` }} />
@@ -209,7 +227,6 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             </span>
           </button>
 
-          {/* 3 Special Move Pixel Buttons with Independent Cooldowns */}
           {p1Spec.specials.map((sp, i) => {
             const cd = snapshot.p1.specialCds[i];
             const maxCd = snapshot.p1.specialMaxCds[i];
@@ -219,13 +236,12 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
               <button
                 key={sp.id}
                 type="button"
-                className="px-skill-btn"
+                className={`px-skill-btn ${snapshot.p1.overdriveReady && cd <= 0.05 ? 'is-overdrive-btn' : ''}`}
                 style={{ borderColor: cd <= 0.05 ? sp.primaryColor : '#5e6880' }}
                 onPointerDown={(e) => {
                   e.preventDefault();
                   onActionP1(actionName);
                 }}
-                title={`${sp.name} (${sp.keyHint})`}
               >
                 {pct > 0 && <div className="px-skill-cd-mask" style={{ height: `${pct}%` }} />}
                 <span className="px-skill-label" style={{ color: sp.secondaryColor }}>
@@ -236,7 +252,6 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             );
           })}
 
-          {/* Primary Basic Attack Combo Button */}
           <button
             type="button"
             className="px-skill-btn is-atk"
@@ -244,7 +259,6 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
               e.preventDefault();
               onActionP1('attack');
             }}
-            title="Ataque Combo (J)"
           >
             <span className="px-skill-label">ATK</span>
             <span className="px-skill-key">J</span>

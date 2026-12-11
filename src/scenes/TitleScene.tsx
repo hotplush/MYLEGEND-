@@ -14,8 +14,9 @@ interface TitleSceneProps {
 }
 
 /**
- * Tela de Título 32-Bit (640x360 nativo) com arena alienígena-medieval viva ao fundo
- * e os dois lutadores em `idle` (7 FPS) normalizados pelo `SpriteNormalizer`.
+ * Menu Inicial Estético 32-Bit inspirado na referência Arcane Moon / Sakura Pixel (09840829):
+ * - Arena 7-Layer Paralaxe viva ao fundo com Cavaleiro e Caranguejo em 7 FPS `idle`
+ * - Lua crescente rosa-violeta pixelada + barras roxo-lavanda chanfradas + nuvens sakura & estrelas douradas penduradas
  */
 export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -39,14 +40,13 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
       elapsed += dt;
 
       ctx.imageSmoothingEnabled = false;
-      const camX = Math.round(Math.sin(elapsed * 0.35) * 32);
+      const camX = Math.round(Math.sin(elapsed * 0.38) * 65);
 
-      renderer.renderBackground(ctx, camX, dt, 'twilight', [
-        { x: -135, y: 0, width: 32, accentColor: '#FF6E0F' },
-        { x: 135, y: 0, width: 32, accentColor: '#FF2A9D' },
+      renderer.renderBackground(ctx, camX, dt, 'crimson_citadel', [
+        { x: -145, y: 0, width: 34, accentColor: '#FF6E0F' },
+        { x: 145, y: 0, width: 36, accentColor: '#FF2A9D' },
       ]);
 
-      // Desenha os dois lutadores no chão em 7 FPS idle
       const knight = spriteNormalizer.getCharacter('lava_knight');
       const crab = spriteNormalizer.getCharacter('neon_crab');
       const fIdx = Math.floor(elapsed * 7);
@@ -56,7 +56,7 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
         if (fr) {
           ctx.save();
           ctx.imageSmoothingEnabled = false;
-          ctx.translate(Math.round(-135 - camX + LOGICAL_WIDTH * 0.5), GROUND_Y);
+          ctx.translate(Math.round(-145 - camX + LOGICAL_WIDTH * 0.5), GROUND_Y);
           ctx.drawImage(fr.canvas, -fr.anchorOffsetX, -fr.anchorOffsetY);
           ctx.restore();
         }
@@ -66,14 +66,14 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
         if (fr) {
           ctx.save();
           ctx.imageSmoothingEnabled = false;
-          ctx.translate(Math.round(135 - camX + LOGICAL_WIDTH * 0.5), GROUND_Y);
+          ctx.translate(Math.round(145 - camX + LOGICAL_WIDTH * 0.5), GROUND_Y);
           ctx.scale(-1, 1);
           ctx.drawImage(fr.canvas, -fr.anchorOffsetX, -fr.anchorOffsetY);
           ctx.restore();
         }
       }
 
-      renderer.renderForegroundSpores(ctx, dt);
+      renderer.renderForegroundParallax(ctx, camX, dt);
       rafId = requestAnimationFrame(loop);
     };
 
@@ -90,36 +90,76 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
         className="pixel-canvas"
       />
       <div className="title-overlay">
-        <div className="px-box title-panel">
-          <h1 className="title-logo">MYLEGEND</h1>
-          <p className="title-sub font-pixel">32-BIT PIXEL ACTION · 640×360 · 60 FPS</p>
+        <div className="arcane-menu-frame">
+          {/* Lua Crescente Rosa-Lavanda Pixel-Art + Nuvens Sakura & Estrelas Penduradas (ref. 09840829) */}
+          <svg
+            viewBox="0 0 320 200"
+            className="arcane-moon-bg"
+            shapeRendering="crispEdges"
+            aria-hidden="true"
+          >
+            {/* Lua Crescente Pixelada */}
+            <circle cx="160" cy="96" r="78" fill="#BA6DA8" />
+            <circle cx="176" cy="90" r="68" fill="#18102B" />
+            <rect x="108" y="34" width="16" height="4" fill="#F2A7DE" />
+            <rect x="96" y="46" width="10" height="4" fill="#F2A7DE" />
+            {/* Fios com Estrelinhas Douradas Penduradas */}
+            <rect x="274" y="42" width="1" height="48" fill="#B59CF0" />
+            <rect x="273" y="90" width="3" height="3" fill="#FFD966" />
+            <rect x="274" y="88" width="1" height="7" fill="#FFF3B0" />
+            <rect x="271" y="91" width="7" height="1" fill="#FFF3B0" />
 
-          <div className="title-actions">
-            <button
-              type="button"
-              className="px-btn px-btn-primary"
-              onClick={() => {
-                soundEngine.playUiConfirm();
-                onChooseMode('horde');
-              }}
-            >
-              ▶ MODO HORDA (FASES)
-            </button>
-            <button
-              type="button"
-              className="px-btn px-btn-fight"
-              onClick={() => {
-                soundEngine.playUiConfirm();
-                onChooseMode('fight');
-              }}
-            >
-              ⚔ MODO FIGHT (1x1)
-            </button>
+            <rect x="44" y="138" width="1" height="38" fill="#B59CF0" />
+            <rect x="43" y="176" width="3" height="3" fill="#FFD966" />
+            <rect x="44" y="174" width="1" height="7" fill="#FFF3B0" />
+            <rect x="41" y="177" width="7" height="1" fill="#FFF3B0" />
+
+            {/* Nuvem Sakura Canto Superior Direito */}
+            <rect x="252" y="20" width="44" height="14" fill="#2B1C3A" />
+            <rect x="256" y="14" width="34" height="12" fill="#E85A9C" />
+            <rect x="262" y="10" width="20" height="8" fill="#FF8AC2" />
+            {/* Nuvem Sakura Canto Inferior Esquerdo */}
+            <rect x="20" y="134" width="46" height="14" fill="#2B1C3A" />
+            <rect x="24" y="128" width="36" height="12" fill="#E85A9C" />
+            <rect x="30" y="124" width="22" height="8" fill="#FF8AC2" />
+            {/* Pétalas Flutuantes */}
+            <rect x="64" y="36" width="3" height="3" fill="#FF79B8" />
+            <rect x="242" y="124" width="3" height="3" fill="#FF79B8" />
+            <rect x="86" y="156" width="2" height="2" fill="#FFD966" />
+          </svg>
+
+          <div className="arcane-menu-content">
+            <h1 className="title-logo">MYLEGEND</h1>
+            <p className="title-sub font-pixel">32-BIT PIXEL ACTION · PARALAXE 7 CAMADAS · 60 FPS</p>
+
+            <div className="arcane-btn-stack">
+              <button
+                type="button"
+                className="arcane-bar-btn is-primary"
+                onClick={() => {
+                  soundEngine.playUiConfirm();
+                  onChooseMode('horde');
+                }}
+              >
+                ▶ MODO HORDA (3 BIOMAS &amp; UPGRADES)
+              </button>
+
+              <button
+                type="button"
+                className="arcane-bar-btn is-fight"
+                onClick={() => {
+                  soundEngine.playUiConfirm();
+                  onChooseMode('fight');
+                }}
+              >
+                ⚔ MODO FIGHT 1x1 (CPU OU P2 LOCAL)
+              </button>
+            </div>
+
+            <div className="arcane-ribbon-footer font-pixel">
+              A/D MOVER · W PULO · SHIFT DASH · J ATK · K/L/U ESPECIAIS · TOUCH ATIVO
+            </div>
           </div>
-
-          <p className="title-hint font-pixel">
-            TECLADO: A/D + W + SHIFT(DASH) + J(ATK) + K/L/U(ESPECIAIS) · TOUCH COMPLETO
-          </p>
         </div>
       </div>
     </>

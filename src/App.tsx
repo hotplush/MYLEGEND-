@@ -1,5 +1,12 @@
 import React, { useState } from 'react';
-import type { CharacterId, FightOpponentType, GameMode, GameScene } from './types/game';
+import type {
+  ArenaTheme,
+  CharacterId,
+  DifficultyLevel,
+  FightOpponentType,
+  GameMode,
+  GameScene,
+} from './types/game';
 import { TitleScene } from './scenes/TitleScene';
 import { SelectScene } from './scenes/SelectScene';
 import { CombatScene } from './scenes/CombatScene';
@@ -9,14 +16,15 @@ export const App: React.FC = () => {
   const [scene, setScene] = useState<GameScene>('title');
   const [mode, setMode] = useState<GameMode>('horde');
   const [opponentType, setOpponentType] = useState<FightOpponentType>('cpu');
-  const [p1Id, setP1Id] = useState<CharacterId>('lava_knight');
-  const [p2Id, setP2Id] = useState<CharacterId>('neon_crab');
+  const [difficulty, setDifficulty] = useState<DifficultyLevel>('normal');
+  const [fightTheme, setFightTheme] = useState<ArenaTheme>('crystal_cavern');
+  const [p1Id, setP1Id] = useState<CharacterId>('neon_crab');
+  const [p2Id, setP2Id] = useState<CharacterId>('lava_knight');
   const [crtEnabled, setCrtEnabled] = useState(true);
 
   return (
     <main className="letterbox-root" onContextMenu={(e) => e.preventDefault()}>
       <div className="arcade-stage">
-        {/* Botão discreto CRT: ON/OFF sempre acessível (Sistema 1) */}
         <button
           type="button"
           className={`crt-toggle-btn ${crtEnabled ? 'is-on' : ''}`}
@@ -43,11 +51,15 @@ export const App: React.FC = () => {
             initialP1={p1Id}
             initialP2={p2Id}
             initialOpponentType={opponentType}
+            initialDifficulty={difficulty}
+            initialFightTheme={fightTheme}
             onBack={() => setScene('title')}
-            onStart={(chosenP1, chosenP2, oppType) => {
+            onStart={(chosenP1, chosenP2, oppType, diff, theme) => {
               setP1Id(chosenP1);
               setP2Id(chosenP2);
               setOpponentType(oppType);
+              setDifficulty(diff);
+              setFightTheme(theme);
               setScene('combat');
             }}
           />
@@ -57,6 +69,8 @@ export const App: React.FC = () => {
           <CombatScene
             mode={mode}
             opponentType={opponentType}
+            difficulty={difficulty}
+            fightTheme={fightTheme}
             p1Id={p1Id}
             p2Id={p2Id}
             onExitToSelect={() => setScene('select')}

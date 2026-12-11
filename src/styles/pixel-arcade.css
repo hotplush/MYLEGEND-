@@ -1,10 +1,10 @@
 /* ==========================================================================
-   MYLEGEND — 32-BIT PIXEL ART ARCADE STYLESHEET (640x360 LETTERBOX)
-   - ZERO border-radius (estritamente 0px)
-   - Bordas sólidas de 2px + sombras duras 3px 3px 0px #000 (zero desfoque)
-   - Fontes bitmap: 'Press Start 2P' e 'Pixelify Sans'
-   - Canvas 640x360 escalado 16:9 com letterbox preto + image-rendering: pixelated
-   - Scanlines CRT sutis controladas por CRT: ON/OFF
+   MYLEGEND — 32-BIT ARCANE PIXEL UI + HEART/ENERGY HUD (640x360 LETTERBOX)
+   Inspirado diretamente nas referências Arcane Moon (09840829) e
+   Heart/Energy Segmented Bars (030eb2c4):
+   - ZERO border-radius (0px estrito), bordas sólidas 2px, sombras duras 3px 3px 0 #000
+   - Fontes bitmap: 'Press Start 2P' & 'Pixelify Sans'
+   - Canvas 640x360 16:9 com barras pretas + image-rendering: pixelated
    ========================================================================== */
 
 *,
@@ -25,7 +25,7 @@ body,
   height: 100dvh;
   overflow: hidden;
   background: #000000;
-  color: #f4f6fa;
+  color: #f6f2ff;
   font-family: 'Pixelify Sans', 'Courier New', monospace;
   user-select: none;
   -webkit-user-select: none;
@@ -33,7 +33,6 @@ body,
   overscroll-behavior: none;
 }
 
-/* Container externo preto com barras letterbox 16:9 perfeitas */
 .letterbox-root {
   position: fixed;
   inset: 0;
@@ -47,15 +46,14 @@ body,
   overflow: hidden;
 }
 
-/* Palco travado em proporção exata 16:9 (640x360 escalado sem distorcer) */
 .arcade-stage {
   position: relative;
   width: min(100vw, calc(100vh * 16 / 9));
   height: min(100vh, calc(100vw * 9 / 16));
   aspect-ratio: 16 / 9;
-  background: #09071a;
+  background: #0d081c;
   overflow: hidden;
-  border: 2px solid #232036;
+  border: 2px solid #352558;
 }
 
 .pixel-canvas {
@@ -68,7 +66,7 @@ body,
   image-rendering: crisp-edges;
 }
 
-/* Scanlines CRT sutis (ativadas pelo botão CRT: ON/OFF) */
+/* Scanlines CRT sutis */
 .crt-scanlines {
   position: absolute;
   inset: 0;
@@ -77,15 +75,14 @@ body,
   background:
     repeating-linear-gradient(
       0deg,
-      rgba(0, 0, 0, 0.22) 0px,
-      rgba(0, 0, 0, 0.22) 1px,
+      rgba(0, 0, 0, 0.2) 0px,
+      rgba(0, 0, 0, 0.2) 1px,
       transparent 1px,
       transparent 3px
     ),
-    radial-gradient(circle at center, transparent 62%, rgba(0, 0, 0, 0.36) 100%);
+    radial-gradient(circle at center, transparent 62%, rgba(0, 0, 0, 0.34) 100%);
 }
 
-/* Tipografia Retrô */
 .font-arcade {
   font-family: 'Press Start 2P', 'Courier New', monospace;
   line-height: 1.3;
@@ -95,82 +92,93 @@ body,
   font-family: 'Pixelify Sans', 'Courier New', monospace;
 }
 
-/* Caixa Retrô 32-Bit padrão (2px sólido + sombra dura 3px 3px 0px #000) */
-.px-box {
-  background: #141226;
-  border: 2px solid #eef2f8;
-  box-shadow: 3px 3px 0px #000000;
+/* ==========================================================================
+   ARCANE MOON PIXEL UI (Ref. 09840829 — Lavanda/Violeta + Sakura + Estrelas)
+   ========================================================================== */
+.arcane-card,
+.arcane-panel {
+  background: rgba(24, 16, 44, 0.93);
+  border: 2px solid #bba4f5;
+  box-shadow: inset 0 0 0 2px #3c296e, 3px 3px 0px #000000;
+}
+
+.arcane-panel {
+  padding: 16px 20px;
+  text-align: center;
 }
 
 .px-box-dark {
-  background: rgba(11, 9, 24, 0.92);
-  border: 2px solid #7f8ca8;
-  box-shadow: 3px 3px 0px #000000;
+  background: rgba(14, 10, 28, 0.94);
+  border: 2px solid #6b569e;
+  box-shadow: 2px 2px 0px #000000;
 }
 
-/* Botões Retrô 32-Bit */
-.px-btn {
+.arcane-bar-btn {
+  width: 100%;
+  padding: 9px 14px;
+  background: linear-gradient(180deg, #745db8 0%, #584396 55%, #46337d 100%);
+  color: #ffffff;
+  border: 2px solid #d7c7ff;
+  box-shadow: inset 0 2px 0 #9f8be0, inset 0 -2px 0 #2d1e57, 3px 3px 0px #000000;
+  font-family: 'Press Start 2P', monospace;
+  font-size: clamp(8px, 1.25vw, 11px);
+  letter-spacing: 0.04em;
+  text-shadow: 2px 2px 0px #160c2e;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 8px 14px;
-  background: #231e3d;
-  color: #ffffff;
-  border: 2px solid #f4f6fa;
-  box-shadow: 3px 3px 0px #000000;
-  font-family: 'Press Start 2P', monospace;
-  font-size: clamp(9px, 1.35vw, 12px);
-  letter-spacing: 0.04em;
-  cursor: pointer;
-  transition: transform 0.06s steps(2);
+  gap: 8px;
 }
 
-.px-btn:hover {
-  background: #332c58;
+.arcane-bar-btn:hover {
+  background: linear-gradient(180deg, #8b73d4 0%, #6b54b0 100%);
+  border-color: #ffffff;
 }
 
-.px-btn:active {
+.arcane-bar-btn:active {
   transform: translate(2px, 2px);
   box-shadow: 1px 1px 0px #000000;
 }
 
-.px-btn-primary {
-  background: #d94e07;
-  border-color: #ffe082;
+.arcane-bar-btn.is-primary {
+  background: linear-gradient(180deg, #d95188 0%, #a82b68 55%, #821b4f 100%);
+  border-color: #ffb8dd;
+  box-shadow: inset 0 2px 0 #ff8ec6, inset 0 -2px 0 #4d0d2d, 3px 3px 0px #000000;
+}
+
+.arcane-bar-btn.is-fight {
+  background: linear-gradient(180deg, #e06a22 0%, #b54210 55%, #872b08 100%);
+  border-color: #ffe08a;
+  box-shadow: inset 0 2px 0 #ffa654, inset 0 -2px 0 #4d1502, 3px 3px 0px #000000;
+}
+
+.arcane-mini-btn {
+  padding: 4px 8px;
+  background: #3d2c6b;
+  color: #e9e0ff;
+  border: 2px solid #9f8ad4;
+  box-shadow: 2px 2px 0px #000000;
+  font-family: 'Press Start 2P', monospace;
+  font-size: 8px;
+  cursor: pointer;
+}
+
+.arcane-mini-btn.is-selected {
+  background: #d94c8a;
+  border-color: #ffd966;
   color: #ffffff;
 }
 
-.px-btn-primary:hover {
-  background: #f25f0c;
-}
-
-.px-btn-fight {
-  background: #b8156b;
-  border-color: #ff99d6;
-  color: #ffffff;
-}
-
-.px-btn-fight:hover {
-  background: #d91c82;
-}
-
-.px-btn-active {
-  background: #009c8c;
-  border-color: #70fff0;
-  color: #060912;
-}
-
-/* Botão discreto CRT: ON/OFF no topo */
 .crt-toggle-btn {
   position: absolute;
   top: 6px;
   right: 6px;
   z-index: 45;
   padding: 4px 7px;
-  background: rgba(12, 10, 24, 0.88);
-  color: #9efcf0;
-  border: 2px solid #52627a;
+  background: rgba(20, 13, 38, 0.9);
+  color: #d0bfff;
+  border: 2px solid #7c67b5;
   box-shadow: 2px 2px 0px #000000;
   font-family: 'Press Start 2P', monospace;
   font-size: 8px;
@@ -178,12 +186,12 @@ body,
 }
 
 .crt-toggle-btn.is-on {
-  border-color: #00ebd2;
-  color: #00ffe5;
+  border-color: #ffd966;
+  color: #ffd966;
 }
 
 /* ==========================================================================
-   CENA: TÍTULO ARCADE
+   TELA DE TÍTULO ARCANE MOON
    ========================================================================== */
 .title-overlay {
   position: relative;
@@ -191,50 +199,76 @@ body,
   width: 100%;
   height: 100%;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  padding: 16px;
+  padding: 12px;
 }
 
-.title-panel {
-  padding: 18px 24px;
+.arcane-menu-frame {
+  position: relative;
+  width: min(470px, 88%);
+  padding: 20px 26px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.arcane-moon-bg {
+  position: absolute;
+  inset: -14px -18px;
+  width: calc(100% + 36px);
+  height: calc(100% + 28px);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.92;
+}
+
+.arcane-menu-content {
+  position: relative;
+  z-index: 2;
+  width: 100%;
   text-align: center;
-  max-width: 88%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
 }
 
 .title-logo {
   font-family: 'Press Start 2P', monospace;
-  font-size: clamp(22px, 4.4vw, 38px);
-  color: #ffd166;
-  text-shadow: 4px 4px 0px #000000, -2px -2px 0px #b83300;
+  font-size: clamp(22px, 4.2vw, 34px);
+  color: #fff2b2;
+  text-shadow: 4px 4px 0px #160a26, -2px -2px 0px #c93b7b;
   letter-spacing: 0.08em;
 }
 
 .title-sub {
-  margin-top: 8px;
-  font-size: clamp(11px, 1.7vw, 15px);
-  color: #84fff2;
-  letter-spacing: 0.1em;
+  font-size: clamp(11px, 1.5vw, 14px);
+  color: #ffc2e2;
+  text-shadow: 2px 2px 0px #000;
 }
 
-.title-actions {
-  margin-top: 16px;
+.arcane-btn-stack {
+  width: 100%;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 12px;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
 }
 
-.title-hint {
-  margin-top: 10px;
-  font-size: clamp(10px, 1.3vw, 12px);
-  color: #b8c2d8;
+.arcane-ribbon-footer {
+  width: 106%;
+  margin-top: 6px;
+  padding: 5px 10px;
+  background: #4e3b87;
+  border: 2px solid #c9b5ff;
+  box-shadow: 3px 3px 0px #000;
+  font-size: clamp(9px, 1.2vw, 11px);
+  color: #f4eeff;
 }
 
 /* ==========================================================================
-   CENA: SELEÇÃO DE PERSONAGEM 32-BIT
+   SELEÇÃO DE PERSONAGEM
    ========================================================================== */
 .select-overlay {
   position: relative;
@@ -243,57 +277,45 @@ body,
   height: 100%;
   display: grid;
   grid-template-rows: auto 1fr auto;
-  gap: 8px;
-  padding: 10px 14px;
-  background: rgba(8, 6, 18, 0.72);
+  gap: 7px;
+  padding: 8px 12px;
+  background: radial-gradient(circle at 50% 35%, rgba(44, 24, 72, 0.85), rgba(10, 6, 20, 0.96));
 }
 
 .select-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-right: 92px; /* espaço para CRT: ON/OFF */
-  gap: 8px;
-}
-
-.select-mode-pill {
-  padding: 5px 10px;
-  background: #1a1733;
-  border: 2px solid #00ebd2;
-  box-shadow: 3px 3px 0px #000;
-  font-family: 'Press Start 2P', monospace;
-  font-size: clamp(8px, 1.2vw, 10px);
-  color: #70fff0;
+  padding-right: 88px;
+  gap: 6px;
 }
 
 .select-body {
   display: grid;
-  grid-template-columns: 1.15fr 1fr;
-  gap: 12px;
+  grid-template-columns: 1.12fr 1fr;
+  gap: 10px;
   min-height: 0;
-  align-items: stretch;
 }
 
 .select-telemetry {
-  padding: 10px 12px;
+  padding: 9px 11px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 6px;
+  gap: 5px;
 }
 
 .stat-row {
   display: grid;
-  grid-template-columns: 62px 1fr 28px;
+  grid-template-columns: 44px 1fr 26px;
   align-items: center;
   gap: 6px;
-  font-size: clamp(10px, 1.3vw, 13px);
 }
 
 .stat-bar-track {
-  height: 10px;
-  background: #0a0814;
-  border: 2px solid #6b7794;
+  height: 9px;
+  background: #120c22;
+  border: 2px solid #7c67b5;
   display: flex;
 }
 
@@ -303,63 +325,58 @@ body,
 
 .skill-tabs {
   display: flex;
-  gap: 6px;
+  gap: 5px;
 }
 
 .skill-tab-btn {
   flex: 1;
-  padding: 5px 6px;
-  background: #1c1833;
-  border: 2px solid #68738f;
+  padding: 4px 5px;
+  background: #2c1f4d;
+  border: 2px solid #8a75c7;
   box-shadow: 2px 2px 0px #000;
-  color: #dde4f2;
+  color: #efe8ff;
   font-family: 'Press Start 2P', monospace;
-  font-size: clamp(7px, 1vw, 9px);
+  font-size: clamp(7px, 0.95vw, 8.5px);
   cursor: pointer;
 }
 
 .skill-tab-btn.active {
-  background: #ff6e0f;
-  border-color: #ffe082;
-  color: #000000;
+  background: #e04d90;
+  border-color: #ffd966;
+  color: #ffffff;
 }
 
 .select-stage-preview {
-  padding: 10px;
+  padding: 8px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 7px;
 }
 
 .preview-duo {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .preview-canvas-box {
-  background: #0d0a1e;
-  border: 2px solid #f4f6fa;
+  background: #110b21;
+  border: 2px solid #c5b0ff;
   box-shadow: 3px 3px 0px #000;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 6px;
-}
-
-.preview-canvas-box canvas {
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
+  padding: 5px;
 }
 
 .select-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   padding: 6px 10px;
 }
 
@@ -371,10 +388,10 @@ body,
 .roster-slot {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   padding: 5px 10px;
-  background: #1b1730;
-  border: 2px solid #6b7694;
+  background: #2f2152;
+  border: 2px solid #8a75c7;
   box-shadow: 3px 3px 0px #000;
   color: #ffffff;
   cursor: pointer;
@@ -383,12 +400,12 @@ body,
 }
 
 .roster-slot.active {
-  background: #2f2654;
-  border-color: #ffd166;
+  background: #5b3b96;
+  border-color: #ffd966;
 }
 
 /* ==========================================================================
-   CENA: COMBATE HUD ARCADE 32-BIT
+   HUD DE COMBATE: HEART HEALTH & SOLAR ORB ENERGY (Ref. 030eb2c4)
    ========================================================================== */
 .hud-layer {
   position: absolute;
@@ -398,60 +415,162 @@ body,
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 8px 10px;
+  padding: 6px 8px;
 }
 
 .hud-top {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
-  padding-right: 78px; /* libera espaço para CRT: ON/OFF */
+  gap: 6px;
+  padding-right: 74px;
 }
 
-.hud-hp-panel {
-  width: 38%;
-  background: rgba(11, 9, 22, 0.9);
-  border: 2px solid #eef2f8;
-  box-shadow: 3px 3px 0px #000;
-  padding: 4px 6px;
+.hud-meter-block {
+  width: 39%;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
-.hud-hp-header {
+.px-meter-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.px-meter-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  padding: 0 2px;
   font-family: 'Press Start 2P', monospace;
-  font-size: clamp(7px, 1.05vw, 9px);
-  margin-bottom: 3px;
+  font-size: clamp(6.5px, 0.95vw, 8.5px);
+  text-shadow: 2px 2px 0px #000;
 }
 
-.hud-hp-bar {
-  width: 100%;
-  height: 11px;
-  background: #280e18;
-  border: 2px solid #000000;
+.px-meter-wrap.is-rev .px-meter-head {
+  flex-direction: row-reverse;
+}
+
+.px-meter-name {
+  color: #ffd8eb;
+}
+
+.px-meter-num {
+  color: #ffe285;
+}
+
+.px-meter-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.px-meter-wrap.is-rev .px-meter-row,
+.px-meter-row.is-rev {
+  flex-direction: row-reverse;
+}
+
+.px-meter-icon {
+  width: clamp(18px, 2.8vw, 24px);
+  height: clamp(16px, 2.5vw, 22px);
+  flex-shrink: 0;
+  filter: drop-shadow(2px 2px 0px #000);
+}
+
+.px-meter-icon.sm {
+  width: clamp(15px, 2.3vw, 19px);
+  height: clamp(15px, 2.3vw, 19px);
+}
+
+.px-seg-track {
   position: relative;
+  flex: 1;
+  height: clamp(12px, 1.9vw, 16px);
+  padding: 2px;
+  background: #1a0b16;
+  border: 2px solid #000000;
+  box-shadow: inset 0 0 0 1px #522842, 2px 2px 0px #000000;
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 2px;
 }
 
-.hud-hp-fill {
+.px-seg-track.energy-track {
+  height: clamp(10px, 1.5vw, 13px);
+  background: #1c1008;
+  box-shadow: inset 0 0 0 1px #613914, 2px 2px 0px #000000;
+}
+
+.px-seg-cell {
+  width: 100%;
   height: 100%;
-  background: #ff5e00;
-  transition: width 0.08s linear;
 }
 
-.hud-hp-fill.low {
-  background: #ff1e3c;
+/* Health Segments (ref. 030eb2c4) */
+.px-seg-cell.hp-lit {
+  background: linear-gradient(180deg, #ff99b4 0%, #ff3362 35%, #cc1442 100%);
+}
+.px-seg-cell.hp-depleting {
+  background: #8f1b32;
+}
+.px-seg-cell.hp-empty {
+  background: #361221;
 }
 
-.hud-hp-fill.p2 {
-  background: #ff2a9d;
-  margin-left: auto;
+/* Energy Segments (ref. 030eb2c4) */
+.px-seg-cell.en-lit {
+  background: linear-gradient(180deg, #fff599 0%, #ffaa00 40%, #d45a00 100%);
+}
+.px-seg-cell.en-empty {
+  background: #381d0a;
+}
+
+@keyframes sparkBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.px-overdrive-bolt {
+  position: absolute;
+  top: -7px;
+  right: 4px;
+  width: 44px;
+  height: 12px;
+  pointer-events: none;
+  animation: sparkBlink 0.32s steps(2) infinite;
+}
+
+.px-overdrive-tag {
+  font-size: 7px;
+  color: #ffe866;
+  text-shadow: 1px 1px 0 #000;
+  animation: sparkBlink 0.45s steps(2) infinite;
+}
+
+.hud-combo-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 2px 6px;
+  background: #23143d;
+  border: 2px solid #ffd966;
+  box-shadow: 2px 2px 0px #000;
+  font-size: 8px;
+  color: #ffffff;
+}
+
+.combo-rank {
+  color: #ff4e9b;
+  font-size: 10px;
 }
 
 .hud-center-box {
-  background: rgba(11, 9, 22, 0.92);
-  border: 2px solid #ffd166;
+  background: rgba(20, 12, 38, 0.92);
+  border: 2px solid #c9b5ff;
   box-shadow: 3px 3px 0px #000;
   padding: 4px 8px;
   text-align: center;
@@ -460,19 +579,19 @@ body,
 
 .hud-center-title {
   font-family: 'Press Start 2P', monospace;
-  font-size: clamp(7px, 1.05vw, 9px);
-  color: #70fff0;
+  font-size: clamp(6.5px, 0.95vw, 8.5px);
+  color: #ffb8e0;
 }
 
 .hud-center-num {
   margin-top: 2px;
   font-family: 'Press Start 2P', monospace;
-  font-size: clamp(9px, 1.3vw, 12px);
-  color: #ffd166;
+  font-size: clamp(8px, 1.15vw, 10.5px);
+  color: #ffd966;
 }
 
 .hud-mini-actions {
-  margin-top: 4px;
+  margin-top: 3px;
   display: flex;
   justify-content: center;
   gap: 4px;
@@ -480,25 +599,34 @@ body,
 
 .hud-tiny-btn {
   padding: 2px 5px;
-  background: #231e3d;
-  color: #eef2f8;
-  border: 2px solid #8c98b5;
+  background: #3d2c6b;
+  color: #f4eeff;
+  border: 2px solid #a48ee0;
   font-family: 'Press Start 2P', monospace;
-  font-size: 7px;
+  font-size: 6.5px;
   cursor: pointer;
+}
+
+.hud-horde-stage-card {
+  background: rgba(20, 12, 38, 0.9);
+  border: 2px solid #9f8ad4;
+  box-shadow: 3px 3px 0 #000;
+  padding: 5px 8px;
+  text-align: right;
 }
 
 .hud-banner {
   align-self: center;
   padding: 6px 14px;
-  background: rgba(12, 10, 26, 0.94);
-  border: 2px solid #ffd166;
+  background: rgba(26, 15, 48, 0.95);
+  border: 2px solid #ffd966;
   box-shadow: 3px 3px 0px #000;
   font-family: 'Press Start 2P', monospace;
-  font-size: clamp(9px, 1.4vw, 13px);
-  color: #ffd166;
+  font-size: clamp(9px, 1.35vw, 12px);
+  color: #ffd966;
 }
 
+/* Bottom Controls */
 .hud-bottom {
   display: flex;
   align-items: flex-end;
@@ -506,7 +634,6 @@ body,
   gap: 8px;
 }
 
-/* Controles Touch Esquerda (D-Pad Pixelado) */
 .touch-dpad {
   display: flex;
   align-items: flex-end;
@@ -517,8 +644,8 @@ body,
 .px-pad-btn {
   width: clamp(36px, 6.2vw, 48px);
   height: clamp(36px, 6.2vw, 48px);
-  background: rgba(24, 21, 44, 0.86);
-  border: 2px solid #dce3f0;
+  background: rgba(45, 31, 82, 0.88);
+  border: 2px solid #d7c7ff;
   box-shadow: 3px 3px 0px #000;
   color: #ffffff;
   font-family: 'Press Start 2P', monospace;
@@ -530,12 +657,11 @@ body,
 }
 
 .px-pad-btn:active {
-  background: #ff6e0f;
+  background: #e04d90;
   transform: translate(2px, 2px);
   box-shadow: 1px 1px 0px #000;
 }
 
-/* HUD Arcade Canto Inferior Direito: DASH + 3 ESPECIAIS com Cooldown Visual + ATK */
 .hud-skill-deck {
   display: flex;
   align-items: flex-end;
@@ -547,8 +673,8 @@ body,
   position: relative;
   width: clamp(42px, 7.2vw, 56px);
   height: clamp(42px, 7.2vw, 56px);
-  background: #17142b;
-  border: 2px solid #f4f6fa;
+  background: #241840;
+  border: 2px solid #d7c7ff;
   box-shadow: 3px 3px 0px #000000;
   color: #ffffff;
   cursor: pointer;
@@ -563,13 +689,17 @@ body,
 .px-skill-btn.is-atk {
   width: clamp(48px, 8.2vw, 64px);
   height: clamp(48px, 8.2vw, 64px);
-  background: #c94606;
-  border-color: #ffe082;
+  background: #c9326e;
+  border-color: #ffd966;
 }
 
 .px-skill-btn.is-dash {
-  background: #0d5e66;
-  border-color: #70fff0;
+  background: #196875;
+  border-color: #84fff2;
+}
+
+.px-skill-btn.is-overdrive-btn {
+  box-shadow: inset 0 0 0 2px #ffe866, 3px 3px 0px #000000;
 }
 
 .px-skill-btn:active {
@@ -599,24 +729,33 @@ body,
   z-index: 2;
   font-family: 'Press Start 2P', monospace;
   font-size: clamp(6px, 0.85vw, 8px);
-  color: #ffd166;
+  color: #ffd966;
   text-shadow: 1px 1px 0px #000;
 }
 
-/* Modal de Fim de Partida 32-Bit */
+/* Modals (Upgrades & Outcome) */
 .outcome-backdrop {
   position: absolute;
   inset: 0;
   z-index: 30;
-  background: rgba(4, 3, 12, 0.78);
+  background: rgba(8, 5, 18, 0.8);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 14px;
+  padding: 12px;
+  pointer-events: auto;
 }
 
-.outcome-box {
-  padding: 18px 24px;
+.upgrade-grid {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.upgrade-card-btn {
+  flex-direction: column;
+  padding: 10px 8px;
+  gap: 6px;
   text-align: center;
-  max-width: 88%;
 }

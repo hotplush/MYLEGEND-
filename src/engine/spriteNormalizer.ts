@@ -51,10 +51,10 @@ function makePixelCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRender
 }
 
 /**
- * Chroma-Key Inteligente:
- * Lê o pixel (0, 0) da imagem copiada para um canvas offscreen.
- * Se for opaco e próximo de verde (#00FF00) ou magenta (#FF00FF), remove o fundo
- * por distância cromática Euclidiana com despill de halos JPEG/PNG.
+ * Chroma-Key Inteligente (JPEG/PNG Halo-Free):
+ * Lê o pixel (0, 0) da imagem e remove fundo verde (#00FF00) ou magenta (#FF00FF)
+ * combinando distância cromática + excesso de canal verde (elimina halos de compressão JPEG
+ * sem afetar o brilho neon rosa/roxo nem a armadura escura).
  */
 function applySmartChromaKey(img: HTMLImageElement): HTMLCanvasElement {
   const [canvas, ctx] = makePixelCanvas(img.naturalWidth, img.naturalHeight);
@@ -67,40 +67,46 @@ function applySmartChromaKey(img: HTMLImageElement): HTMLCanvasElement {
   const bgB = data[2];
   const bgA = data[3];
 
-  // Se o pixel (0,0) já é transparente (PNG recortado), preserva integralmente
   if (bgA < 32) {
     return canvas;
   }
 
-  // Detecta se o fundo em (0,0) é chroma verde (#00FF00) ou magenta (#FF00FF)
   const distGreen = Math.hypot(bgR - 0, bgG - 255, bgB - 0);
   const distMagenta = Math.hypot(bgR - 255, bgG - 0, bgB - 255);
-  const isChromaBg = distGreen < 110 || distMagenta < 110;
+  const isChromaBg = distGreen < 120 || distMagenta < 120;
   if (!isChromaBg) {
     return canvas;
   }
 
-  const hardTolerance = 84;
-  const softTolerance = 118;
   const isGreenKey = distGreen <= distMagenta;
 
   for (let i = 0; i < data.length; i += 4) {
     const r = data[i];
     const g = data[i + 1];
     const b = data[i + 2];
-    const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
 
-    if (dist <= hardTolerance) {
-      data[i + 3] = 0;
-    } else if (dist <= softTolerance) {
-      // Limpa halos de compressão JPEG/PNG e remove contaminação de cor (despill)
-      const factor = (dist - hardTolerance) / (softTolerance - hardTolerance);
-      data[i + 3] = factor < 0.45 ? 0 : 255; // Alfa binário pixel-perfect (zero semi-borrão)
-      if (isGreenKey && g > Math.max(r, b)) {
-        data[i + 1] = Math.max(r, b);
-      } else if (!isGreenKey && r > g && b > g) {
+    if (isGreenKey) {
+      const greenExcess = g - Math.max(r, b);
+      const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
+      if (dist <= 95 || (greenExcess > 46 && g > 95)) {
+        data[i + 3] = 0;
+      } else if (greenExcess > 16 && g > 60) {
+        // Despill de borda JPEG para eliminar halo esverdeado
+        if (greenExcess > 30) {
+          data[i + 3] = 0;
+        } else {
+          data[i + 1] = Math.max(r, b);
+          data[i + 3] = 255;
+        }
+      }
+    } else {
+      const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
+      if (dist <= 92) {
+        data[i + 3] = 0;
+      } else if (dist <= 128) {
         data[i] = Math.round((r + g) * 0.5);
         data[i + 2] = Math.round((b + g) * 0.5);
+        data[i + 3] = dist < 108 ? 0 : 255;
       }
     }
   }
@@ -110,8 +116,64 @@ function applySmartChromaKey(img: HTMLImageElement): HTMLCanvasElement {
 }
 
 /**
- * Mede o pixel mais baixo opaco (`footY`), o centro horizontal do tronco (`centerX`)
- * e a altura opaca da região central do corpo (ignorando armas/auras nas bordas).
+ * Detecta limites horizontais inteligentes por linha (`row`) para fatiar grades `cols x rows`
+ * encaixando cada corte no vale transparente mais próximo entre os quadros (evita cortar pinças/auras!).
+ */
+function computeSmartColBounds(
+  cleaned: HTMLCanvasElement,
+  cols: number,
+  rowIdx: number,
+  rowH: number
+): Array<[number, number]> {
+  const w = cleaned.width;
+  if (cols <= 1) return [[0, w]];
+
+  const ctx = cleaned.getContext('2d', { willReadFrequently: true })!;
+  const y0 = rowIdx * rowH;
+  const data = ctx.getImageData(0, y0, w, rowH).data;
+
+  // Densidade opaca por coluna X
+  const colDensity = new Uint16Array(w);
+  for (let y = 0; y < rowH; y++) {
+    const rowOff = y * w * 4;
+    for (let x = 0; x < w; x++) {
+      if (data[rowOff + x * 4 + 3] > 40) {
+        colDensity[x]++;
+      }
+    }
+  }
+
+  const cuts: number[] = [0];
+  const idealStep = w / cols;
+  const searchRadius = Math.max(6, Math.round(idealStep * 0.16));
+
+  for (let c = 1; c < cols; c++) {
+    const idealX = Math.round(c * idealStep);
+    let bestX = idealX;
+    let bestScore = Number.MAX_SAFE_INTEGER;
+    const minS = Math.max(1, idealX - searchRadius);
+    const maxS = Math.min(w - 2, idealX + searchRadius);
+    for (let x = minS; x <= maxS; x++) {
+      // Prefere colunas completamente vazias mais próximas do corte ideal
+      const score = colDensity[x] * 1000 + Math.abs(x - idealX);
+      if (score < bestScore) {
+        bestScore = score;
+        bestX = x;
+      }
+    }
+    cuts.push(bestX);
+  }
+  cuts.push(w);
+
+  const bounds: Array<[number, number]> = [];
+  for (let c = 0; c < cols; c++) {
+    bounds.push([cuts[c], Math.max(cuts[c] + 1, cuts[c + 1])]);
+  }
+  return bounds;
+}
+
+/**
+ * Mede `footY` (pixel mais baixo opaco), `centerX` (centro do tronco) e altura do corpo central.
  */
 function analyzeSlice(canvas: HTMLCanvasElement): RawSliceMetrics {
   const w = canvas.width;
@@ -126,8 +188,7 @@ function analyzeSlice(canvas: HTMLCanvasElement): RawSliceMetrics {
 
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const a = data[(y * w + x) * 4 + 3];
-      if (a > 40) {
+      if (data[(y * w + x) * 4 + 3] > 40) {
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
         if (y < minY) minY = y;
@@ -147,15 +208,13 @@ function analyzeSlice(canvas: HTMLCanvasElement): RawSliceMetrics {
     };
   }
 
-  const opaqueSpanW = Math.max(1, maxX - minX + 1);
-  const opaqueSpanH = Math.max(1, maxY - minY + 1);
+  const spanW = Math.max(1, maxX - minX + 1);
+  const spanH = Math.max(1, maxY - minY + 1);
 
-  // Calcula o centro horizontal ponderado na faixa do tronco (evita deslocar por espadas estendidas)
-  const torsoTop = Math.floor(minY + opaqueSpanH * 0.28);
-  const torsoBottom = Math.ceil(minY + opaqueSpanH * 0.88);
+  const torsoTop = Math.floor(minY + spanH * 0.3);
+  const torsoBottom = Math.ceil(minY + spanH * 0.9);
   let sumX = 0;
   let countX = 0;
-
   for (let y = torsoTop; y <= Math.min(h - 1, torsoBottom); y++) {
     for (let x = minX; x <= maxX; x++) {
       if (data[(y * w + x) * 4 + 3] > 40) {
@@ -164,27 +223,23 @@ function analyzeSlice(canvas: HTMLCanvasElement): RawSliceMetrics {
       }
     }
   }
-
   const centerX = countX > 0 ? Math.round(sumX / countX) : Math.round((minX + maxX) * 0.5);
 
-  // Analisa a região central do corpo (40% centrais em torno de centerX) para medir altura real do corpo
-  const halfBand = Math.max(2, Math.round(opaqueSpanW * 0.22));
-  const bandLeft = Math.max(minX, centerX - halfBand);
-  const bandRight = Math.min(maxX, centerX + halfBand);
+  // Analisa faixa central de 40% em torno de centerX para ignorar armas/auras laterais
+  const halfBand = Math.max(2, Math.round(spanW * 0.2));
+  const bLeft = Math.max(minX, centerX - halfBand);
+  const bRight = Math.min(maxX, centerX + halfBand);
 
-  let centralMinY = h;
-  let centralMaxY = -1;
+  let cMinY = h;
+  let cMaxY = -1;
   for (let y = minY; y <= maxY; y++) {
-    for (let x = bandLeft; x <= bandRight; x++) {
+    for (let x = bLeft; x <= bRight; x++) {
       if (data[(y * w + x) * 4 + 3] > 40) {
-        if (y < centralMinY) centralMinY = y;
-        if (y > centralMaxY) centralMaxY = y;
+        if (y < cMinY) cMinY = y;
+        if (y > cMaxY) cMaxY = y;
       }
     }
   }
-
-  const centralBodyHeight =
-    centralMaxY >= centralMinY ? centralMaxY - centralMinY + 1 : opaqueSpanH;
 
   return {
     canvas,
@@ -192,13 +247,10 @@ function analyzeSlice(canvas: HTMLCanvasElement): RawSliceMetrics {
     height: h,
     footY: maxY + 1,
     centerX,
-    centralBodyHeight,
+    centralBodyHeight: cMaxY >= cMinY ? cMaxY - cMinY + 1 : spanH,
   };
 }
 
-/**
- * Converte um canvas de frame para sua silhueta branca sólida (flash de 2 frames no impacto).
- */
 function buildSolidTintCanvas(source: HTMLCanvasElement, color: string): HTMLCanvasElement {
   const [out, ctx] = makePixelCanvas(source.width, source.height);
   ctx.drawImage(source, 0, 0);
@@ -209,10 +261,6 @@ function buildSolidTintCanvas(source: HTMLCanvasElement, color: string): HTMLCan
   return out;
 }
 
-/**
- * Quantiza uma fatia bruta para pixels inteiros 32-bit no espaço lógico 640x360,
- * aplicando `scaleMultiplier`, alfa binário nítido e ancoragem exata `Bottom-Center`.
- */
 function finalizePixelFrame(
   slice: RawSliceMetrics,
   scaleMultiplier: number,
@@ -243,11 +291,11 @@ function finalizePixelFrame(
     ctx.drawImage(slice.canvas, padX, padTop, drawWidth, drawHeight);
   }
 
-  // Alfa binário estrito (hard-edge pixel art sem semitransparência borrada)
+  // Alfa binário 32-bit estrito (zero borrão semi-transparente)
   const imgData = ctx.getImageData(0, 0, finalW, finalH);
   const d = imgData.data;
   for (let i = 0; i < d.length; i += 4) {
-    d[i + 3] = d[i + 3] >= 96 ? 255 : 0;
+    d[i + 3] = d[i + 3] >= 92 ? 255 : 0;
   }
   ctx.putImageData(imgData, 0, 0);
 
@@ -268,12 +316,7 @@ function finalizePixelFrame(
   };
 }
 
-/**
- * Para assets 1x1 preservados (como lava-knight.png e neon-crab.png enquanto o usuário não
- * troca por fichas multi-quadro), sintetiza quadros discretos em 32-bit pixel art mantendo
- * ancoragem fixa nos pés (`Bottom-Center`) e escala idêntica para cada estado.
- */
-function synthesizePixelStateFrames(
+function synthesizeSingleAssetFrames(
   baseSlice: RawSliceMetrics,
   scaleMultiplier: number,
   state: AnimationState,
@@ -288,110 +331,85 @@ function synthesizePixelStateFrames(
     const t = frameCount > 1 ? i / (frameCount - 1) : 0;
     const phase = (i / Math.max(1, frameCount)) * Math.PI * 2;
 
-    const frame = finalizePixelFrame(baseSlice, scaleMultiplier, (ctx, w, h, ax, ay) => {
-      ctx.save();
-      ctx.imageSmoothingEnabled = false;
-      ctx.translate(ax, ay);
+    frames.push(
+      finalizePixelFrame(baseSlice, scaleMultiplier, (ctx, w, h, ax, ay) => {
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.translate(ax, ay);
 
-      let sx = 1;
-      let sy = 1;
-      let rot = 0;
-      let ox = 0;
-      let oy = 0;
+        let sx = 1;
+        let sy = 1;
+        let rot = 0;
+        let ox = 0;
+        let oy = 0;
 
-      switch (state) {
-        case 'idle': {
+        if (state === 'idle') {
           const b = Math.sin(phase);
           sy = 1 + b * 0.032;
           sx = 1 - b * 0.018;
-          break;
-        }
-        case 'walk': {
+        } else if (state === 'walk') {
           const s = Math.sin(phase);
           oy = -Math.round(Math.abs(s) * 2.5);
           rot = s * 0.055;
-          break;
-        }
-        case 'run': {
+        } else if (state === 'run') {
           const s = Math.sin(phase);
           oy = -Math.round(Math.abs(s) * 4);
           rot = 0.14 + s * 0.05;
           sx = 1.05;
           sy = 0.96;
-          break;
-        }
-        case 'jump': {
+        } else if (state === 'jump') {
           sy = 1.08 - t * 0.1;
           sx = 0.94 + t * 0.08;
-          rot = -0.06 + t * 0.12;
-          break;
-        }
-        case 'attack': {
-          const swing = Math.sin(t * Math.PI);
-          ox = Math.round(swing * 9);
-          rot = -0.1 + swing * 0.28;
-          sx = 1 + swing * 0.09;
-          sy = 1 - swing * 0.04;
-          break;
-        }
-        case 'dash': {
+        } else if (state === 'attack') {
+          const sw = Math.sin(t * Math.PI);
+          ox = Math.round(sw * 9);
+          rot = -0.1 + sw * 0.28;
+          sx = 1 + sw * 0.09;
+        } else if (state === 'dash') {
           ox = 4;
           rot = 0.22;
           sx = 1.14;
           sy = 0.88;
-          break;
-        }
-        case 'special1':
-        case 'special2':
-        case 'special3': {
-          const pulse = Math.sin(t * Math.PI);
-          ox = Math.round((t < 0.35 ? -4 : 8) * pulse);
+        } else if (state.startsWith('special')) {
+          const p = Math.sin(t * Math.PI);
+          ox = Math.round((t < 0.35 ? -4 : 8) * p);
           rot = t < 0.35 ? -0.14 : 0.2;
-          sy = 1 + (t < 0.35 ? -0.06 : 0.06);
-          break;
-        }
-        case 'hit': {
+        } else if (state === 'hit') {
           ox = -Math.round((1 - t) * 5);
           rot = -0.18 * (1 - t);
-          break;
-        }
-        case 'death': {
+        } else if (state === 'death') {
           rot = -t * 1.48;
           oy = Math.round(t * 5);
-          break;
         }
-      }
 
-      ctx.translate(ox, oy);
-      ctx.rotate(rot);
-      ctx.scale(sx, sy);
-      const localFootX = Math.round(baseSlice.centerX * scaleMultiplier);
-      const localFootY = Math.round(baseSlice.footY * scaleMultiplier);
-      ctx.drawImage(baseSlice.canvas, -localFootX, -localFootY, drawW, drawH);
+        ctx.translate(ox, oy);
+        ctx.rotate(rot);
+        ctx.scale(sx, sy);
+        const lfx = Math.round(baseSlice.centerX * scaleMultiplier);
+        const lfy = Math.round(baseSlice.footY * scaleMultiplier);
+        ctx.drawImage(baseSlice.canvas, -lfx, -lfy, drawW, drawH);
 
-      // Flash de corte pixelado nos quadros ativos de ataque básico
-      if (state === 'attack' && i >= 2 && i <= 4) {
-        ctx.fillStyle = accentColor;
-        const arcX = Math.round(w * 0.32);
-        const arcY = -Math.round(h * 0.62) + (i - 2) * 10;
-        ctx.fillRect(arcX, arcY, 10, 3);
-        ctx.fillRect(arcX + 6, arcY + 3, 6, 3);
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(arcX + 2, arcY, 6, 2);
-      }
+        if (state === 'attack' && i >= 2 && i <= 4) {
+          ctx.fillStyle = accentColor;
+          const ax2 = Math.round(w * 0.32);
+          const ay2 = -Math.round(h * 0.62) + (i - 2) * 10;
+          ctx.fillRect(ax2, ay2, 10, 3);
+          ctx.fillRect(ax2 + 6, ay2 + 3, 6, 3);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(ax2 + 2, ay2, 6, 2);
+        }
 
-      ctx.restore();
-    });
-
-    frames.push(frame);
+        ctx.restore();
+      })
+    );
   }
-
   return frames;
 }
 
 class SpriteNormalizerPipeline {
   private imageCache = new Map<string, Promise<HTMLImageElement>>();
   private normalizedCache = new Map<CharacterId, NormalizedCharacterSprites>();
+  private beamVfxCache = new Map<string, HTMLCanvasElement[]>();
   private tintFrameCache = new Map<string, HTMLCanvasElement>();
 
   private loadImage(src: string): Promise<HTMLImageElement> {
@@ -410,36 +428,80 @@ class SpriteNormalizerPipeline {
     return promise;
   }
 
-  /**
-   * Fatiamento de grade multi-linha `cols x rows` após Chroma-Key Inteligente.
-   */
   private sliceSheet(img: HTMLImageElement, spec: SpriteSheetSpec): RawSliceMetrics[] {
     const cleaned = applySmartChromaKey(img);
     const cols = Math.max(1, spec.cols);
     const rows = Math.max(1, spec.rows);
-    const frameW = Math.max(1, Math.floor(cleaned.width / cols));
-    const frameH = Math.max(1, Math.floor(cleaned.height / rows));
-    const totalCells = cols === 1 && rows === 1 ? 1 : Math.min(spec.frames, cols * rows);
+    const rowH = Math.max(1, Math.floor(cleaned.height / rows));
 
+    if (cols === 1 && rows === 1) {
+      return [analyzeSlice(cleaned)];
+    }
+
+    const rowBounds = Array.from({ length: rows }, (_, r) =>
+      computeSmartColBounds(cleaned, cols, r, rowH)
+    );
+
+    const start = Math.max(0, spec.startFrame ?? 0);
+    const maxCells = cols * rows;
+    const end = Math.min(maxCells, start + spec.frames);
     const slices: RawSliceMetrics[] = [];
-    for (let i = 0; i < totalCells; i++) {
+
+    for (let i = start; i < end; i++) {
       const col = i % cols;
       const row = Math.floor(i / cols);
-      const [cell, ctx] = makePixelCanvas(frameW, frameH);
-      ctx.drawImage(cleaned, col * frameW, row * frameH, frameW, frameH, 0, 0, frameW, frameH);
+      const [x0, x1] = rowBounds[row][col];
+      const cellW = Math.max(1, x1 - x0);
+      const [cell, ctx] = makePixelCanvas(cellW, rowH);
+      ctx.drawImage(cleaned, x0, row * rowH, cellW, rowH, 0, 0, cellW, rowH);
       slices.push(analyzeSlice(cell));
     }
     return slices;
   }
 
   /**
-   * Processa todas as fichas de um personagem do `CHARACTERS_DB`:
-   * 1. Carrega e aplica Chroma-Key em cada ficha.
-   * 2. Calcula `idleScale` pela mediana de altura do corpo da ficha `idle` para atingir `targetHeight`.
-   * 3. Normaliza todas as demais fichas pelo tronco central (evitando distorção de armas/auras).
-   * 4. `death` herda obrigatoriamente o `scaleMultiplier` do `idle`.
-   * 5. Ancora cada quadro no chão (`footY` + `centerX`).
+   * Processa mini-ficha de Raio/Feixe VFX (ex: crab_beam_vfx.jpg em grade 1x3) com Chroma-Key
+   * e corte exato nas 3 faixas horizontais de plasma!
    */
+  public async normalizeBeamVfx(
+    src: string,
+    cols = 1,
+    rows = 3,
+    frames = 3
+  ): Promise<HTMLCanvasElement[]> {
+    const existing = this.beamVfxCache.get(src);
+    if (existing) return existing;
+
+    const img = await this.loadImage(src);
+    const cleaned = applySmartChromaKey(img);
+    const cellW = Math.max(1, Math.floor(cleaned.width / cols));
+    const cellH = Math.max(1, Math.floor(cleaned.height / rows));
+    const out: HTMLCanvasElement[] = [];
+
+    for (let i = 0; i < Math.min(frames, cols * rows); i++) {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const [rawCell, rCtx] = makePixelCanvas(cellW, cellH);
+      rCtx.drawImage(cleaned, col * cellW, row * cellH, cellW, cellH, 0, 0, cellW, cellH);
+
+      // Recorta bordas verticais vazias para alinhar o eixo central do raio
+      const metrics = analyzeSlice(rawCell);
+      const targetW = 240;
+      const targetH = 38;
+      const [quant, qCtx] = makePixelCanvas(targetW, targetH);
+      qCtx.imageSmoothingEnabled = false;
+      qCtx.drawImage(metrics.canvas, 0, 0, metrics.width, metrics.height, 0, 0, targetW, targetH);
+      out.push(quant);
+    }
+
+    this.beamVfxCache.set(src, out);
+    return out;
+  }
+
+  public getBeamVfx(src: string): HTMLCanvasElement[] | null {
+    return this.beamVfxCache.get(src) ?? null;
+  }
+
   public async normalizeCharacter(id: CharacterId): Promise<NormalizedCharacterSprites> {
     const existing = this.normalizedCache.get(id);
     if (existing && existing.ready) return existing;
@@ -455,36 +517,35 @@ class SpriteNormalizerPipeline {
       })
     );
 
-    // Passo 1: Fatiar e medir ficha `idle` como referência oficial de escala
-    const idleSpec = spec.sheets.idle;
-    const idleImg = loadedImgs.get(idleSpec.src)!;
-    const idleSlices = this.sliceSheet(idleImg, idleSpec);
-    const idleMedianBodyH = Math.max(
-      1,
-      median(idleSlices.map((s) => s.centralBodyHeight))
+    // Pré-carrega mini-fichas BeamVFX configuradas nas skills do personagem
+    await Promise.all(
+      spec.specials
+        .filter((sp) => Boolean(sp.beamVfxSrc))
+        .map((sp) => this.normalizeBeamVfx(sp.beamVfxSrc!, 1, 3, 3))
     );
+
+    const idleSpec = spec.sheets.idle;
+    const idleSlices = this.sliceSheet(loadedImgs.get(idleSpec.src)!, idleSpec);
+    const idleMedianBodyH = Math.max(1, median(idleSlices.map((s) => s.centralBodyHeight)));
     const idleScale = spec.targetHeight / idleMedianBodyH;
 
     const normalizedSheets = {} as Record<AnimationState, NormalizedSheet>;
 
     for (const state of ALL_STATES) {
       const stSpec = spec.sheets[state];
-      const img = loadedImgs.get(stSpec.src)!;
-      const slices = this.sliceSheet(img, stSpec);
+      const slices = this.sliceSheet(loadedImgs.get(stSpec.src)!, stSpec);
 
-      // Passo 2: Auto-Scale (death sempre herda escala do idle)
       let scaleMultiplier = idleScale;
       if (state !== 'idle' && state !== 'death') {
         const medianBodyH = Math.max(1, median(slices.map((s) => s.centralBodyHeight)));
         const rawScale = spec.targetHeight / medianBodyH;
-        // Limite conservador contra frames muito agachados/esticados
-        scaleMultiplier = Math.max(idleScale * 0.78, Math.min(idleScale * 1.25, rawScale));
+        // Normaliza diferenças de zoom entre fichas 6x1 e 4x2 mantendo porte consistente!
+        scaleMultiplier = Math.max(idleScale * 0.52, Math.min(idleScale * 1.45, rawScale));
       }
 
-      // Passo 3: Multi-quadro real vs sprite preservado 1x1
       let frames: NormalizedFrame[];
       if (stSpec.cols === 1 && stSpec.rows === 1 && stSpec.frames > 1) {
-        frames = synthesizePixelStateFrames(
+        frames = synthesizeSingleAssetFrames(
           slices[0],
           scaleMultiplier,
           state,
@@ -504,7 +565,6 @@ class SpriteNormalizerPipeline {
       };
     }
 
-    // Retrato pixel-perfect 36x36 para HUD e tela de seleção
     const idleFirst = normalizedSheets.idle.frames[0];
     const [portraitCanvas, pCtx] = makePixelCanvas(36, 36);
     if (idleFirst) {

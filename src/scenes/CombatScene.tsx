@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type {
+  ArenaTheme,
   CharacterId,
   CombatSnapshot,
+  DifficultyLevel,
   FightOpponentType,
   GameMode,
 } from '../types/game';
@@ -14,6 +16,8 @@ import { soundEngine } from '../audio/soundEngine';
 interface CombatSceneProps {
   mode: GameMode;
   opponentType: FightOpponentType;
+  difficulty: DifficultyLevel;
+  fightTheme: ArenaTheme;
   p1Id: CharacterId;
   p2Id: CharacterId;
   onExitToSelect: () => void;
@@ -23,6 +27,7 @@ interface CombatSceneProps {
 function makeInitialSnapshot(
   mode: GameMode,
   opponentType: FightOpponentType,
+  difficulty: DifficultyLevel,
   p1Id: CharacterId,
   p2Id: CharacterId
 ): CombatSnapshot {
@@ -30,11 +35,16 @@ function makeInitialSnapshot(
   return {
     mode,
     opponentType,
+    difficulty,
     p1: {
       characterId: p1Id,
       name: s1.name,
       hp: 1000,
+      trailHp: 1000,
       maxHp: 1000,
+      energy: 35,
+      maxEnergy: 100,
+      overdriveReady: false,
       dashCd: 0,
       dashMaxCd: s1.dashCooldown,
       specialCds: [0, 0, 0],
@@ -44,6 +54,8 @@ function makeInitialSnapshot(
         s1.specials[2].cooldown,
       ],
       comboCount: 0,
+      comboRank: 'D',
+      score: 0,
     },
     p2:
       mode === 'fight'
@@ -51,13 +63,16 @@ function makeInitialSnapshot(
             characterId: p2Id,
             name: CHARACTERS_DB[p2Id].name,
             hp: 1000,
+            trailHp: 1000,
             maxHp: 1000,
+            energy: 20,
+            maxEnergy: 100,
             comboCount: 0,
           }
         : undefined,
     horde: {
       stageIndex: 0,
-      stageName: 'FASE 1',
+      stageName: 'FASE 1: CIDADELA CREPUSCULAR',
       totalStages: 3,
       waveIndex: 0,
       totalWaves: 3,
@@ -65,6 +80,8 @@ function makeInitialSnapshot(
       remainingEnemies: 3,
       bannerText: 'FASE 1 · ONDA 1/3',
       bannerTimer: 2,
+      pendingUpgrade: false,
+      upgradeChoices: [],
     },
     matchSeconds: 0,
     outcome: null,
@@ -74,6 +91,8 @@ function makeInitialSnapshot(
 export const CombatScene: React.FC<CombatSceneProps> = ({
   mode,
   opponentType,
+  difficulty,
+  fightTheme,
   p1Id,
   p2Id,
   onExitToSelect,
@@ -83,7 +102,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
   const engineRef = useRef<PixelCombatEngine | null>(null);
   const [rematchId, setRematchId] = useState(0);
   const [snapshot, setSnapshot] = useState<CombatSnapshot>(() =>
-    makeInitialSnapshot(mode, opponentType, p1Id, p2Id)
+    makeInitialSnapshot(mode, opponentType, difficulty, p1Id, p2Id)
   );
 
   useEffect(() => {
@@ -93,6 +112,8 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     const engine = new PixelCombatEngine(canvas, {
       mode,
       opponentType,
+      difficulty,
+      fightTheme,
       p1Id,
       p2Id,
       onSnapshot: setSnapshot,
@@ -120,7 +141,6 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       held.add(e.code);
       syncAxes();
 
-      // Controles Jogador 1
       if (e.code === 'KeyW' || (!localP2 && e.code === 'ArrowUp')) {
         engine.triggerAction('p1', 'jump');
       }
@@ -133,7 +153,6 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       if (e.code === 'KeyL') engine.triggerAction('p1', 'special2');
       if (e.code === 'KeyU') engine.triggerAction('p1', 'special3');
 
-      // Controles Jogador 2 Local (Modo Fight P1 vs P2)
       if (localP2) {
         if (e.code === 'ArrowUp') engine.triggerAction('p2', 'jump');
         if (e.code === 'KeyM' || e.code === 'Numpad0' || e.code === 'ShiftRight') {
@@ -159,7 +178,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       engine.stop();
       engineRef.current = null;
     };
-  }, [mode, opponentType, p1Id, p2Id, rematchId]);
+  }, [mode, opponentType, difficulty, fightTheme, p1Id, p2Id, rematchId]);
 
   return (
     <>
@@ -174,29 +193,37 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         snapshot={snapshot}
         onMoveP1={(dir) => engineRef.current?.setMoveX('p1', dir)}
         onActionP1={(act) => engineRef.current?.triggerAction('p1', act)}
+        onChooseUpgrade={(id) => engineRef.current?.applyHordeUpgrade(id)}
         onExit={onExitToSelect}
       />
 
       {snapshot.outcome && (
         <div className="outcome-backdrop">
-          <div className="px-box outcome-box">
+          <div className="arcane-panel">
             <h2
               className="font-arcade"
               style={{
-                fontSize: 'clamp(16px, 3vw, 24px)',
-                color: snapshot.outcome.victory ? '#ffd166' : '#ff2a55',
+                fontSize: 'clamp(15px, 2.8vw, 22px)',
+                color: snapshot.outcome.victory ? '#ffd166' : '#ff3b66',
                 textShadow: '3px 3px 0px #000',
               }}
             >
               {snapshot.outcome.headline}
             </h2>
-            <p className="font-pixel" style={{ fontSize: '15px', color: '#e6edf8', marginTop: '8px' }}>
+            <p className="font-pixel" style={{ fontSize: '14px', color: '#efe6ff', marginTop: '6px' }}>
               {snapshot.outcome.detail}
             </p>
-            <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '16px', flexWrap: 'wrap' }}>
+            <div
+              className="font-arcade"
+              style={{ fontSize: '10px', color: '#70fff0', marginTop: '8px' }}
+            >
+              RANK: {snapshot.outcome.rank} · SCORE: {snapshot.outcome.score}
+            </div>
+            <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', marginTop: '14px', flexWrap: 'wrap' }}>
               <button
                 type="button"
-                className="px-btn px-btn-primary"
+                className="arcane-bar-btn is-primary"
+                style={{ width: 'auto', padding: '7px 14px' }}
                 onClick={() => {
                   soundEngine.playUiConfirm();
                   setRematchId((n) => n + 1);
@@ -206,7 +233,8 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
               </button>
               <button
                 type="button"
-                className="px-btn"
+                className="arcane-bar-btn"
+                style={{ width: 'auto', padding: '7px 14px' }}
                 onClick={() => {
                   soundEngine.playUiClick();
                   onExitToSelect();
@@ -216,7 +244,8 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
               </button>
               <button
                 type="button"
-                className="px-btn"
+                className="arcane-bar-btn"
+                style={{ width: 'auto', padding: '7px 14px' }}
                 onClick={() => {
                   soundEngine.playUiClick();
                   onExitToTitle();
