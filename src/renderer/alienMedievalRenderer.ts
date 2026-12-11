@@ -974,7 +974,6 @@ export class AlienMedievalRenderer {
     const slabSpacing = 126;
     const scrollOffset = ((-cameraX * 0.92) % slabSpacing + slabSpacing) % slabSpacing;
     const vanishX = width * 0.56;
-    const vanishY = gy - 140;
 
     ctx.save();
     ctx.beginPath();

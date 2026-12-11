@@ -15,7 +15,7 @@ document.addEventListener(
 
 // Attempt landscape orientation lock when running as installed fullscreen PWA
 if (typeof screen !== 'undefined' && 'orientation' in screen) {
-  const orientation = screen.orientation as ScreenOrientation & {
+  const orientation = screen.orientation as unknown as {
     lock?: (orientation: string) => Promise<void>;
   };
   orientation.lock?.('landscape').catch(() => {});
