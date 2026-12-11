@@ -6,6 +6,7 @@ import type {
   DifficultyLevel,
   FightOpponentType,
   GameMode,
+  PaletteId,
 } from '../types/game';
 import { CHARACTERS_DB } from '../data/charactersDb';
 import { PixelCombatEngine } from '../engine/combatEngine';
@@ -20,6 +21,8 @@ interface CombatSceneProps {
   fightTheme: ArenaTheme;
   p1Id: CharacterId;
   p2Id: CharacterId;
+  p1Palette: PaletteId;
+  p2Palette: PaletteId;
   onExitToSelect: () => void;
   onExitToTitle: () => void;
 }
@@ -95,6 +98,8 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
   fightTheme,
   p1Id,
   p2Id,
+  p1Palette,
+  p2Palette,
   onExitToSelect,
   onExitToTitle,
 }) => {
@@ -116,6 +121,8 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       fightTheme,
       p1Id,
       p2Id,
+      p1Palette,
+      p2Palette,
       onSnapshot: setSnapshot,
     });
     engineRef.current = engine;
@@ -178,7 +185,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       engine.stop();
       engineRef.current = null;
     };
-  }, [mode, opponentType, difficulty, fightTheme, p1Id, p2Id, rematchId]);
+  }, [mode, opponentType, difficulty, fightTheme, p1Id, p2Id, p1Palette, p2Palette, rematchId]);
 
   return (
     <>

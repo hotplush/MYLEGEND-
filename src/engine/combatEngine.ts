@@ -9,9 +9,11 @@ import type {
   FighterActor,
   GameMode,
   HordeUpgradeId,
+  PaletteId,
   PixelAfterimage,
 } from '../types/game';
 import { CHARACTERS_DB } from '../data/charactersDb';
+import { getPaletteSpec } from '../data/expansionPacks';
 import { spriteNormalizer } from './spriteNormalizer';
 import {
   GROUND_Y,
@@ -78,6 +80,8 @@ export interface PixelCombatConfig {
   fightTheme: ArenaTheme;
   p1Id: CharacterId;
   p2Id: CharacterId;
+  p1Palette: PaletteId;
+  p2Palette: PaletteId;
   onSnapshot: (snap: CombatSnapshot) => void;
 }
 
@@ -156,11 +160,20 @@ export class PixelCombatEngine {
       'p1',
       config.mode === 'fight' ? -115 : 0,
       1,
-      false
+      false,
+      config.p1Palette
     );
 
     if (config.mode === 'fight') {
-      this.enemies.push(this.createActor('p2', config.p2Id, 'p2', 115, -1, false));
+      const resolvedP2Pal: PaletteId =
+        config.p2Id === config.p1Id && config.p2Palette === config.p1Palette
+          ? config.p1Palette === 'original'
+            ? 'eclipse'
+            : 'original'
+          : config.p2Palette;
+      this.enemies.push(
+        this.createActor('p2', config.p2Id, 'p2', 115, -1, false, resolvedP2Pal)
+      );
     } else {
       this.stageManager.loadStage(0, 0);
     }
@@ -175,7 +188,8 @@ export class PixelCombatEngine {
     team: 'p1' | 'p2',
     x: number,
     facing: 1 | -1,
-    isBoss: boolean
+    isBoss: boolean,
+    palette: PaletteId = 'original'
   ): FighterActor {
     let maxHp = FightBalancer.getNormalizedHp(this.config.mode, characterId, isBoss);
     if (this.config.mode === 'horde' && team === 'p2') {
@@ -184,6 +198,7 @@ export class PixelCombatEngine {
     return {
       uid,
       characterId,
+      palette,
       team,
       isBoss,
       x,
@@ -917,15 +932,17 @@ export class PixelCombatEngine {
 
   private pushAfterimage(actor: FighterActor): void {
     const spec = CHARACTERS_DB[actor.characterId];
+    const palSpec = getPaletteSpec(actor.palette);
     this.afterimages.push({
       characterId: actor.characterId,
+      palette: actor.palette,
       state: actor.state,
       frameIndex: actor.frameIndex,
       x: Math.round(actor.x),
       y: Math.round(actor.y),
       facing: actor.facing,
       alpha: 0.72,
-      color: spec.afterimageColor,
+      color: palSpec.afterimageOverride ?? spec.afterimageColor,
     });
     if (this.afterimages.length > 26) this.afterimages.shift();
   }
@@ -1282,7 +1299,14 @@ export class PixelCombatEngine {
       ctx.globalAlpha = 0.55;
     }
 
-    const imgToDraw = actor.hitFlashFrames > 0 ? frame.whiteFlashCanvas : frame.canvas;
+    const palFrame =
+      spriteNormalizer.getPalettedFrame(
+        actor.characterId,
+        actor.state,
+        actor.frameIndex,
+        actor.palette
+      ) ?? frame.canvas;
+    const imgToDraw = actor.hitFlashFrames > 0 ? frame.whiteFlashCanvas : palFrame;
     ctx.drawImage(imgToDraw, -frame.anchorOffsetX, -frame.anchorOffsetY);
     ctx.restore();
 

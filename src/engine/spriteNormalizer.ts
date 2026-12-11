@@ -5,9 +5,11 @@ import type {
   NormalizedCharacterSprites,
   NormalizedFrame,
   NormalizedSheet,
+  PaletteId,
   SpriteSheetSpec,
 } from '../types/game';
 import { CHARACTERS_DB } from '../data/charactersDb';
+import { getPaletteSpec } from '../data/expansionPacks';
 
 const ALL_STATES: AnimationState[] = [
   'idle',
@@ -597,6 +599,35 @@ class SpriteNormalizerPipeline {
 
   public getCharacter(id: CharacterId): NormalizedCharacterSprites | null {
     return this.normalizedCache.get(id) ?? null;
+  }
+
+  private paletteFrameCache = new Map<string, HTMLCanvasElement>();
+
+  public getPalettedFrame(
+    id: CharacterId,
+    state: AnimationState,
+    frameIndex: number,
+    palette: PaletteId
+  ): HTMLCanvasElement | null {
+    const char = this.normalizedCache.get(id);
+    if (!char) return null;
+    const sheet = char.sheets[state];
+    const frame = sheet.frames[frameIndex % sheet.frames.length];
+    if (!frame) return null;
+    if (palette === 'original') return frame.canvas;
+
+    const key = `${id}:${state}:${frameIndex}:${palette}`;
+    const cached = this.paletteFrameCache.get(key);
+    if (cached) return cached;
+
+    const palSpec = getPaletteSpec(palette);
+    const [out, ctx] = makePixelCanvas(frame.canvas.width, frame.canvas.height);
+    ctx.imageSmoothingEnabled = false;
+    ctx.filter = palSpec.filterCss;
+    ctx.drawImage(frame.canvas, 0, 0);
+    ctx.filter = 'none';
+    this.paletteFrameCache.set(key, out);
+    return out;
   }
 
   public getTintedAfterimage(

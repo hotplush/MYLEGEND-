@@ -6,7 +6,21 @@ export type FightOpponentType = 'cpu' | 'p2';
 
 export type DifficultyLevel = 'normal' | 'hard' | 'insane';
 
+export type PaletteId = 'original' | 'eclipse' | 'solar';
+
 export type ComboRank = 'D' | 'C' | 'B' | 'A' | 'S' | 'SS';
+
+export interface ExpansionPackSpec {
+  id: string;
+  code: string;
+  title: string;
+  subtitle: string;
+  bannerBg: string;
+  bannerAccent: string;
+  rowTint: string;
+  maxSlots: number;
+  characterIds: CharacterId[];
+}
 
 export type CharacterSizeTier = 'minion' | 'hero' | 'boss';
 
@@ -137,6 +151,7 @@ export interface NormalizedCharacterSprites {
 
 export interface PixelAfterimage {
   characterId: CharacterId;
+  palette: PaletteId;
   state: AnimationState;
   frameIndex: number;
   x: number;
@@ -245,6 +260,7 @@ export interface FloatingPixelNumber {
 export interface FighterActor {
   uid: string;
   characterId: CharacterId;
+  palette: PaletteId;
   team: 'p1' | 'p2';
   isBoss: boolean;
   x: number;

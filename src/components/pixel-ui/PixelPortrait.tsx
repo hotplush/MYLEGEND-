@@ -1,23 +1,29 @@
 import React, { useEffect, useRef } from 'react';
-import type { CharacterId } from '../../types/game';
+import type { CharacterId, PaletteId } from '../../types/game';
 import { spriteNormalizer } from '../../engine/spriteNormalizer';
 
 interface PixelPortraitProps {
   characterId: CharacterId;
+  palette?: PaletteId;
   facing?: 1 | -1;
   width?: number;
   height?: number;
+  scale?: number;
+  showFloor?: boolean;
 }
 
 /**
  * Preview pixel-perfect rodando a animação `idle` (7 FPS) normalizada pelo `SpriteNormalizer`
- * em escala inteira 2x sem borrar (`imageSmoothingEnabled = false`).
+ * com suporte a Color Select em tempo real e escala inteira sem borrar (`imageSmoothingEnabled = false`).
  */
 export const PixelPortrait: React.FC<PixelPortraitProps> = ({
   characterId,
+  palette = 'original',
   facing = 1,
   width = 112,
   height = 104,
+  scale = 1,
+  showFloor = true,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -41,11 +47,12 @@ export const PixelPortrait: React.FC<PixelPortraitProps> = ({
       ctx.imageSmoothingEnabled = false;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      // Piso pixelado do palco de preview
-      ctx.fillStyle = '#1b1630';
-      ctx.fillRect(0, canvas.height - 14, canvas.width, 14);
-      ctx.fillStyle = '#ffd166';
-      ctx.fillRect(0, canvas.height - 14, canvas.width, 2);
+      if (showFloor) {
+        ctx.fillStyle = '#140f26';
+        ctx.fillRect(0, canvas.height - 12, canvas.width, 12);
+        ctx.fillStyle = '#ffd166';
+        ctx.fillRect(0, canvas.height - 12, canvas.width, 2);
+      }
 
       const char = spriteNormalizer.getCharacter(characterId);
       if (char) {
@@ -57,12 +64,14 @@ export const PixelPortrait: React.FC<PixelPortraitProps> = ({
           frameIdx = (frameIdx + 1) % sheet.frames.length;
         }
         const frame = sheet.frames[frameIdx];
-        if (frame) {
+        const palCanvas = spriteNormalizer.getPalettedFrame(characterId, 'idle', frameIdx, palette);
+        if (frame && palCanvas) {
           ctx.save();
           ctx.imageSmoothingEnabled = false;
-          ctx.translate(Math.round(canvas.width * 0.5), canvas.height - 12);
-          ctx.scale(facing, 1);
-          ctx.drawImage(frame.canvas, -frame.anchorOffsetX, -frame.anchorOffsetY);
+          const baseY = showFloor ? canvas.height - 10 : canvas.height - 4;
+          ctx.translate(Math.round(canvas.width * 0.5), baseY);
+          ctx.scale(facing * scale, scale);
+          ctx.drawImage(palCanvas, -frame.anchorOffsetX, -frame.anchorOffsetY);
           ctx.restore();
         }
       }
@@ -72,7 +81,7 @@ export const PixelPortrait: React.FC<PixelPortraitProps> = ({
 
     rafId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(rafId);
-  }, [characterId, facing]);
+  }, [characterId, palette, facing, scale, showFloor]);
 
   return (
     <canvas
@@ -80,9 +89,10 @@ export const PixelPortrait: React.FC<PixelPortraitProps> = ({
       width={width}
       height={height}
       style={{
-        width: `${Math.round(width * 1.25)}px`,
-        height: `${Math.round(height * 1.25)}px`,
+        width: '100%',
+        height: '100%',
         imageRendering: 'pixelated',
+        display: 'block',
       }}
     />
   );

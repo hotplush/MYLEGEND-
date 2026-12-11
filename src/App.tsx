@@ -6,6 +6,7 @@ import type {
   FightOpponentType,
   GameMode,
   GameScene,
+  PaletteId,
 } from './types/game';
 import { TitleScene } from './scenes/TitleScene';
 import { SelectScene } from './scenes/SelectScene';
@@ -20,6 +21,8 @@ export const App: React.FC = () => {
   const [fightTheme, setFightTheme] = useState<ArenaTheme>('crystal_cavern');
   const [p1Id, setP1Id] = useState<CharacterId>('neon_crab');
   const [p2Id, setP2Id] = useState<CharacterId>('lava_knight');
+  const [p1Palette, setP1Palette] = useState<PaletteId>('original');
+  const [p2Palette, setP2Palette] = useState<PaletteId>('eclipse');
   const [crtEnabled, setCrtEnabled] = useState(true);
 
   return (
@@ -50,13 +53,17 @@ export const App: React.FC = () => {
             mode={mode}
             initialP1={p1Id}
             initialP2={p2Id}
+            initialP1Palette={p1Palette}
+            initialP2Palette={p2Palette}
             initialOpponentType={opponentType}
             initialDifficulty={difficulty}
             initialFightTheme={fightTheme}
             onBack={() => setScene('title')}
-            onStart={(chosenP1, chosenP2, oppType, diff, theme) => {
+            onStart={(chosenP1, chosenP2, chosenP1Pal, chosenP2Pal, oppType, diff, theme) => {
               setP1Id(chosenP1);
               setP2Id(chosenP2);
+              setP1Palette(chosenP1Pal);
+              setP2Palette(chosenP2Pal);
               setOpponentType(oppType);
               setDifficulty(diff);
               setFightTheme(theme);
@@ -73,6 +80,8 @@ export const App: React.FC = () => {
             fightTheme={fightTheme}
             p1Id={p1Id}
             p2Id={p2Id}
+            p1Palette={p1Palette}
+            p2Palette={p2Palette}
             onExitToSelect={() => setScene('select')}
             onExitToTitle={() => setScene('title')}
           />

@@ -268,52 +268,213 @@ body,
 }
 
 /* ==========================================================================
-   SELEÇÃO DE PERSONAGEM
+   SELEÇÃO DE PERSONAGEM — ESTILO BLAZBLUE CROSS TAG BATTLE (LOTES TEMÁTICOS)
    ========================================================================== */
-.select-overlay {
+.bbtag-select {
   position: relative;
   z-index: 10;
   width: 100%;
   height: 100%;
   display: grid;
-  grid-template-rows: auto 1fr auto;
-  gap: 7px;
-  padding: 8px 12px;
-  background: radial-gradient(circle at 50% 35%, rgba(44, 24, 72, 0.85), rgba(10, 6, 20, 0.96));
-}
-
-.select-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-right: 88px;
+  grid-template-columns: 24% 1fr 24%;
   gap: 6px;
+  padding: 6px 8px;
+  overflow: hidden;
+  background: #0d081d;
 }
 
-.select-body {
-  display: grid;
-  grid-template-columns: 1.12fr 1fr;
-  gap: 10px;
-  min-height: 0;
+.bbtag-bg-crest {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
 }
 
-.select-telemetry {
-  padding: 9px 11px;
+/* Colunas Laterais (P1 esquerda, P2 ou Kit Tático direita) */
+.bbtag-side-panel {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 5px;
+  min-height: 0;
+  padding: 5px 6px;
+  background: rgba(14, 9, 30, 0.72);
+  border: 2px solid #59448a;
+  box-shadow: 3px 3px 0px #000000;
 }
 
-.stat-row {
-  display: grid;
-  grid-template-columns: 44px 1fr 26px;
+.bbtag-side-panel.is-p1 {
+  border-color: #8f77d4;
+}
+
+.bbtag-side-panel.is-p2 {
+  border-color: #9e4b86;
+}
+
+.bbtag-side-panel.is-cursor-active {
+  border-color: #ffd966;
+  box-shadow: inset 0 0 0 2px rgba(255, 217, 102, 0.35), 3px 3px 0px #000000;
+}
+
+.bbtag-side-panel.is-p2 .bbtag-side-top,
+.bbtag-side-panel.is-tactical .bbtag-side-top {
+  padding-top: 20px;
+}
+
+.bbtag-side-top {
+  display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.bbtag-side-top.is-right {
+  justify-content: flex-end;
+}
+
+.bbtag-order-tag {
+  padding: 2px 5px;
+  font-family: 'Press Start 2P', monospace;
+  font-size: clamp(6px, 0.85vw, 7.5px);
+  color: #ffffff;
+  border: 2px solid #000000;
+  box-shadow: 2px 2px 0px #000000;
+}
+
+.bbtag-order-tag.is-p1 {
+  background: #1a69b5;
+  border-color: #8ce7ff;
+}
+
+.bbtag-order-tag.is-p2 {
+  background: #b82368;
+  border-color: #ff99d6;
+}
+
+.bbtag-order-tag.is-horde {
+  background: #5c3699;
+  border-color: #ffd966;
+}
+
+.bbtag-pal-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  background: rgba(10, 6, 22, 0.9);
+  border: 2px solid #755fb0;
+  font-family: 'Press Start 2P', monospace;
+  font-size: clamp(5.5px, 0.72vw, 6.5px);
+  color: #efe8ff;
+}
+
+.bbtag-swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border: 2px solid #000000;
+  flex-shrink: 0;
+}
+
+.bbtag-showcase-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.bbtag-showcase-aura {
+  position: absolute;
+  bottom: 6px;
+  width: 78%;
+  height: 16px;
+  opacity: 0.28;
+  border: 2px solid #000000;
+  pointer-events: none;
+}
+
+.bbtag-nameplate {
+  padding: 5px 6px;
+  background: rgba(11, 7, 24, 0.94);
+  border: 2px solid #cbb6ff;
+  box-shadow: 2px 2px 0px #000000;
+}
+
+.bbtag-nameplate.is-p1 {
+  border-left: 4px solid #ffd966;
+}
+
+.bbtag-nameplate.is-p2 {
+  border-right: 4px solid #ff3b9a;
+  text-align: right;
+}
+
+.bbtag-nameplate.is-horde {
+  border-right: 4px solid #ffd966;
+  text-align: right;
+}
+
+.bbtag-nameplate-main {
+  font-size: clamp(7px, 1.05vw, 10px);
+  text-shadow: 2px 2px 0px #000000;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bbtag-nameplate-sub {
+  font-size: clamp(9px, 1.15vw, 11px);
+  color: #e6dbff;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Painel Tático Horda (Coluna Direita no Modo Horda) */
+.bbtag-tactical-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 5px;
+  padding: 4px 0;
+}
+
+.bbtag-stats-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bbtag-stat-line {
+  display: grid;
+  grid-template-columns: 28px 1fr 22px;
+  align-items: center;
+  gap: 4px;
+}
+
+.bbtag-stat-lbl {
+  font-size: clamp(6px, 0.8vw, 7.5px);
+  color: #e2d6ff;
+}
+
+.bbtag-stat-val {
+  font-size: clamp(6px, 0.8vw, 7.5px);
+  color: #ffd166;
+  text-align: right;
 }
 
 .stat-bar-track {
-  height: 9px;
+  height: 8px;
   background: #120c22;
   border: 2px solid #7c67b5;
   display: flex;
@@ -323,20 +484,26 @@ body,
   height: 100%;
 }
 
+.bbtag-skill-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .skill-tabs {
   display: flex;
-  gap: 5px;
+  gap: 4px;
 }
 
 .skill-tab-btn {
   flex: 1;
-  padding: 4px 5px;
+  padding: 3px 4px;
   background: #2c1f4d;
   border: 2px solid #8a75c7;
   box-shadow: 2px 2px 0px #000;
   color: #efe8ff;
   font-family: 'Press Start 2P', monospace;
-  font-size: clamp(7px, 0.95vw, 8.5px);
+  font-size: clamp(6px, 0.85vw, 8px);
   cursor: pointer;
 }
 
@@ -346,62 +513,244 @@ body,
   color: #ffffff;
 }
 
-.select-stage-preview {
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
+.bbtag-skill-desc {
+  padding: 4px 5px;
+  line-height: 1.2;
 }
 
-.preview-duo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
+/* ==================== COLUNA CENTRAL: LOTES TEMÁTICOS ==================== */
+.bbtag-center-column {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  gap: 5px;
+  min-height: 0;
+  padding: 2px 2px;
 }
 
-.preview-canvas-box {
-  background: #110b21;
-  border: 2px solid #c5b0ff;
-  box-shadow: 3px 3px 0px #000;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 5px;
-}
-
-.select-footer {
+.bbtag-center-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 6px 10px;
+  gap: 4px;
 }
 
-.roster-strip {
+.bbtag-mode-crest {
+  padding: 4px 8px;
+  background: rgba(20, 12, 42, 0.94);
+  border: 2px solid #ffd966;
+  box-shadow: 2px 2px 0px #000000;
+  font-size: clamp(7px, 1.05vw, 9.5px);
+  color: #fff2b2;
+  text-shadow: 2px 2px 0px #000000;
+}
+
+.bbtag-top-toggles {
   display: flex;
-  gap: 8px;
+  gap: 3px;
 }
 
-.roster-slot {
+.bbtag-horde-pill {
+  padding: 4px 6px;
+  background: #352163;
+  border: 2px solid #cbb6ff;
+  box-shadow: 2px 2px 0px #000;
+  font-size: clamp(6px, 0.85vw, 7.5px);
+  color: #ffd966;
+}
+
+.bbtag-pack-list {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-height: 0;
+}
+
+.bbtag-pack-row {
+  display: grid;
+  grid-template-columns: 34% 1fr;
+  border: 2px solid #4a3875;
+  box-shadow: 3px 3px 0px #000000;
+  overflow: hidden;
+}
+
+.bbtag-pack-row.is-active-pack {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25), 3px 3px 0px #000000;
+}
+
+.bbtag-pack-banner {
+  padding: 5px 6px;
+  border-right: 2px solid #ffd966;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  text-shadow: 2px 2px 0px #000000;
+}
+
+.bbtag-pack-code {
+  font-size: clamp(6px, 0.8vw, 7.5px);
+}
+
+.bbtag-pack-title {
+  font-size: clamp(6.5px, 0.92vw, 8.5px);
+  color: #ffffff;
+  line-height: 1.25;
+}
+
+.bbtag-pack-sub {
+  font-size: clamp(9px, 1.05vw, 11px);
+  color: rgba(255, 245, 255, 0.88);
+}
+
+.bbtag-slot-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  padding: 4px;
+  align-items: center;
+}
+
+.bbtag-portrait-slot {
+  position: relative;
+  height: clamp(42px, 8.4vh, 58px);
+  background: rgba(15, 10, 30, 0.94);
+  border: 2px solid #59448a;
+  box-shadow: 2px 2px 0px #000000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 2px;
+  overflow: hidden;
+}
+
+.bbtag-portrait-slot.is-unlocked:hover {
+  background: #2f1f59;
+  border-color: #ffffff !important;
+}
+
+.bbtag-portrait-slot.is-p1 {
+  background: rgba(255, 217, 102, 0.16);
+  box-shadow: inset 0 0 0 2px #ffd966, 2px 2px 0px #000000;
+}
+
+.bbtag-portrait-slot.is-p2 {
+  background: rgba(255, 59, 154, 0.16);
+  box-shadow: inset 0 0 0 2px #ff3b9a, 2px 2px 0px #000000;
+}
+
+.bbtag-portrait-slot.is-p1.is-p2 {
+  box-shadow: inset 0 0 0 2px #00ffe5, 2px 2px 0px #000000;
+}
+
+.bbtag-portrait-slot.is-locked {
+  background: rgba(12, 8, 24, 0.72);
+  border-color: #362859;
+}
+
+.bbtag-portrait-slot.is-locked:hover {
+  border-color: #8b74c7;
+}
+
+.bbtag-diamond {
+  font-size: clamp(12px, 1.8vw, 16px);
+  opacity: 0.45;
+  text-shadow: 2px 2px 0px #000000;
+}
+
+.bbtag-slot-sprite {
+  width: 100%;
+  height: 76%;
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 5px 10px;
-  background: #2f2152;
-  border: 2px solid #8a75c7;
-  box-shadow: 3px 3px 0px #000;
-  color: #ffffff;
-  cursor: pointer;
-  font-family: 'Pixelify Sans', monospace;
-  font-size: clamp(11px, 1.4vw, 14px);
+  justify-content: center;
 }
 
-.roster-slot.active {
-  background: #5b3b96;
+.bbtag-slot-name {
+  font-size: clamp(5px, 0.68vw, 6.5px);
+  color: #ffffff;
+  text-shadow: 1px 1px 0px #000000;
+  line-height: 1;
+}
+
+.bbtag-slot-badge {
+  position: absolute;
+  top: 1px;
+  padding: 1px 3px;
+  font-family: 'Press Start 2P', monospace;
+  font-size: 6px;
+  color: #000000;
+  border: 1px solid #000000;
+}
+
+.bbtag-slot-badge.is-p1 {
+  left: 1px;
+  background: #ffd966;
+}
+
+.bbtag-slot-badge.is-p2 {
+  right: 1px;
+  background: #ff4fa6;
+  color: #ffffff;
+}
+
+.bbtag-status-ticker {
+  padding: 3px 7px;
+  background: rgba(15, 10, 31, 0.92);
+  border: 2px solid #755fb0;
+  box-shadow: 2px 2px 0px #000000;
+  text-align: center;
+  font-size: clamp(10px, 1.25vw, 12px);
+  color: #ffe285;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Barra Inferior (Color Select + Dificuldade + Arena + Lutar) */
+.bbtag-bottom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+
+.bbtag-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 7px;
+  background: #2b1e4d;
+  color: #f4eeff;
+  border: 2px solid #9f8ad4;
+  box-shadow: 2px 2px 0px #000000;
+  font-family: 'Press Start 2P', monospace;
+  font-size: clamp(6px, 0.82vw, 7.5px);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bbtag-ctrl-btn:hover {
+  background: #422e73;
   border-color: #ffd966;
+}
+
+.bbtag-ctrl-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0px #000000;
+}
+
+.bbtag-fight-btn {
+  width: auto;
+  padding: 6px 12px;
+  font-size: clamp(7.5px, 1.05vw, 9.5px);
+  white-space: nowrap;
 }
 
 /* ==========================================================================
