@@ -1,9 +1,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
-import './styles/y2k-hardware.css';
+import './styles/pixel-arcade.css';
 
-// Prevent pinch-zoom & browser gesture hijack on Android / touch devices
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener(
   'touchmove',
@@ -13,7 +12,6 @@ document.addEventListener(
   { passive: false }
 );
 
-// Attempt landscape orientation lock when running as installed fullscreen PWA
 if (typeof screen !== 'undefined' && 'orientation' in screen) {
   const orientation = screen.orientation as unknown as {
     lock?: (orientation: string) => Promise<void>;
@@ -21,7 +19,6 @@ if (typeof screen !== 'undefined' && 'orientation' in screen) {
   orientation.lock?.('landscape').catch(() => {});
 }
 
-// Register offline-first PWA Service Worker
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./service-worker.js').catch(() => {});

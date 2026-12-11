@@ -1,59 +1,26 @@
-# MYLEGEND — Y2K Chrome / Dorfic 3D Alien-Medieval Arena Fighter
+# MYLEGEND — 32-Bit Pixel Art Action-RPG (640×360 @ 60 FPS)
 
-> ### 📦 Download Direto do APK Android (Galaxy Tab S9 FE / Tablets & Celulares)
-> **[⬇️ Baixar `MYLEGEND-v2.0-TabS9FE.apk` (694 KB · Assinado v2+v3 · Tela Cheia Paisagem)](./apk/MYLEGEND-v2.0-TabS9FE.apk)**
-> *(Toque no link acima e clique em **Download raw file** no GitHub para baixar e instalar diretamente no Android.)*
+Jogo de ação 2D estilo *League of Stickman* em **32-Bit Pixel Art** travado a **60 FPS reais (Fixed Timestep)** com resolução lógica **640×360 (16:9 letterbox)**, **Modo Horda (Fases & Chefes)** e **Modo Fight (1x1 Equilibrado — CPU ou P2 Local)**.
 
-Jogo de combate 2D travado a **60 FPS** com estética de hardware **Y2K Chrome + Dorfic 3D + Placas Cyber-Ciano**, cenários atmosféricos 3D alienígena-medieval em 5 camadas de parallax e build automático para **Android (PWA + Capacitor + APK)**.
+## 5 Sistemas Principais
 
-## Arquitetura Modular
+1. **Renderização Pixel-Perfect (`640×360` 32-Bit):**
+   - `<canvas>` lógico fixo `640×360` escalado em 16:9 com barras pretas, `image-rendering: pixelated`, `ctx.imageSmoothingEnabled = false` a cada frame e coordenadas arredondadas (`Math.round`).
+   - UI retrô 32-bit com fontes `'Press Start 2P'` / `'Pixelify Sans'`, bordas sólidas `2px`, sombras duras `3px 3px 0px #000`, zero `border-radius` e botão **`CRT: ON/OFF`** com scanlines sutis.
+2. **Loop Travado a 60 FPS Reais (`FIXED_STEP = 1000 / 60`):**
+   - Acumulador com clamp `deltaTime <= 100ms` (funciona idêntico em telas 60Hz, 120Hz e 144Hz).
+   - Cadência de quadros independente por estado: `idle` 7 FPS, `walk` 10 FPS, `run` 14 FPS, `jump` 10 FPS, `attack` 18 FPS, `dash` 16 FPS, `special1/2/3` 16 FPS, `hit/death` 10 FPS.
+3. **Pipeline de Fichas (`src/engine/spriteNormalizer.ts`):**
+   - Grade multi-linha `cols x rows` (`{ src, cols, rows, frames, fps, loop, triggerFrame }`).
+   - Chroma-Key inteligente amostrando o pixel `(0, 0)` (verde `#00FF00` / magenta `#FF00FF`) com despill de halos.
+   - Auto-Scale pela região central do tronco (`hero = 72px`, `boss = 88px`, `minion = 52px`; `death` herda escala do `idle`).
+   - Ancoragem automática no chão (`footY` + `centerX`).
+4. **Combate Action-RPG & Raios/Projéteis Desacoplados (`src/engine/vfxSystem.ts`):**
+   - Locomoção `walk` → `run`, `jump`, combo `attack`, `dash` com pós-imagem pixelada, i-frames e cancelamento de ataque, e 3 Especiais com cooldowns independentes.
+   - Feixes longos (`BeamVFX`) e projéteis renderizados diretamente no Canvas no `triggerFrame`, hitstop exato de 3 frames, screen shake inteiro e flash branco sólido de 2 frames.
+5. **Modos Horda (`src/modes/stageManager.ts`) & Fight 1x1 (`src/modes/fightBalancer.ts`):**
+   - `STAGES = [...]` declarativo com 3 fases, ondas mistas e chefes.
+   - `FightBalancer` com HP normalizado (`1000`), combo scaling e limite de hitstun/knockback contra combos infinitos, jogável contra CPU reativa ou P2 Local.
 
-```
-├── .github/workflows/android-apk.yml   # CI automático: build web -> Capacitor sync -> APK Artifact
-├── capacitor.config.ts                 # Configuração nativa Android (@capacitor/core + @capacitor/android)
-├── public/
-│   ├── manifest.json                   # PWA fullscreen landscape com safe-area & ícones maskable
-│   ├── service-worker.js               # Cache offline-first dos sprites e assets
-│   ├── icons/                          # Ícones 192x192 e 512x512
-│   └── sprites/                        # Sprites PNG transparentes (ancoragem bottom-center)
-│       ├── lava-knight.png             # Cavaleiro Cinza de Lava [QUALIDADE: HERÓI]
-│       └── neon-crab.png               # Caranguejo Neon Rosa [QUALIDADE: MONSTRO]
-└── src/
-    ├── audio/soundEngine.ts            # Sintetizador procedural Web Audio API (UI + combate)
-    ├── balance/fighters.ts             # Roster, habilidades, SURVIVAL_CONFIG e VERSUS_BALANCE
-    ├── components/y2k-ui/              # Biblioteca de hardware SVG (Y2K Chrome, Dorfic 3D, Cyber-Cyan)
-    ├── engine/                         # Loop fixo 60 FPS, física, IA 1v1, ondas Survival, afterimages
-    ├── renderer/alienMedievalRenderer.ts # Renderizador CGI 3D pré-renderizado (5 camadas de parallax)
-    ├── scenes/                         # Cena 1 (Intro), Cena 2 (Seleção Showcase), Cena 3 (Combate)
-    ├── styles/y2k-hardware.css         # Viewport fixa 100vw x 100vh + safe-area notch
-    └── types/game.ts                   # Contratos TypeScript
-```
-
-## Controles
-
-| Ação | Teclado | Touch (Android / Mobile) |
-|---|---|---|
-| Mover | `A` / `D` ou `◀` / `▶` | Analógico virtual Y2K (esquerda) |
-| Pulo | `W` ou `▲` | Botão `PULO` ou analógico para cima |
-| Esquiva / Dash | `Shift` ou `Espaço` | Botão `ESQUIVA` |
-| Ataque Básico | `J` | Orbe grande Dorfic Laranja (`ATK`) |
-| Especiais 1 / 2 / 3 | `K` / `L` / `U` | 3 Orbes metálicos em arco com anel de cooldown |
-
-## Desenvolvimento Local & Deploy Android
-
-```bash
-# Instalar dependências
-npm install
-
-# Rodar servidor local de desenvolvimento
-npm run dev
-
-# Build de produção
-npm run build
-
-# Sincronizar projeto Android nativo via Capacitor
-npx cap add android
-npm run cap:sync
-```
-
-A cada `push` em `main`, o workflow `.github/workflows/android-apk.yml` gera automaticamente o `.apk` pronto para download na aba **Actions -> Artifacts**.
+## Como adicionar novos personagens
+Basta adicionar uma nova entrada em [`CHARACTERS_DB`](src/data/charactersDb.ts) especificando `sizeTier` (`'hero' | 'boss' | 'minion'`) e suas fichas em `sheets`.

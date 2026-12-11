@@ -1,202 +1,186 @@
 import type {
-  AfterimageFrame,
-  CombatHudSnapshot,
-  FighterEntity,
-  FighterId,
-  FloatingDamage,
+  AnimationState,
+  CharacterId,
+  CombatSnapshot,
+  FightOpponentType,
+  FighterActor,
   GameMode,
-  InputState,
-  MatchResult,
-  Particle,
-  Projectile,
+  PixelAfterimage,
+  PlayerInputState,
 } from '../types/game';
+import { CHARACTERS_DB } from '../data/charactersDb';
+import { spriteNormalizer } from './spriteNormalizer';
 import {
-  FIGHTERS,
-  SURVIVAL_CONFIG,
-  VERSUS_BALANCE,
-  getBalancedPhysics,
-} from '../balance/fighters';
-import { AlienMedievalRenderer, type ShadowCaster } from '../renderer/alienMedievalRenderer';
-import { drawAfterimage, drawFighterSprite, computeFighterTransform } from './fighterRenderer';
+  GROUND_Y,
+  LOGICAL_HEIGHT,
+  LOGICAL_WIDTH,
+  PixelArenaRenderer,
+  type ArenaTheme,
+  type PixelShadowSpec,
+} from '../renderer/pixelArenaRenderer';
+import { PixelVfxSystem } from './vfxSystem';
+import { STAGES, StageManager } from '../modes/stageManager';
+import { FIGHT_BALANCE_RULES, FightBalancer } from '../modes/fightBalancer';
 import { soundEngine } from '../audio/soundEngine';
 
-const ARENA_HALF_WIDTH = 760;
-const GRAVITY = 1760;
+/**
+ * Fixed Timestep estrito a 60 FPS nativos (Sistema 2)
+ */
+export const FIXED_STEP_MS = 1000 / 60;
 const FIXED_DT = 1 / 60;
+const MAX_DELTA_MS = 100;
+const GRAVITY = 820; // px lógicos/s² (espaço 640x360)
+const ARENA_HALF_WIDTH = 440;
+const WALK_TO_RUN_THRESHOLD = 0.22; // segundos segurando direção para transicionar walk -> run
 
-export interface CombatEngineConfig {
+export interface PixelCombatConfig {
   mode: GameMode;
-  playerFighter: FighterId;
-  opponentFighter: FighterId;
-  onHudUpdate: (snapshot: CombatHudSnapshot) => void;
+  opponentType: FightOpponentType;
+  p1Id: CharacterId;
+  p2Id: CharacterId;
+  onSnapshot: (snap: CombatSnapshot) => void;
 }
 
-export class CombatEngine {
+function emptyInput(): PlayerInputState {
+  return {
+    moveX: 0,
+    jump: false,
+    attack: false,
+    dash: false,
+    special1: false,
+    special2: false,
+    special3: false,
+  };
+}
+
+export class PixelCombatEngine {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
-  private config: CombatEngineConfig;
-  private renderer = new AlienMedievalRenderer();
+  private config: PixelCombatConfig;
+
+  private arena = new PixelArenaRenderer();
+  private vfx = new PixelVfxSystem();
+  private stageManager = new StageManager();
 
   private rafId: number | null = null;
   private lastTimestamp = 0;
-  private accumulator = 0;
-  private hudEmitTimer = 0;
-  private paused = false;
+  private accumulatorMs = 0;
+  private hudEmitAccum = 0;
 
-  private player: FighterEntity;
-  private enemies: FighterEntity[] = [];
-  private afterimages: AfterimageFrame[] = [];
-  private particles: Particle[] = [];
-  private projectiles: Projectile[] = [];
-  private floatingDamages: FloatingDamage[] = [];
-  private nextDamageId = 1;
+  private p1: FighterActor;
+  private enemies: FighterActor[] = [];
+  private afterimages: PixelAfterimage[] = [];
+
+  private p1Input: PlayerInputState = emptyInput();
+  private p2Input: PlayerInputState = emptyInput();
 
   private cameraX = 0;
-  private shakeTimer = 0;
-  private shakeMagnitude = 0;
-  private hitstopTimer = 0;
+  private hitstopFrames = 0; // Exatos 3 frames a 60 FPS no impacto
+  private shakeFrames = 0;
+  private shakeIntensity = 0;
 
-  private matchTime = 0;
-  private comboCounter = 0;
-  private comboDecayTimer = 0;
+  private matchSeconds = 0;
+  private p1Combo = 0;
+  private p1ComboTimer = 0;
+  private p2Combo = 0;
+  private p2ComboTimer = 0;
+  private outcome: CombatSnapshot['outcome'] = null;
+  private enemyUidCounter = 1;
 
-  // Survival wave state
-  private wave = 1;
-  private kills = 0;
-  private enemiesToSpawnInWave = 0;
-  private spawnTimer = 0;
-  private waveBannerTimer = 2.4;
-
-  private result: MatchResult | null = null;
-  private input: InputState = {
-    moveX: 0,
-    jumpPressed: false,
-    dashPressed: false,
-    basicPressed: false,
-    skill1Pressed: false,
-    skill2Pressed: false,
-    skill3Pressed: false,
-  };
-
-  constructor(canvas: HTMLCanvasElement, config: CombatEngineConfig) {
+  constructor(canvas: HTMLCanvasElement, config: PixelCombatConfig) {
     this.canvas = canvas;
+    // Resolução lógica interna travada em 640x360 (Sistema 1)
+    this.canvas.width = LOGICAL_WIDTH;
+    this.canvas.height = LOGICAL_HEIGHT;
     const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      throw new Error('Could not initialize 2D Canvas context');
-    }
+    if (!ctx) throw new Error('Falha ao inicializar contexto 2D 640x360');
+    ctx.imageSmoothingEnabled = false;
     this.ctx = ctx;
     this.config = config;
 
-    this.player = this.createFighter({
-      uid: 'player',
-      fighterId: config.playerFighter,
-      team: 'player',
-      x: config.mode === 'versus' ? -230 : 0,
-      facing: 1,
-    });
+    this.p1 = this.createActor(
+      'p1',
+      config.p1Id,
+      'p1',
+      config.mode === 'fight' ? -115 : 0,
+      1,
+      false
+    );
 
-    if (config.mode === 'versus') {
-      const cpu = this.createFighter({
-        uid: 'cpu_rival',
-        fighterId: config.opponentFighter,
-        team: 'enemy',
-        x: 230,
-        facing: -1,
-      });
-      this.enemies.push(cpu);
+    if (config.mode === 'fight') {
+      this.enemies.push(this.createActor('p2', config.p2Id, 'p2', 115, -1, false));
     } else {
-      this.startSurvivalWave(1);
+      this.stageManager.loadStage(0, 0);
     }
 
-    this.emitHud();
+    // Garante carregamento e normalização de todas as fichas no pipeline SpriteNormalizer
+    void spriteNormalizer.preloadAll();
+    this.emitSnapshot();
   }
 
-  private createFighter(params: {
-    uid: string;
-    fighterId: FighterId;
-    team: 'player' | 'enemy';
-    x: number;
-    facing: 1 | -1;
-    hpOverride?: number;
-    scaleMultiplier?: number;
-    isBoss?: boolean;
-  }): FighterEntity {
-    const physics = getBalancedPhysics(params.fighterId, this.config.mode);
-    const maxHp = params.hpOverride ?? physics.baseHp;
+  private createActor(
+    uid: string,
+    characterId: CharacterId,
+    team: 'p1' | 'p2',
+    x: number,
+    facing: 1 | -1,
+    isBoss: boolean
+  ): FighterActor {
+    const maxHp = FightBalancer.getNormalizedHp(this.config.mode, characterId, isBoss);
     return {
-      uid: params.uid,
-      fighterId: params.fighterId,
-      team: params.team,
-      isBoss: params.isBoss,
-      scaleMultiplier: params.scaleMultiplier ?? 1,
-      x: params.x,
+      uid,
+      characterId,
+      team,
+      isBoss,
+      x,
       y: 0,
       vx: 0,
       vy: 0,
-      facing: params.facing,
+      facing,
       hp: maxHp,
       maxHp,
-      energy: params.team === 'player' ? 40 : 25,
-      maxEnergy: 100,
-      action: 'idle',
-      actionTimer: 0,
-      actionDuration: 0,
-      actionHitApplied: false,
+      state: 'idle',
+      frameIndex: 0,
+      frameTimer: 0,
+      stateTriggerFired: false,
+      moveHoldTime: 0,
       comboStep: 0,
       comboResetTimer: 0,
-      basicCooldown: 0,
+      hitstunChainCount: 0,
+      hitstunChainResetTimer: 0,
+      attackCooldown: 0,
       dashCooldown: 0,
-      skillCooldowns: [0, 0, 0],
-      invulnTimer: 0,
-      hitFlashTimer: 0,
-      stunTimer: 0,
-      breathPhase: Math.random() * Math.PI * 2,
-      afterimageTimer: 0,
-      aiThinkTimer: 0.25 + Math.random() * 0.3,
-      aiStrafeDir: Math.random() > 0.5 ? 1 : -1,
-      aiAggression: 0.65 + Math.random() * 0.35,
+      dashTimer: 0,
+      specialCooldowns: [0, 0, 0],
+      hitstunFrames: 0,
+      hitFlashFrames: 0,
+      invulnFrames: 0,
+      afterimageCounter: 0,
+      deathHoldTimer: 0.75,
+      aiDecisionTimer: 0.2,
+      aiPreferredDist: CHARACTERS_DB[characterId].attackRange * 0.85,
+      aiStrafeDir: 1,
     };
-  }
-
-  private startSurvivalWave(waveNum: number): void {
-    this.wave = waveNum;
-    this.enemiesToSpawnInWave =
-      SURVIVAL_CONFIG.baseWaveEnemyCount +
-      (waveNum - 1) * SURVIVAL_CONFIG.enemiesPerWaveGrowth;
-    this.spawnTimer = 0.65;
-    this.waveBannerTimer = 2.6;
-
-    if (waveNum > 1) {
-      soundEngine.playWaveClear();
-      // Heal player slightly between waves
-      const heal = Math.round(this.player.maxHp * SURVIVAL_CONFIG.healOnWaveClearRatio);
-      this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
-      this.spawnFloatingText(this.player.x, -160, `+${heal} HP`, '#00EBD2', false);
-    }
   }
 
   public start(): void {
     if (this.rafId !== null) return;
     this.lastTimestamp = performance.now();
-    const loop = (now: number) => {
-      const rawDt = Math.min(0.05, Math.max(0, (now - this.lastTimestamp) / 1000));
+    const tick = (now: number) => {
+      // Clamp deltaTime <= 100ms (Sistema 2)
+      const deltaMs = Math.min(MAX_DELTA_MS, Math.max(0, now - this.lastTimestamp));
       this.lastTimestamp = now;
+      this.accumulatorMs += deltaMs;
 
-      if (!this.paused) {
-        // Fixed 60 FPS timestep accumulator with clamped deltaTime
-        this.accumulator += rawDt;
-        let steps = 0;
-        while (this.accumulator >= FIXED_DT && steps < 4) {
-          this.step(FIXED_DT);
-          this.accumulator -= FIXED_DT;
-          steps++;
-        }
+      while (this.accumulatorMs >= FIXED_STEP_MS) {
+        this.fixedUpdate(FIXED_DT);
+        this.accumulatorMs -= FIXED_STEP_MS;
       }
 
-      this.render(this.paused ? 0 : rawDt);
-      this.rafId = requestAnimationFrame(loop);
+      this.renderFrame();
+      this.rafId = requestAnimationFrame(tick);
     };
-    this.rafId = requestAnimationFrame(loop);
+    this.rafId = requestAnimationFrame(tick);
   }
 
   public stop(): void {
@@ -206,786 +190,645 @@ export class CombatEngine {
     }
   }
 
-  public setPaused(paused: boolean): void {
-    this.paused = paused;
-  }
-
-  public setMoveX(moveX: number): void {
-    this.input.moveX = Math.max(-1, Math.min(1, moveX));
+  public setMoveX(player: 'p1' | 'p2', moveX: number): void {
+    const target = player === 'p1' ? this.p1Input : this.p2Input;
+    target.moveX = Math.max(-1, Math.min(1, moveX));
   }
 
   public triggerAction(
-    action: 'jump' | 'dash' | 'basic' | 'skill1' | 'skill2' | 'skill3'
+    player: 'p1' | 'p2',
+    action: 'jump' | 'attack' | 'dash' | 'special1' | 'special2' | 'special3'
   ): void {
-    if (action === 'jump') this.input.jumpPressed = true;
-    if (action === 'dash') this.input.dashPressed = true;
-    if (action === 'basic') this.input.basicPressed = true;
-    if (action === 'skill1') this.input.skill1Pressed = true;
-    if (action === 'skill2') this.input.skill2Pressed = true;
-    if (action === 'skill3') this.input.skill3Pressed = true;
+    const target = player === 'p1' ? this.p1Input : this.p2Input;
+    target[action] = true;
   }
 
-  private step(dt: number): void {
-    if (this.result) {
-      this.updateVisualFx(dt * 0.35);
+  private setActorState(actor: FighterActor, next: AnimationState, forceReset = false): void {
+    if (actor.state === next && !forceReset) return;
+    actor.state = next;
+    actor.frameIndex = 0;
+    actor.frameTimer = 0;
+    actor.stateTriggerFired = false;
+  }
+
+  private fixedUpdate(dt: number): void {
+    if (this.outcome) {
+      // Atualiza animações de morte/vitória e partículas finais em ritmo suave
+      this.updateActorAnimationOnly(this.p1, dt);
+      for (const e of this.enemies) this.updateActorAnimationOnly(e, dt);
+      this.decayAfterimages(dt);
       return;
     }
 
-    if (this.hitstopTimer > 0) {
-      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
-      this.updateVisualFx(dt * 0.25);
+    // Hitstop exato de 3 frames a 60 FPS no impacto (Sistema 4)
+    if (this.hitstopFrames > 0) {
+      this.hitstopFrames -= 1;
+      if (this.shakeFrames > 0) this.shakeFrames -= 1;
       return;
     }
 
-    this.matchTime += dt;
-    if (this.waveBannerTimer > 0) {
-      this.waveBannerTimer = Math.max(0, this.waveBannerTimer - dt);
+    this.matchSeconds += dt;
+    if (this.shakeFrames > 0) this.shakeFrames -= 1;
+    if (this.p1ComboTimer > 0) {
+      this.p1ComboTimer -= dt;
+      if (this.p1ComboTimer <= 0) this.p1Combo = 0;
     }
-    if (this.comboDecayTimer > 0) {
-      this.comboDecayTimer -= dt;
-      if (this.comboDecayTimer <= 0) this.comboCounter = 0;
-    }
-    if (this.shakeTimer > 0) {
-      this.shakeTimer = Math.max(0, this.shakeTimer - dt);
-    }
-
-    // Handle Player Input
-    this.applyPlayerInput();
-    this.clearOneShotInputs();
-
-    // Update Player
-    this.updateFighter(this.player, dt);
-
-    // Mode-specific orchestration
-    if (this.config.mode === 'survival') {
-      this.updateSurvivalWaves(dt);
+    if (this.p2ComboTimer > 0) {
+      this.p2ComboTimer -= dt;
+      if (this.p2ComboTimer <= 0) this.p2Combo = 0;
     }
 
-    // Update Enemies + Reactive AI
-    for (const enemy of this.enemies) {
-      if (enemy.action !== 'ko') {
-        if (this.config.mode === 'versus') {
-          this.updateVersusAI(enemy, dt);
-        } else {
-          this.updateSurvivalEnemyAI(enemy, dt);
-        }
+    // 1. Entrada do Jogador 1
+    this.applyPlayerControls(this.p1, this.p1Input, dt);
+    this.clearOneShotInput(this.p1Input);
+
+    // 2. Modo Horda (StageManager) ou Modo Fight (CPU / P2 Local)
+    if (this.config.mode === 'horde') {
+      this.updateHordeSpawns(dt);
+    } else if (this.enemies[0]) {
+      if (this.config.opponentType === 'p2') {
+        this.applyPlayerControls(this.enemies[0], this.p2Input, dt);
+        this.clearOneShotInput(this.p2Input);
+      } else {
+        this.updateReactiveFightAI(this.enemies[0], dt);
       }
-      this.updateFighter(enemy, dt);
     }
 
-    // Remove dead survival enemies after KO dissolve
-    if (this.config.mode === 'survival') {
-      this.enemies = this.enemies.filter((e) => !(e.action === 'ko' && e.actionTimer <= 0));
+    // 3. Atualiza IA dos inimigos da Horda
+    if (this.config.mode === 'horde') {
+      for (const mob of this.enemies) {
+        if (mob.state !== 'death') this.updateHordeEnemyAI(mob, dt);
+      }
     }
 
-    // Update projectiles & particles
-    this.updateProjectiles(dt);
-    this.updateVisualFx(dt);
-
-    // Smooth camera tracking
-    let targetCamX = this.player.x;
-    if (this.config.mode === 'versus' && this.enemies[0]) {
-      targetCamX = (this.player.x + this.enemies[0].x) * 0.5;
+    // 4. Física + Temporizadores independentes por estado
+    this.updateActor(this.p1, dt);
+    for (const enemy of this.enemies) {
+      this.updateActor(enemy, dt);
     }
-    targetCamX = Math.max(-340, Math.min(340, targetCamX));
-    this.cameraX += (targetCamX - this.cameraX) * Math.min(1, dt * 6.5);
 
-    // Check match victory / defeat conditions
-    this.checkMatchOutcome();
+    // Remove inimigos mortos da Horda após completar a animação `death`
+    if (this.config.mode === 'horde') {
+      this.enemies = this.enemies.filter((e) => !(e.state === 'death' && e.deathHoldTimer <= 0));
+    }
 
-    // Throttle HUD state push to React (~20Hz) for crisp performance
-    this.hudEmitTimer += dt;
-    if (this.hudEmitTimer >= 0.05) {
-      this.hudEmitTimer = 0;
-      this.emitHud();
+    // 5. Atualiza BeamVFX, Projéteis e Partículas desacoplados no Canvas
+    this.vfx.update(
+      dt,
+      ARENA_HALF_WIDTH,
+      (team) => (team === 'p1' ? this.enemies : [this.p1]),
+      (ownerUid, target, damage, kbX, kbY, hitstunFrames, color) => {
+        const attacker = this.findActorByUid(ownerUid);
+        const moveClass =
+          attacker &&
+          (attacker.state === 'special1' ||
+            attacker.state === 'special2' ||
+            attacker.state === 'special3')
+            ? attacker.state
+            : 'special1';
+        this.applyDamageImpact(
+          attacker,
+          target,
+          damage,
+          kbX,
+          kbY,
+          hitstunFrames,
+          moveClass,
+          color
+        );
+      }
+    );
+
+    this.decayAfterimages(dt);
+
+    // 6. Câmera suave arredondada (mantém lutadores enquadrados em 640x360)
+    const targetCamX =
+      this.config.mode === 'fight' && this.enemies[0]
+        ? (this.p1.x + this.enemies[0].x) * 0.5
+        : this.p1.x;
+    const clampedCam = Math.max(
+      -(ARENA_HALF_WIDTH - LOGICAL_WIDTH * 0.48),
+      Math.min(ARENA_HALF_WIDTH - LOGICAL_WIDTH * 0.48, targetCamX)
+    );
+    this.cameraX += (clampedCam - this.cameraX) * Math.min(1, dt * 7);
+
+    // 7. Verifica fim de partida
+    this.checkOutcome();
+
+    // Emite snapshot para o HUD retrô (~20Hz)
+    this.hudEmitAccum += dt;
+    if (this.hudEmitAccum >= 0.05) {
+      this.hudEmitAccum = 0;
+      this.emitSnapshot();
     }
   }
 
-  private clearOneShotInputs(): void {
-    this.input.jumpPressed = false;
-    this.input.dashPressed = false;
-    this.input.basicPressed = false;
-    this.input.skill1Pressed = false;
-    this.input.skill2Pressed = false;
-    this.input.skill3Pressed = false;
+  private clearOneShotInput(inp: PlayerInputState): void {
+    inp.jump = false;
+    inp.attack = false;
+    inp.dash = false;
+    inp.special1 = false;
+    inp.special2 = false;
+    inp.special3 = false;
   }
 
-  private applyPlayerInput(): void {
-    const p = this.player;
-    if (p.action === 'ko' || p.stunTimer > 0) return;
+  private findActorByUid(uid: string): FighterActor | null {
+    if (this.p1.uid === uid) return this.p1;
+    return this.enemies.find((e) => e.uid === uid) ?? null;
+  }
+
+  private applyPlayerControls(actor: FighterActor, inp: PlayerInputState, dt: number): void {
+    if (actor.state === 'death' || actor.hitstunFrames > 0) return;
+    const spec = CHARACTERS_DB[actor.characterId];
+
+    // DASH com cancelamento de ataque (Sistema 4)
+    if (inp.dash && actor.dashCooldown <= 0 && actor.state !== 'dash') {
+      const dir: 1 | -1 = inp.moveX !== 0 ? (inp.moveX > 0 ? 1 : -1) : actor.facing;
+      this.startDash(actor, dir);
+      return;
+    }
+
+    // Especiais 1, 2, 3 podem cancelar ataque básico para fluidez estilo League of Stickman
+    const canSpecial = actor.state !== 'dash' && !actor.state.startsWith('special');
+    if (canSpecial) {
+      if (inp.special3 && this.tryStartSpecial(actor, 2)) return;
+      if (inp.special2 && this.tryStartSpecial(actor, 1)) return;
+      if (inp.special1 && this.tryStartSpecial(actor, 0)) return;
+    }
 
     const busy =
-      p.action === 'basic' ||
-      p.action === 'skill1' ||
-      p.action === 'skill2' ||
-      p.action === 'skill3' ||
-      p.action === 'dash';
+      actor.state === 'attack' ||
+      actor.state === 'dash' ||
+      actor.state === 'special1' ||
+      actor.state === 'special2' ||
+      actor.state === 'special3';
 
-    // Skills can cancel basic attacks for snappy combo feel
-    if (this.input.skill3Pressed && p.action !== 'skill3') {
-      if (this.tryCastSkill(p, 2)) return;
-    }
-    if (this.input.skill2Pressed && p.action !== 'skill2') {
-      if (this.tryCastSkill(p, 1)) return;
-    }
-    if (this.input.skill1Pressed && p.action !== 'skill1') {
-      if (this.tryCastSkill(p, 0)) return;
-    }
-
-    if (this.input.dashPressed && p.dashCooldown <= 0 && p.action !== 'dash') {
-      this.startDash(p, this.input.moveX !== 0 ? (Math.sign(this.input.moveX) as 1 | -1) : p.facing);
+    if (inp.attack && actor.attackCooldown <= 0 && (!busy || (actor.state === 'attack' && actor.frameIndex >= 3))) {
+      this.startBasicAttack(actor);
       return;
     }
 
-    if (this.input.basicPressed && !busy && p.basicCooldown <= 0) {
-      this.startBasicAttack(p);
-      return;
+    if (busy) return;
+
+    // Locomoção Walk (toque curto) -> Run (corrida contínua)
+    if (Math.abs(inp.moveX) > 0.15) {
+      const dir: 1 | -1 = inp.moveX > 0 ? 1 : -1;
+      actor.facing = dir;
+      actor.moveHoldTime += dt;
+      const isRunning = actor.moveHoldTime >= WALK_TO_RUN_THRESHOLD;
+      actor.vx = dir * (isRunning ? spec.runSpeed : spec.walkSpeed);
+      if (actor.y === 0) {
+        this.setActorState(actor, isRunning ? 'run' : 'walk');
+      }
+    } else {
+      actor.moveHoldTime = 0;
+      actor.vx *= 0.65;
+      if (Math.abs(actor.vx) < 8) actor.vx = 0;
+      if (actor.y === 0) this.setActorState(actor, 'idle');
     }
 
-    if (!busy) {
-      const physics = getBalancedPhysics(p.fighterId, this.config.mode);
-      if (Math.abs(this.input.moveX) > 0.14) {
-        p.vx = this.input.moveX * physics.moveSpeed;
-        p.facing = this.input.moveX > 0 ? 1 : -1;
-        if (p.y === 0) p.action = 'run';
-      } else {
-        p.vx *= 0.72;
-        if (Math.abs(p.vx) < 12) p.vx = 0;
-        if (p.y === 0) p.action = 'idle';
-      }
-
-      if (this.input.jumpPressed && p.y === 0) {
-        p.vy = physics.jumpVelocity;
-        p.action = 'jump';
-        this.spawnDustBurst(p.x, 0, '#9FB2C9', 7);
-        soundEngine.playDash();
-      }
+    if (inp.jump && actor.y === 0) {
+      actor.vy = spec.jumpVelocity;
+      this.setActorState(actor, 'jump', true);
+      soundEngine.playDash();
     }
   }
 
-  private startDash(entity: FighterEntity, dir: 1 | -1): void {
-    const physics = getBalancedPhysics(entity.fighterId, this.config.mode);
-    const def = FIGHTERS[entity.fighterId];
-    entity.facing = dir;
-    entity.action = 'dash';
-    entity.actionDuration = physics.dashDuration;
-    entity.actionTimer = physics.dashDuration;
-    entity.dashCooldown = physics.dashCooldown;
-    entity.invulnTimer = physics.dashDuration + 0.06;
-    entity.vx = dir * physics.dashSpeed;
-    this.captureAfterimage(entity);
-    this.spawnDustBurst(entity.x, entity.y, def.primaryColor, 10);
+  private startDash(actor: FighterActor, dir: 1 | -1): void {
+    const spec = CHARACTERS_DB[actor.characterId];
+    actor.facing = dir;
+    actor.vx = dir * spec.dashSpeed;
+    actor.dashTimer = spec.dashDuration;
+    actor.dashCooldown = spec.dashCooldown;
+    actor.invulnFrames = Math.round(spec.dashDuration * 60) + 4; // i-frames no dash
+    this.setActorState(actor, 'dash', true);
+    this.pushAfterimage(actor);
     soundEngine.playDash();
   }
 
-  private startBasicAttack(entity: FighterEntity): void {
-    const physics = getBalancedPhysics(entity.fighterId, this.config.mode);
-    entity.action = 'basic';
-    entity.actionDuration = physics.basicDuration;
-    entity.actionTimer = physics.basicDuration;
-    entity.actionHitApplied = false;
-    entity.basicCooldown = physics.basicCooldown;
-    entity.comboStep = entity.comboResetTimer > 0 ? (entity.comboStep + 1) % 3 : 0;
-    entity.comboResetTimer = physics.comboWindow;
-    entity.vx = entity.facing * (entity.fighterId === 'neon_crab' ? 165 : 105);
-
-    soundEngine.playSwing(entity.fighterId === 'lava_knight');
+  private startBasicAttack(actor: FighterActor): void {
+    const spec = CHARACTERS_DB[actor.characterId];
+    actor.comboStep = actor.comboResetTimer > 0 ? (actor.comboStep + 1) % 3 : 0;
+    actor.comboResetTimer = 0.55;
+    actor.attackCooldown = actor.characterId === 'neon_crab' ? 0.2 : 0.3;
+    actor.vx = actor.facing * 52;
+    this.setActorState(actor, 'attack', true);
+    soundEngine.playSwing(spec.sizeTier !== 'minion' && actor.characterId === 'lava_knight');
   }
 
-  private tryCastSkill(entity: FighterEntity, skillIdx: 0 | 1 | 2): boolean {
-    const def = FIGHTERS[entity.fighterId];
-    const skill = def.skills[skillIdx];
-    if (entity.skillCooldowns[skillIdx] > 0) return false;
-    if (entity.energy < skill.energyCost) return false;
+  private tryStartSpecial(actor: FighterActor, idx: 0 | 1 | 2): boolean {
+    if (actor.specialCooldowns[idx] > 0) return false;
+    const spec = CHARACTERS_DB[actor.characterId];
+    const move = spec.specials[idx];
 
-    const cdMult =
-      this.config.mode === 'versus'
-        ? VERSUS_BALANCE.modifiers[entity.fighterId].cooldownMultiplier
-        : 1;
-
-    entity.energy = Math.max(0, entity.energy - skill.energyCost);
-    entity.skillCooldowns[skillIdx] = skill.cooldown * cdMult;
-    entity.action = skill.id;
-    entity.actionDuration = skill.duration;
-    entity.actionTimer = skill.duration;
-    entity.actionHitApplied = false;
-
-    // Special mobility traits
-    if (entity.fighterId === 'neon_crab' && skillIdx === 1) {
-      // Phase Blitz dash-through with invulnerability
-      entity.vx = entity.facing * 980;
-      entity.invulnTimer = skill.duration + 0.05;
-    } else if (entity.fighterId === 'neon_crab' && skillIdx === 0) {
-      entity.vx = entity.facing * 320;
-    } else if (entity.fighterId === 'lava_knight' && skillIdx === 0) {
-      entity.vx = entity.facing * 240;
+    actor.specialCooldowns[idx] = move.cooldown;
+    if (move.invulnerable) {
+      actor.invulnFrames = 16;
+    }
+    if (move.lungeSpeed) {
+      actor.vx = actor.facing * move.lungeSpeed;
     } else {
-      entity.vx *= 0.25;
+      actor.vx *= 0.2;
     }
 
+    this.setActorState(actor, move.id, true);
     soundEngine.playSpecial(
-      entity.fighterId === 'lava_knight' ? 'lava' : 'neon',
-      (skillIdx + 1) as 1 | 2 | 3
+      actor.characterId === 'lava_knight' || actor.characterId === 'obsidian_titan'
+        ? 'lava'
+        : 'neon',
+      (idx + 1) as 1 | 2 | 3
     );
-
     return true;
   }
 
-  private updateFighter(entity: FighterEntity, dt: number): void {
-    const def = FIGHTERS[entity.fighterId];
+  private updateActorAnimationOnly(actor: FighterActor, dt: number): void {
+    const sprites = spriteNormalizer.getCharacter(actor.characterId);
+    if (!sprites) return;
+    const sheet = sprites.sheets[actor.state];
+    if (!sheet || sheet.frames.length === 0) return;
 
-    // Passive timers
-    entity.breathPhase += dt;
-    entity.basicCooldown = Math.max(0, entity.basicCooldown - dt);
-    entity.dashCooldown = Math.max(0, entity.dashCooldown - dt);
-    entity.invulnTimer = Math.max(0, entity.invulnTimer - dt);
-    entity.hitFlashTimer = Math.max(0, entity.hitFlashTimer - dt);
-    entity.comboResetTimer = Math.max(0, entity.comboResetTimer - dt);
+    actor.frameTimer += dt;
+    const frameStep = 1 / Math.max(1, sheet.fps);
+    while (actor.frameTimer >= frameStep) {
+      actor.frameTimer -= frameStep;
+      if (actor.frameIndex + 1 < sheet.frames.length) {
+        actor.frameIndex += 1;
+      } else if (sheet.loop) {
+        actor.frameIndex = 0;
+      }
+    }
+  }
+
+  private updateActor(actor: FighterActor, dt: number): void {
+    // Cooldowns & timers em segundos / frames exatos
+    actor.attackCooldown = Math.max(0, actor.attackCooldown - dt);
+    actor.dashCooldown = Math.max(0, actor.dashCooldown - dt);
+    actor.comboResetTimer = Math.max(0, actor.comboResetTimer - dt);
+    if (actor.hitstunChainResetTimer > 0) {
+      actor.hitstunChainResetTimer -= dt;
+      if (actor.hitstunChainResetTimer <= 0) actor.hitstunChainCount = 0;
+    }
     for (let i = 0; i < 3; i++) {
-      entity.skillCooldowns[i] = Math.max(0, entity.skillCooldowns[i] - dt);
+      actor.specialCooldowns[i] = Math.max(0, actor.specialCooldowns[i] - dt);
     }
 
-    // Passive energy recharge
-    if (entity.action !== 'ko') {
-      entity.energy = Math.min(
-        entity.maxEnergy,
-        entity.energy + VERSUS_BALANCE.passiveEnergyPerSec * dt
-      );
-    }
+    if (actor.hitFlashFrames > 0) actor.hitFlashFrames -= 1;
+    if (actor.invulnFrames > 0) actor.invulnFrames -= 1;
 
-    // Stun recovery
-    if (entity.stunTimer > 0) {
-      entity.stunTimer = Math.max(0, entity.stunTimer - dt);
-      entity.vx *= 0.86;
-      if (entity.stunTimer === 0 && entity.action === 'hurt') {
-        entity.action = 'idle';
+    if (actor.hitstunFrames > 0) {
+      actor.hitstunFrames -= 1;
+      actor.vx *= 0.85;
+      if (actor.hitstunFrames === 0 && actor.state === 'hit') {
+        this.setActorState(actor, actor.y < 0 ? 'jump' : 'idle');
       }
     }
 
-    // Action execution & midpoint hit triggers
-    if (entity.actionTimer > 0) {
-      entity.actionTimer = Math.max(0, entity.actionTimer - dt);
-
-      const elapsed = entity.actionDuration - entity.actionTimer;
-      const triggerPoint = entity.actionDuration * 0.38;
-      if (
-        !entity.actionHitApplied &&
-        elapsed >= triggerPoint &&
-        (entity.action === 'basic' ||
-          entity.action === 'skill1' ||
-          entity.action === 'skill2' ||
-          entity.action === 'skill3')
-      ) {
-        entity.actionHitApplied = true;
-        this.executeAttackEffect(entity, entity.action);
+    if (actor.state === 'dash') {
+      actor.dashTimer -= dt;
+      actor.afterimageCounter += 1;
+      if (actor.afterimageCounter % 2 === 0) this.pushAfterimage(actor);
+      if (actor.dashTimer <= 0) {
+        actor.vx *= 0.35;
+        this.setActorState(actor, actor.y < 0 ? 'jump' : 'idle');
       }
-
-      // Brake during attack follow-through
-      if (entity.action !== 'dash' && !(entity.fighterId === 'neon_crab' && entity.action === 'skill2')) {
-        entity.vx *= 0.87;
-      }
-
-      if (entity.actionTimer === 0 && entity.action !== 'ko') {
-        entity.action = entity.y < 0 ? 'jump' : 'idle';
-      }
+    } else if (actor.state === 'run') {
+      actor.afterimageCounter += 1;
+      if (actor.afterimageCounter % 6 === 0) this.pushAfterimage(actor);
+    } else if (
+      actor.state === 'attack' ||
+      actor.state === 'special1' ||
+      actor.state === 'special2' ||
+      actor.state === 'special3'
+    ) {
+      actor.vx *= 0.88;
     }
 
-    // Gravity & horizontal movement
-    entity.x += entity.vx * dt;
-    if (entity.y < 0 || entity.vy < 0) {
-      entity.vy += GRAVITY * dt;
-      entity.y += entity.vy * dt;
-      if (entity.y >= 0) {
-        entity.y = 0;
-        entity.vy = 0;
-        if (entity.action === 'jump') entity.action = 'idle';
-        this.spawnDustBurst(entity.x, 0, '#7C8EA6', 5);
-      }
-    }
+    // Avanço de quadro independente por estado (7/10/14/18/16 FPS)
+    const sprites = spriteNormalizer.getCharacter(actor.characterId);
+    const sheet = sprites?.sheets[actor.state];
+    const totalFrames = sheet?.frames.length ?? 4;
+    const fps = sheet?.fps ?? CHARACTERS_DB[actor.characterId].sheets[actor.state].fps;
+    const loop = sheet?.loop ?? CHARACTERS_DB[actor.characterId].sheets[actor.state].loop;
+    const triggerFrame =
+      sheet?.triggerFrame ??
+      CHARACTERS_DB[actor.characterId].sheets[actor.state].triggerFrame ??
+      2;
 
-    // Clamp inside arena walls
-    entity.x = Math.max(-ARENA_HALF_WIDTH, Math.min(ARENA_HALF_WIDTH, entity.x));
-
-    // Running / Dashing shadow afterimage emitter
-    const movingFast =
-      entity.action === 'run' ||
-      entity.action === 'dash' ||
-      (entity.fighterId === 'neon_crab' && entity.action === 'skill2');
-    if (movingFast && Math.abs(entity.vx) > 150) {
-      entity.afterimageTimer -= dt;
-      const interval = entity.action === 'dash' || entity.action === 'skill2' ? 0.028 : 0.068;
-      if (entity.afterimageTimer <= 0) {
-        entity.afterimageTimer = interval;
-        this.captureAfterimage(entity);
-      }
-    }
-
-    // Ambient elemental trail sparks on idle/run
-    if (entity.action !== 'ko' && Math.random() < (entity.fighterId === 'lava_knight' ? 0.2 : 0.16)) {
-      this.particles.push({
-        x: entity.x + (Math.random() - 0.5) * 44,
-        y: entity.y - 30 - Math.random() * 110,
-        vx: (Math.random() - 0.5) * 28,
-        vy: -(24 + Math.random() * 42),
-        size: 1.8 + Math.random() * 2.2,
-        alpha: 0.85,
-        life: 0.45 + Math.random() * 0.35,
-        maxLife: 0.8,
-        color: def.primaryColor,
-        glow: true,
-        kind: 'ember',
-      });
-    }
-  }
-
-  private captureAfterimage(entity: FighterEntity): void {
-    const def = FIGHTERS[entity.fighterId];
-    const tf = computeFighterTransform(entity);
-    this.afterimages.push({
-      x: entity.x + tf.offsetX,
-      y: entity.y,
-      facing: entity.facing,
-      scaleX: tf.scaleX,
-      scaleY: tf.scaleY,
-      rotation: tf.rotation,
-      alpha: 0.9,
-      color: def.afterimageColor,
-      fighterId: entity.fighterId,
-    });
-    if (this.afterimages.length > 48) {
-      this.afterimages.shift();
-    }
-  }
-
-  private executeAttackEffect(
-    attacker: FighterEntity,
-    kind: 'basic' | 'skill1' | 'skill2' | 'skill3'
-  ): void {
-    const def = FIGHTERS[attacker.fighterId];
-    const physics = getBalancedPhysics(attacker.fighterId, this.config.mode);
-    const dmgMod =
-      this.config.mode === 'versus'
-        ? VERSUS_BALANCE.modifiers[attacker.fighterId].damageMultiplier
-        : attacker.team === 'enemy'
-          ? 0.52 + this.wave * 0.07
-          : 1.0;
-
-    const isLava = attacker.fighterId === 'lava_knight';
-
-    if (kind === 'basic') {
-      const comboBonus = 1 + attacker.comboStep * 0.14;
-      const dmg = Math.round(physics.basicDamage * comboBonus * (attacker.team === 'enemy' && this.config.mode === 'survival' ? dmgMod : 1));
-      const range = physics.basicRange;
-
-      // Visual slash arc
-      this.particles.push({
-        x: attacker.x + attacker.facing * (range * 0.42),
-        y: attacker.y - 84,
-        vx: attacker.facing * 40,
-        vy: 0,
-        size: isLava ? 96 : 74,
-        alpha: 0.95,
-        life: 0.18,
-        maxLife: 0.18,
-        color: def.primaryColor,
-        glow: true,
-        kind: 'slash',
-        angle: attacker.comboStep === 1 ? -0.45 : 0.35,
-        arcSpread: isLava ? 1.85 : 1.45,
-        facing: attacker.facing,
-      });
-
-      this.applyMeleeHitbox(attacker, range, dmg, physics.basicKnockback, isLava ? 'lava' : 'neon', false);
-      return;
-    }
-
-    const skillIndex = kind === 'skill1' ? 0 : kind === 'skill2' ? 1 : 2;
-    const skill = def.skills[skillIndex];
-    const dmg = Math.round(skill.damage * dmgMod);
-
-    if (isLava) {
-      if (kind === 'skill1') {
-        // FENDA MAGMÁTICA: heavy directional seismic lava cleave
-        this.triggerShake(0.24, 9);
-        this.spawnShockwave(attacker.x + attacker.facing * 110, 0, '#FF6E0F', 155);
-        this.spawnBurst(attacker.x + attacker.facing * 110, -24, '#FF6E0F', '#FFD166', 24);
-        this.applyMeleeHitbox(attacker, skill.range, dmg, 420, 'lava', true);
-      } else if (kind === 'skill2') {
-        // MARÉ VULCÂNICA: rushing molten wave projectile
-        this.triggerShake(0.18, 6);
-        this.projectiles.push({
-          id: `proj_${Date.now()}_${Math.random()}`,
-          ownerUid: attacker.uid,
-          team: attacker.team,
-          x: attacker.x + attacker.facing * 68,
-          y: -48,
-          vx: attacker.facing * 640,
-          vy: 0,
-          radius: 56,
-          damage: dmg,
-          knockback: 350,
-          color: '#FF5E00',
-          secondaryColor: '#FFD166',
-          life: 0.85,
-          maxLife: 0.85,
-          piercing: true,
-          hitUids: new Set(),
-          style: 'magma_wave',
-        });
+    actor.frameTimer += dt;
+    const stepSec = 1 / Math.max(1, fps);
+    while (actor.frameTimer >= stepSec) {
+      actor.frameTimer -= stepSec;
+      if (actor.frameIndex + 1 < totalFrames) {
+        actor.frameIndex += 1;
+      } else if (loop) {
+        actor.frameIndex = 0;
       } else {
-        // NOVA OBSIDIANA: 360° volcanic AoE detonation
-        this.triggerShake(0.38, 14);
-        this.spawnShockwave(attacker.x, -40, '#FF3D00', 250);
-        this.spawnShockwave(attacker.x, -40, '#FFB347', 175);
-        this.spawnBurst(attacker.x, -64, '#FF5A14', '#FFE082', 42);
-        this.applyRadialHitbox(attacker, skill.range, dmg, 520, 'lava');
-      }
-    } else {
-      // NEON CRAB
-      if (kind === 'skill1') {
-        // RAJADA DE PINÇAS: rapid dual plasma claw slashes
-        this.triggerShake(0.14, 5);
-        for (let i = 0; i < 2; i++) {
-          this.particles.push({
-            x: attacker.x + attacker.facing * (76 + i * 28),
-            y: attacker.y - 72 - i * 16,
-            vx: attacker.facing * 90,
-            vy: 0,
-            size: 86,
-            alpha: 1,
-            life: 0.2,
-            maxLife: 0.2,
-            color: i === 0 ? '#FF2A9D' : '#C84BFF',
-            glow: true,
-            kind: 'slash',
-            angle: i === 0 ? 0.5 : -0.55,
-            arcSpread: 1.75,
-            facing: attacker.facing,
-          });
+        // Fim da animação não-looping
+        if (actor.state === 'death') {
+          actor.deathHoldTimer -= stepSec;
+        } else if (actor.state !== 'jump' && actor.state !== 'hit') {
+          this.setActorState(actor, actor.y < 0 ? 'jump' : 'idle');
         }
-        this.spawnBurst(attacker.x + attacker.facing * 92, -74, '#FF2A9D', '#FF8CE0', 20);
-        this.applyMeleeHitbox(attacker, skill.range, dmg, 260, 'neon', true);
-      } else if (kind === 'skill2') {
-        // BLITZ DE FASE: piercing speed slash leaving neon pink trails
-        this.triggerShake(0.16, 6);
-        this.spawnBurst(attacker.x, -70, '#FF2A9D', '#E040FB', 24);
-        this.applyRadialHitbox(attacker, 165, dmg, 310, 'neon');
-      } else {
-        // SINGULARIDADE NEON: triple spreading neon-pink plasma bolts
-        this.triggerShake(0.26, 9);
-        const speeds = [760, 690, 620];
-        const yOffsets = [-94, -64, -36];
-        speeds.forEach((spd, idx) => {
-          this.projectiles.push({
-            id: `proj_${Date.now()}_${idx}_${Math.random()}`,
-            ownerUid: attacker.uid,
-            team: attacker.team,
-            x: attacker.x + attacker.facing * 56,
-            y: yOffsets[idx],
-            vx: attacker.facing * spd,
-            vy: (idx - 1) * 35,
-            radius: 34,
-            damage: Math.round(dmg * 0.48),
-            knockback: 240,
-            color: '#FF2A9D',
-            secondaryColor: '#00EBD2',
-            life: 0.82,
-            maxLife: 0.82,
-            piercing: false,
-            hitUids: new Set(),
-            style: 'neon_bolt',
-          });
-        });
-        this.spawnShockwave(attacker.x + attacker.facing * 40, -68, '#FF2A9D', 120);
       }
     }
+
+    // Dispara hitbox ou BeamVFX/Projectile exatamente no `triggerFrame` configurado!
+    if (!actor.stateTriggerFired && actor.frameIndex >= triggerFrame) {
+      if (actor.state === 'attack') {
+        actor.stateTriggerFired = true;
+        this.executeMeleeAttack(actor);
+      } else if (
+        actor.state === 'special1' ||
+        actor.state === 'special2' ||
+        actor.state === 'special3'
+      ) {
+        actor.stateTriggerFired = true;
+        const idx = actor.state === 'special1' ? 0 : actor.state === 'special2' ? 1 : 2;
+        const move = CHARACTERS_DB[actor.characterId].specials[idx];
+        this.vfx.spawnSpecialVfx(actor, move, move.damage);
+        this.triggerScreenShake(idx === 2 ? 10 : 6, idx === 2 ? 4 : 2);
+      }
+    }
+
+    // Física 2D horizontal + gravidade
+    actor.x += actor.vx * dt;
+    if (actor.y < 0 || actor.vy < 0) {
+      actor.vy += GRAVITY * dt;
+      actor.y += actor.vy * dt;
+      if (actor.y >= 0) {
+        actor.y = 0;
+        actor.vy = 0;
+        if (actor.state === 'jump') this.setActorState(actor, 'idle');
+      }
+    }
+
+    actor.x = Math.max(-ARENA_HALF_WIDTH, Math.min(ARENA_HALF_WIDTH, actor.x));
   }
 
-  private getTargetsFor(attacker: FighterEntity): FighterEntity[] {
-    return attacker.team === 'player' ? this.enemies : [this.player];
-  }
+  private executeMeleeAttack(attacker: FighterActor): void {
+    const spec = CHARACTERS_DB[attacker.characterId];
+    const targets = attacker.team === 'p1' ? this.enemies : [this.p1];
+    const comboMult = 1 + attacker.comboStep * 0.12;
+    const rawDamage = Math.round(spec.attackDamage * comboMult);
 
-  private applyMeleeHitbox(
-    attacker: FighterEntity,
-    range: number,
-    damage: number,
-    knockback: number,
-    style: 'lava' | 'neon',
-    heavy: boolean
-  ): void {
-    const targets = this.getTargetsFor(attacker);
     for (const target of targets) {
-      if (target.action === 'ko' || target.invulnTimer > 0) continue;
+      if (target.state === 'death' || target.invulnFrames > 0) continue;
       const dx = (target.x - attacker.x) * attacker.facing;
       const dy = Math.abs(target.y - attacker.y);
-      if (dx >= -32 && dx <= range && dy < 140) {
-        this.inflictDamage(attacker, target, damage, knockback * attacker.facing, style, heavy);
+      if (dx >= -14 && dx <= spec.attackRange && dy <= 52) {
+        this.applyDamageImpact(
+          attacker,
+          target,
+          rawDamage,
+          spec.attackKnockback * attacker.facing,
+          -42,
+          12,
+          'attack',
+          spec.primaryColor
+        );
       }
     }
   }
 
-  private applyRadialHitbox(
-    attacker: FighterEntity,
-    radius: number,
-    damage: number,
-    knockback: number,
-    style: 'lava' | 'neon'
+  private applyDamageImpact(
+    attacker: FighterActor | null,
+    target: FighterActor,
+    rawDamage: number,
+    rawKbX: number,
+    rawKbY: number,
+    rawHitstunFrames: number,
+    moveClass: 'attack' | 'special1' | 'special2' | 'special3',
+    accentColor: string
   ): void {
-    const targets = this.getTargetsFor(attacker);
-    for (const target of targets) {
-      if (target.action === 'ko' || target.invulnTimer > 0) continue;
-      const dx = target.x - attacker.x;
-      const dist = Math.hypot(dx, target.y - attacker.y);
-      if (dist <= radius) {
-        const dir = dx >= 0 ? 1 : -1;
-        this.inflictDamage(attacker, target, damage, knockback * dir, style, true);
-      }
-    }
-  }
+    if (target.state === 'death' || target.invulnFrames > 0) return;
 
-  private inflictDamage(
-    attacker: FighterEntity | null,
-    target: FighterEntity,
-    damage: number,
-    knockbackX: number,
-    style: 'lava' | 'neon',
-    heavy: boolean
-  ): void {
-    target.hp = Math.max(0, target.hp - damage);
-    target.hitFlashTimer = 0.14;
-    target.energy = Math.min(target.maxEnergy, target.energy + VERSUS_BALANCE.energyGainOnHurt);
+    const attackerId: CharacterId = attacker ? attacker.characterId : 'lava_knight';
+    const resolved = FightBalancer.resolveImpact({
+      mode: this.config.mode,
+      attackerId,
+      target,
+      rawDamage,
+      rawKnockbackX: rawKbX,
+      rawKnockbackY: rawKbY,
+      rawHitstunFrames,
+      moveClass,
+    });
+
+    target.hp = Math.max(0, target.hp - resolved.damage);
+    target.hitFlashFrames = 2; // Flash branco sólido de exatos 2 frames (Sistema 4)
+    target.hitstunChainCount += 1;
+    target.hitstunChainResetTimer = 1.15;
+
+    if (resolved.triggeredBurstEscape) {
+      target.invulnFrames = FIGHT_BALANCE_RULES.burstEscapeInvulnFrames;
+      target.hitstunChainCount = 0;
+      this.vfx.spawnDamageNumber(target.x, target.y - 68, 'BREAK!', '#00FFE5');
+    }
 
     if (attacker) {
-      attacker.energy = Math.min(
-        attacker.maxEnergy,
-        attacker.energy + VERSUS_BALANCE.energyGainOnHit
-      );
-      if (attacker.team === 'player') {
-        this.comboCounter += 1;
-        this.comboDecayTimer = 2.4;
+      if (attacker.team === 'p1') {
+        this.p1Combo += 1;
+        this.p1ComboTimer = 2.0;
+      } else {
+        this.p2Combo += 1;
+        this.p2ComboTimer = 2.0;
       }
     }
 
-    const hitColor = style === 'lava' ? '#FF7E29' : '#FF2A9D';
-    const hitSecondary = style === 'lava' ? '#FFE082' : '#70FFF0';
-    this.spawnBurst(target.x, target.y - 82, hitColor, hitSecondary, heavy ? 22 : 12);
-    this.spawnFloatingText(
-      target.x + (Math.random() - 0.5) * 28,
-      target.y - 145,
-      `${damage}`,
-      heavy ? hitSecondary : '#FFFFFF',
-      heavy
+    // Hitstop exato de 3 frames a 60 FPS + Screen Shake inteiro
+    this.hitstopFrames = 3;
+    this.triggerScreenShake(moveClass === 'attack' ? 4 : 7, moveClass === 'attack' ? 2 : 4);
+
+    this.vfx.spawnBurst(
+      Math.round(target.x),
+      Math.round(target.y - 32),
+      accentColor,
+      '#FFFFFF',
+      moveClass === 'attack' ? 8 : 14
+    );
+    this.vfx.spawnDamageNumber(
+      target.x,
+      target.y - 58,
+      `${resolved.damage}`,
+      moveClass === 'attack' ? '#FFFFFF' : '#FFE082'
     );
 
-    soundEngine.playHit(style, heavy);
-    if (heavy) {
-      this.hitstopTimer = 0.042;
-      this.triggerShake(0.16, 7);
-    }
+    soundEngine.playHit(
+      attackerId === 'lava_knight' || attackerId === 'obsidian_titan' ? 'lava' : 'neon',
+      moveClass !== 'attack'
+    );
 
     if (target.hp <= 0) {
-      target.action = 'ko';
-      target.actionDuration = 0.75;
-      target.actionTimer = 0.75;
-      target.vx = knockbackX * 0.85;
-      target.vy = -260;
-      this.spawnShockwave(target.x, -60, hitColor, 160);
-      if (target.team === 'enemy') {
-        this.kills += 1;
+      this.setActorState(target, 'death', true);
+      target.vx = resolved.knockbackX * 0.7;
+      target.vy = -120;
+      target.deathHoldTimer = 0.65;
+      if (this.config.mode === 'horde' && target.team === 'p2') {
+        this.stageManager.kills += 1;
       }
-      if (this.config.mode === 'versus' || target.team === 'player') {
-        soundEngine.playKo(target.team === 'enemy');
+      if (this.config.mode === 'fight' || target.team === 'p1') {
+        soundEngine.playKo(target.team === 'p2');
       }
-    } else if (heavy || target.action === 'idle' || target.action === 'run') {
-      target.vx = knockbackX;
-      target.stunTimer = heavy ? 0.26 : 0.14;
-      target.action = 'hurt';
+    } else {
+      target.vx = resolved.knockbackX;
+      if (resolved.knockbackY < 0 && target.y === 0) {
+        target.vy = resolved.knockbackY;
+      }
+      target.hitstunFrames = resolved.hitstunFrames;
+      this.setActorState(target, 'hit', true);
     }
   }
 
-  private updateProjectiles(dt: number): void {
-    for (let i = this.projectiles.length - 1; i >= 0; i--) {
-      const p = this.projectiles[i];
-      p.life -= dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
+  private triggerScreenShake(frames: number, intensityPx: number): void {
+    this.shakeFrames = Math.max(this.shakeFrames, frames);
+    this.shakeIntensity = Math.max(this.shakeIntensity, intensityPx);
+  }
 
-      // Trail embers/sparks
-      if (Math.random() < 0.75) {
-        this.particles.push({
-          x: p.x + (Math.random() - 0.5) * 18,
-          y: p.y + (Math.random() - 0.5) * 18,
-          vx: -p.vx * 0.12 + (Math.random() - 0.5) * 40,
-          vy: (Math.random() - 0.5) * 40 - 15,
-          size: 2.5 + Math.random() * 3.5,
-          alpha: 0.9,
-          life: 0.28,
-          maxLife: 0.28,
-          color: Math.random() > 0.4 ? p.color : p.secondaryColor,
-          glow: true,
-          kind: 'spark',
-        });
-      }
+  private pushAfterimage(actor: FighterActor): void {
+    const spec = CHARACTERS_DB[actor.characterId];
+    this.afterimages.push({
+      characterId: actor.characterId,
+      state: actor.state,
+      frameIndex: actor.frameIndex,
+      x: Math.round(actor.x),
+      y: Math.round(actor.y),
+      facing: actor.facing,
+      alpha: 0.72,
+      color: spec.afterimageColor,
+    });
+    if (this.afterimages.length > 26) this.afterimages.shift();
+  }
 
-      const targets = p.team === 'player' ? this.enemies : [this.player];
-      let shouldRemove = p.life <= 0 || Math.abs(p.x) > ARENA_HALF_WIDTH + 120;
-
-      for (const target of targets) {
-        if (target.action === 'ko' || target.invulnTimer > 0 || p.hitUids.has(target.uid)) {
-          continue;
-        }
-        const dx = Math.abs(target.x - p.x);
-        const dy = Math.abs(target.y - 78 - p.y);
-        if (dx < p.radius + 42 && dy < p.radius + 84) {
-          p.hitUids.add(target.uid);
-          const owner = p.team === 'player' ? this.player : null;
-          this.inflictDamage(
-            owner,
-            target,
-            p.damage,
-            Math.sign(p.vx) * p.knockback,
-            p.style === 'magma_wave' ? 'lava' : 'neon',
-            true
-          );
-          if (!p.piercing) {
-            shouldRemove = true;
-            break;
-          }
-        }
-      }
-
-      if (shouldRemove) {
-        this.projectiles.splice(i, 1);
-      }
+  private decayAfterimages(dt: number): void {
+    for (let i = this.afterimages.length - 1; i >= 0; i--) {
+      this.afterimages[i].alpha -= dt * 4.2;
+      if (this.afterimages[i].alpha <= 0) this.afterimages.splice(i, 1);
     }
   }
 
-  private updateSurvivalWaves(dt: number): void {
-    const aliveEnemies = this.enemies.filter((e) => e.action !== 'ko').length;
+  private updateHordeSpawns(dt: number): void {
+    const alive = this.enemies.filter((e) => e.state !== 'death').length;
+    const nextSpawn = this.stageManager.tickSpawn(dt, alive);
+    if (nextSpawn) {
+      const spawnX = nextSpawn.side === 'right' ? ARENA_HALF_WIDTH - 24 : -(ARENA_HALF_WIDTH - 24);
+      const facing: 1 | -1 = nextSpawn.side === 'right' ? -1 : 1;
+      const mob = this.createActor(
+        `mob_${this.enemyUidCounter++}`,
+        nextSpawn.characterId,
+        'p2',
+        spawnX,
+        facing,
+        nextSpawn.isBoss
+      );
+      this.enemies.push(mob);
+      this.vfx.spawnBurst(spawnX, -28, CHARACTERS_DB[nextSpawn.characterId].primaryColor, '#FFFFFF', 10);
+    }
 
-    if (this.enemiesToSpawnInWave > 0) {
-      this.spawnTimer -= dt;
-      if (this.spawnTimer <= 0 && aliveEnemies < 5) {
-        this.spawnTimer = Math.max(0.7, SURVIVAL_CONFIG.spawnIntervalSec - this.wave * 0.08);
-        this.enemiesToSpawnInWave -= 1;
-
-        // Attack from BOTH sides of the arena
-        const side: 1 | -1 = this.enemiesToSpawnInWave % 2 === 0 ? 1 : -1;
-        const spawnX = side * (ARENA_HALF_WIDTH - 40);
-        const isBoss = this.wave % 3 === 0 && this.enemiesToSpawnInWave === 0;
-        const enemyFighterId: FighterId = isBoss
-          ? this.config.playerFighter === 'lava_knight'
-            ? 'neon_crab'
-            : 'lava_knight'
-          : Math.random() < 0.68
-            ? 'neon_crab'
-            : 'lava_knight';
-
-        const waveHp = Math.round(
-          (SURVIVAL_CONFIG.enemyBaseHp + (this.wave - 1) * SURVIVAL_CONFIG.enemyHpPerWave) *
-            (isBoss ? 2.25 : 1)
-        );
-
-        const foe = this.createFighter({
-          uid: `mob_${this.wave}_${Date.now()}_${Math.random()}`,
-          fighterId: enemyFighterId,
-          team: 'enemy',
-          x: spawnX,
-          facing: side === 1 ? -1 : 1,
-          hpOverride: waveHp,
-          scaleMultiplier: isBoss ? 1.16 : 0.86,
-          isBoss,
-        });
-        this.enemies.push(foe);
-        this.spawnShockwave(spawnX, -50, FIGHTERS[enemyFighterId].primaryColor, 95);
+    const prog = this.stageManager.checkWaveProgression(alive);
+    if (prog.advanced) {
+      if (prog.healRatio > 0 && this.p1.hp > 0) {
+        const heal = Math.round(this.p1.maxHp * prog.healRatio);
+        this.p1.hp = Math.min(this.p1.maxHp, this.p1.hp + heal);
+        this.vfx.spawnDamageNumber(this.p1.x, -66, `+${heal}`, '#00FFE5');
       }
-    } else if (aliveEnemies === 0) {
-      this.startSurvivalWave(this.wave + 1);
+      soundEngine.playWaveClear();
     }
   }
 
-  /**
-   * Smart reactive AI for 1v1 Versus Duel:
-   * Spaces dynamically, dodges telegraphed player specials, retreats when recovering,
-   * and executes combos using its fighter's distinct style.
-   */
-  private updateVersusAI(cpu: FighterEntity, dt: number): void {
-    if (cpu.stunTimer > 0) return;
+  private updateHordeEnemyAI(mob: FighterActor, dt: number): void {
+    if (mob.hitstunFrames > 0) return;
     const busy =
-      cpu.action === 'basic' ||
-      cpu.action === 'skill1' ||
-      cpu.action === 'skill2' ||
-      cpu.action === 'skill3' ||
-      cpu.action === 'dash';
+      mob.state === 'attack' ||
+      mob.state === 'dash' ||
+      mob.state.startsWith('special');
     if (busy) return;
 
-    const physics = getBalancedPhysics(cpu.fighterId, 'versus');
-    const dx = this.player.x - cpu.x;
+    const spec = CHARACTERS_DB[mob.characterId];
+    const dx = this.p1.x - mob.x;
+    const dist = Math.abs(dx);
+    const dir: 1 | -1 = dx >= 0 ? 1 : -1;
+    mob.facing = dir;
+
+    if (dist > spec.attackRange * 0.85) {
+      const speed = mob.isBoss ? spec.runSpeed * 0.82 : spec.walkSpeed * 1.15;
+      mob.vx = dir * speed;
+      if (mob.y === 0) this.setActorState(mob, mob.isBoss ? 'run' : 'walk');
+    } else {
+      mob.vx *= 0.7;
+      if (mob.y === 0) this.setActorState(mob, 'idle');
+    }
+
+    mob.aiDecisionTimer -= dt;
+    if (mob.aiDecisionTimer <= 0) {
+      mob.aiDecisionTimer = mob.isBoss ? 0.42 : 0.65 + Math.random() * 0.45;
+      if (mob.isBoss && dist < 240 && mob.specialCooldowns[1] <= 0 && Math.random() < 0.45) {
+        if (this.tryStartSpecial(mob, 1)) return;
+      }
+      if (mob.isBoss && dist < 130 && mob.specialCooldowns[2] <= 0 && Math.random() < 0.35) {
+        if (this.tryStartSpecial(mob, 2)) return;
+      }
+      if (dist <= spec.attackRange && mob.attackCooldown <= 0) {
+        this.startBasicAttack(mob);
+      }
+    }
+  }
+
+  private updateReactiveFightAI(cpu: FighterActor, dt: number): void {
+    if (cpu.hitstunFrames > 0 || cpu.state === 'death') return;
+    const busy =
+      cpu.state === 'attack' ||
+      cpu.state === 'dash' ||
+      cpu.state.startsWith('special');
+    if (busy) return;
+
+    const spec = CHARACTERS_DB[cpu.characterId];
+    const dx = this.p1.x - cpu.x;
     const dist = Math.abs(dx);
     const dir: 1 | -1 = dx >= 0 ? 1 : -1;
     cpu.facing = dir;
 
-    cpu.aiThinkTimer -= dt;
-    if (cpu.aiThinkTimer > 0) {
-      // Smooth continuous movement between decisions
-      const desiredRange = cpu.fighterId === 'lava_knight' ? 148 : 112;
-      if (dist > desiredRange + 35) {
-        cpu.vx = dir * physics.moveSpeed * 0.92;
-        if (cpu.y === 0) cpu.action = 'run';
-      } else if (dist < desiredRange - 50 && cpu.aiStrafeDir < 0) {
-        cpu.vx = -dir * physics.moveSpeed * 0.72;
-        if (cpu.y === 0) cpu.action = 'run';
+    cpu.aiDecisionTimer -= dt;
+    if (cpu.aiDecisionTimer > 0) {
+      if (dist > cpu.aiPreferredDist + 24) {
+        cpu.vx = dir * spec.runSpeed * 0.88;
+        if (cpu.y === 0) this.setActorState(cpu, 'run');
+      } else if (dist < cpu.aiPreferredDist - 24 && cpu.aiStrafeDir < 0) {
+        cpu.vx = -dir * spec.walkSpeed;
+        if (cpu.y === 0) this.setActorState(cpu, 'walk');
       } else {
-        cpu.vx *= 0.8;
-        if (cpu.y === 0) cpu.action = 'idle';
+        cpu.vx *= 0.75;
+        if (cpu.y === 0) this.setActorState(cpu, 'idle');
       }
       return;
     }
 
-    cpu.aiThinkTimer = 0.16 + Math.random() * 0.22;
+    cpu.aiDecisionTimer = 0.18 + Math.random() * 0.2;
 
-    // Reactive dodge if player is launching a heavy special or projectile is close
-    const playerTelegraphing =
-      this.player.action === 'skill1' ||
-      this.player.action === 'skill2' ||
-      this.player.action === 'skill3';
-    const incomingProj = this.projectiles.some(
-      (p) => p.team === 'player' && Math.abs(p.x - cpu.x) < 190
-    );
+    // Esquiva reativa de feixes/projéteis do P1
+    const threatClose =
+      this.vfx.projectiles.some((p) => p.team === 'p1' && Math.abs(p.x - cpu.x) < 110) ||
+      (this.p1.state.startsWith('special') && dist < 180);
 
-    if ((playerTelegraphing && dist < 240) || incomingProj) {
-      if (cpu.dashCooldown <= 0 && Math.random() < 0.65) {
-        const dodgeDir: 1 | -1 = Math.random() < 0.55 ? (-dir as 1 | -1) : dir;
-        this.startDash(cpu, dodgeDir);
-        return;
-      }
-      if (cpu.y === 0 && Math.random() < 0.45) {
-        cpu.vy = physics.jumpVelocity;
-        cpu.action = 'jump';
-        return;
-      }
+    if (threatClose && cpu.dashCooldown <= 0 && Math.random() < 0.62) {
+      this.startDash(cpu, Math.random() < 0.55 ? (-dir as 1 | -1) : dir);
+      return;
     }
 
-    // Special attacks based on distance & energy
-    if (dist < 220 && cpu.skillCooldowns[2] <= 0 && cpu.energy >= 48 && Math.random() < 0.52) {
-      if (this.tryCastSkill(cpu, 2)) return;
+    if (dist < 130 && cpu.specialCooldowns[2] <= 0 && Math.random() < 0.45) {
+      if (this.tryStartSpecial(cpu, 2)) return;
     }
-    if (dist > 175 && dist < 440 && cpu.skillCooldowns[1] <= 0 && cpu.energy >= 30 && Math.random() < 0.55) {
-      if (this.tryCastSkill(cpu, 1)) return;
+    if (dist > 80 && dist < 310 && cpu.specialCooldowns[1] <= 0 && Math.random() < 0.52) {
+      if (this.tryStartSpecial(cpu, 1)) return;
     }
-    if (dist < 200 && cpu.skillCooldowns[0] <= 0 && cpu.energy >= 22 && Math.random() < 0.58) {
-      if (this.tryCastSkill(cpu, 0)) return;
+    if (dist < 165 && cpu.specialCooldowns[0] <= 0 && Math.random() < 0.52) {
+      if (this.tryStartSpecial(cpu, 0)) return;
     }
-
-    // Melee strike if within weapon reach
-    if (dist <= physics.basicRange * 0.96 && cpu.basicCooldown <= 0) {
+    if (dist <= spec.attackRange && cpu.attackCooldown <= 0) {
       this.startBasicAttack(cpu);
       cpu.aiStrafeDir = Math.random() < 0.4 ? -1 : 1;
       return;
     }
-
-    // Gap-closer dash when far away
-    if (dist > 340 && cpu.dashCooldown <= 0 && Math.random() < 0.42) {
+    if (dist > 220 && cpu.dashCooldown <= 0 && Math.random() < 0.35) {
       this.startDash(cpu, dir);
       return;
     }
@@ -993,400 +836,208 @@ export class CombatEngine {
     cpu.aiStrafeDir = Math.random() < 0.35 ? -1 : 1;
   }
 
-  private updateSurvivalEnemyAI(mob: FighterEntity, dt: number): void {
-    if (mob.stunTimer > 0) return;
-    const busy =
-      mob.action === 'basic' ||
-      mob.action === 'skill1' ||
-      mob.action === 'skill2' ||
-      mob.action === 'skill3' ||
-      mob.action === 'dash';
-    if (busy) return;
-
-    const physics = getBalancedPhysics(mob.fighterId, 'survival');
-    const dx = this.player.x - mob.x;
-    const dist = Math.abs(dx);
-    const dir: 1 | -1 = dx >= 0 ? 1 : -1;
-    mob.facing = dir;
-
-    const speedFactor = mob.isBoss ? 0.88 : 0.62 + Math.min(0.28, this.wave * 0.03);
-    if (dist > physics.basicRange * 0.8) {
-      mob.vx = dir * physics.moveSpeed * speedFactor;
-      if (mob.y === 0) mob.action = 'run';
-    } else {
-      mob.vx *= 0.72;
-      if (mob.y === 0) mob.action = 'idle';
-    }
-
-    mob.aiThinkTimer -= dt;
-    if (mob.aiThinkTimer <= 0) {
-      mob.aiThinkTimer = mob.isBoss ? 0.36 : 0.58 + Math.random() * 0.45;
-      if (mob.isBoss && dist < 240 && mob.skillCooldowns[0] <= 0 && mob.energy >= 24) {
-        this.tryCastSkill(mob, 0);
-        return;
-      }
-      if (dist <= physics.basicRange * 0.9 && mob.basicCooldown <= 0) {
-        this.startBasicAttack(mob);
-      }
-    }
-  }
-
-  private checkMatchOutcome(): void {
-    if (this.player.hp <= 0) {
-      this.result = {
+  private checkOutcome(): void {
+    if (this.p1.hp <= 0) {
+      this.outcome = {
         victory: false,
-        mode: this.config.mode,
-        kills: this.kills,
-        waveReached: this.wave,
-        durationSeconds: Math.round(this.matchTime),
-        winnerName:
-          this.config.mode === 'versus'
-            ? FIGHTERS[this.config.opponentFighter].name
-            : `HORDA WAVE ${this.wave}`,
+        headline: this.config.mode === 'fight' ? 'DERROTA · K.O.' : 'GAME OVER',
+        detail:
+          this.config.mode === 'fight'
+            ? `VENCEDOR: ${CHARACTERS_DB[this.config.p2Id].name}`
+            : `FASE ${this.stageManager.stageIndex + 1} · ONDA ${this.stageManager.waveIndex + 1} · ${this.stageManager.kills} ABATES`,
       };
-      this.emitHud();
+      this.emitSnapshot();
       return;
     }
 
-    if (this.config.mode === 'versus' && this.enemies[0] && this.enemies[0].hp <= 0) {
-      this.result = {
+    if (this.config.mode === 'fight' && this.enemies[0] && this.enemies[0].hp <= 0) {
+      this.outcome = {
         victory: true,
-        mode: 'versus',
-        kills: 1,
-        waveReached: 1,
-        durationSeconds: Math.round(this.matchTime),
-        winnerName: FIGHTERS[this.config.playerFighter].name,
+        headline: 'VITÓRIA · K.O.!',
+        detail: `CAMPEÃO: ${CHARACTERS_DB[this.config.p1Id].name} (${Math.round(this.matchSeconds)}s)`,
       };
-      this.emitHud();
+      this.emitSnapshot();
+      return;
+    }
+
+    if (this.config.mode === 'horde' && this.stageManager.allStagesCleared) {
+      this.outcome = {
+        victory: true,
+        headline: 'HORDAS ANIQUILADAS!',
+        detail: `TODAS AS ${STAGES.length} FASES CONCLUÍDAS · ${this.stageManager.kills} ABATES`,
+      };
+      this.emitSnapshot();
     }
   }
 
-  private updateVisualFx(dt: number): void {
-    for (let i = this.afterimages.length - 1; i >= 0; i--) {
-      this.afterimages[i].alpha -= dt * 3.6;
-      if (this.afterimages[i].alpha <= 0) this.afterimages.splice(i, 1);
-    }
+  private emitSnapshot(): void {
+    const p1Spec = CHARACTERS_DB[this.p1.characterId];
+    const p2Actor = this.config.mode === 'fight' ? this.enemies[0] : undefined;
+    const stage = this.stageManager.currentStage;
+    const alive = this.enemies.filter((e) => e.state !== 'death').length;
 
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
-      p.life -= dt;
-      if (p.life <= 0) {
-        this.particles.splice(i, 1);
-        continue;
-      }
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      if (p.gravity) p.vy += p.gravity * dt;
-      p.alpha = p.life / p.maxLife;
-    }
-
-    for (let i = this.floatingDamages.length - 1; i >= 0; i--) {
-      const d = this.floatingDamages[i];
-      d.life -= dt;
-      d.y += d.vy * dt;
-      d.vy *= 0.94;
-      if (d.life <= 0) this.floatingDamages.splice(i, 1);
-    }
-  }
-
-  private spawnBurst(
-    x: number,
-    y: number,
-    primary: string,
-    secondary: string,
-    count: number
-  ): void {
-    for (let i = 0; i < count; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const spd = 90 + Math.random() * 340;
-      this.particles.push({
-        x,
-        y,
-        vx: Math.cos(angle) * spd,
-        vy: Math.sin(angle) * spd - 60,
-        size: 2.2 + Math.random() * 4.2,
-        alpha: 1,
-        life: 0.25 + Math.random() * 0.35,
-        maxLife: 0.6,
-        color: i % 3 === 0 ? secondary : primary,
-        glow: true,
-        gravity: 560,
-        kind: 'spark',
-      });
-    }
-  }
-
-  private spawnDustBurst(x: number, y: number, color: string, count: number): void {
-    for (let i = 0; i < count; i++) {
-      this.particles.push({
-        x: x + (Math.random() - 0.5) * 34,
-        y: y - 4,
-        vx: (Math.random() - 0.5) * 140,
-        vy: -(25 + Math.random() * 65),
-        size: 3.5 + Math.random() * 5,
-        alpha: 0.65,
-        life: 0.28 + Math.random() * 0.2,
-        maxLife: 0.48,
-        color,
-        glow: false,
-        kind: 'debris',
-      });
-    }
-  }
-
-  private spawnShockwave(x: number, y: number, color: string, maxRadius: number): void {
-    this.particles.push({
-      x,
-      y,
-      vx: 0,
-      vy: 0,
-      size: maxRadius,
-      alpha: 1,
-      life: 0.3,
-      maxLife: 0.3,
-      color,
-      glow: true,
-      kind: 'ring',
-    });
-  }
-
-  private spawnFloatingText(
-    x: number,
-    y: number,
-    value: string,
-    color: string,
-    crit: boolean
-  ): void {
-    this.floatingDamages.push({
-      id: this.nextDamageId++,
-      x,
-      y,
-      vy: crit ? -96 : -68,
-      value,
-      color,
-      life: 0.72,
-      maxLife: 0.72,
-      crit,
-    });
-  }
-
-  private triggerShake(duration: number, magnitude: number): void {
-    this.shakeTimer = Math.max(this.shakeTimer, duration);
-    this.shakeMagnitude = Math.max(this.shakeMagnitude, magnitude);
-  }
-
-  private emitHud(): void {
-    const pDef = FIGHTERS[this.player.fighterId];
-    const cdMult =
-      this.config.mode === 'versus'
-        ? VERSUS_BALANCE.modifiers[this.player.fighterId].cooldownMultiplier
-        : 1;
-    const rival = this.config.mode === 'versus' ? this.enemies[0] : undefined;
-
-    this.config.onHudUpdate({
+    this.config.onSnapshot({
       mode: this.config.mode,
-      player: {
-        fighterId: this.player.fighterId,
-        name: pDef.name,
-        hp: Math.ceil(this.player.hp),
-        maxHp: this.player.maxHp,
-        energy: Math.round(this.player.energy),
-        maxEnergy: this.player.maxEnergy,
-        skillCooldowns: [...this.player.skillCooldowns] as [number, number, number],
-        skillMaxCooldowns: [
-          pDef.skills[0].cooldown * cdMult,
-          pDef.skills[1].cooldown * cdMult,
-          pDef.skills[2].cooldown * cdMult,
+      opponentType: this.config.opponentType,
+      p1: {
+        characterId: this.p1.characterId,
+        name: p1Spec.name,
+        hp: Math.ceil(this.p1.hp),
+        maxHp: this.p1.maxHp,
+        dashCd: this.p1.dashCooldown,
+        dashMaxCd: p1Spec.dashCooldown,
+        specialCds: [...this.p1.specialCooldowns] as [number, number, number],
+        specialMaxCds: [
+          p1Spec.specials[0].cooldown,
+          p1Spec.specials[1].cooldown,
+          p1Spec.specials[2].cooldown,
         ],
-        comboCount: this.comboCounter,
+        comboCount: this.p1Combo,
       },
-      opponent: rival
+      p2: p2Actor
         ? {
-            fighterId: rival.fighterId,
-            name: FIGHTERS[rival.fighterId].name,
-            hp: Math.ceil(rival.hp),
-            maxHp: rival.maxHp,
-            energy: Math.round(rival.energy),
-            maxEnergy: rival.maxEnergy,
+            characterId: p2Actor.characterId,
+            name: CHARACTERS_DB[p2Actor.characterId].name,
+            hp: Math.ceil(p2Actor.hp),
+            maxHp: p2Actor.maxHp,
+            comboCount: this.p2Combo,
           }
         : undefined,
-      survival: {
-        wave: this.wave,
-        kills: this.kills,
-        waveBannerTimer: this.waveBannerTimer,
-        remainingInWave:
-          this.enemiesToSpawnInWave + this.enemies.filter((e) => e.action !== 'ko').length,
+      horde: {
+        stageIndex: this.stageManager.stageIndex,
+        stageName: stage.name,
+        totalStages: STAGES.length,
+        waveIndex: this.stageManager.waveIndex,
+        totalWaves: stage.waves.length,
+        kills: this.stageManager.kills,
+        remainingEnemies: alive + this.stageManager.remainingInQueue,
+        bannerText: this.stageManager.bannerText,
+        bannerTimer: this.stageManager.bannerTimer,
       },
-      matchTime: this.matchTime,
-      result: this.result,
+      matchSeconds: this.matchSeconds,
+      outcome: this.outcome,
     });
   }
 
-  private render(dt: number): void {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const width = this.canvas.clientWidth;
-    const height = this.canvas.clientHeight;
-    if (width === 0 || height === 0) return;
-
-    const targetW = Math.round(width * dpr);
-    const targetH = Math.round(height * dpr);
-    if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
-      this.canvas.width = targetW;
-      this.canvas.height = targetH;
-    }
-
+  private renderFrame(): void {
     const ctx = this.ctx;
+    ctx.imageSmoothingEnabled = false;
     ctx.save();
-    ctx.scale(dpr, dpr);
 
-    // Micro screen-shake offset on heavy blows
-    let shakeX = 0;
-    let shakeY = 0;
-    if (this.shakeTimer > 0) {
-      shakeX = (Math.random() - 0.5) * this.shakeMagnitude * 2;
-      shakeY = (Math.random() - 0.5) * this.shakeMagnitude * 1.4;
-      ctx.translate(shakeX, shakeY);
+    // Screen Shake em pixels inteiros (Sistema 4)
+    if (this.shakeFrames > 0) {
+      const sx = Math.round((Math.random() - 0.5) * this.shakeIntensity * 2);
+      const sy = Math.round((Math.random() - 0.5) * this.shakeIntensity * 2);
+      ctx.translate(sx, sy);
     }
 
-    const groundY = this.renderer.getGroundY(height);
-    const allFighters = [...this.enemies, this.player];
+    const camInt = Math.round(this.cameraX);
+    const theme: ArenaTheme =
+      this.config.mode === 'horde' ? this.stageManager.currentStage.arenaTheme : 'twilight';
 
-    // Prepare dynamic shadow casters for Layer 4
-    const shadows: ShadowCaster[] = allFighters.map((f) => ({
-      x: f.x,
-      y: f.y,
-      radius: 56 * f.scaleMultiplier,
-      glowRgb: FIGHTERS[f.fighterId].glowRgb,
+    const allActors = [...this.enemies, this.p1];
+    const shadows: PixelShadowSpec[] = allActors.map((a) => ({
+      x: Math.round(a.x),
+      y: Math.round(a.y),
+      width: CHARACTERS_DB[a.characterId].sizeTier === 'boss' ? 42 : CHARACTERS_DB[a.characterId].sizeTier === 'minion' ? 24 : 32,
+      accentColor: CHARACTERS_DB[a.characterId].primaryColor,
     }));
 
-    // Layers 1-4: 3D Alien-Medieval Arena
-    this.renderer.renderBackground(ctx, width, height, this.cameraX, dt, shadows);
+    // Camadas 1-4: Cenário 32-bit 640x360
+    this.arena.renderBackground(ctx, camInt, FIXED_DT, theme, shadows);
 
-    const worldToScreenX = (wx: number) => wx - this.cameraX + width * 0.5;
-
-    // Running & Dash Afterimage trails
-    for (const frame of this.afterimages) {
-      drawAfterimage(ctx, frame, worldToScreenX(frame.x), groundY);
+    // Pós-imagens pixeladas do Dash/Run
+    for (const af of this.afterimages) {
+      this.drawPixelAfterimage(ctx, af, camInt);
     }
 
-    // Draw enemies behind player, then player on top
+    // Personagens ancorados em Bottom-Center no chão com coordenadas inteiras
     for (const enemy of this.enemies) {
-      drawFighterSprite(ctx, enemy, worldToScreenX(enemy.x), groundY);
+      this.drawNormalizedActor(ctx, enemy, camInt);
     }
-    drawFighterSprite(ctx, this.player, worldToScreenX(this.player.x), groundY);
+    this.drawNormalizedActor(ctx, this.p1, camInt);
 
-    // Render projectiles (Lava Wave & Neon Plasma Bolts)
-    this.renderProjectiles(ctx, worldToScreenX, groundY);
+    // Raios (BeamVFX), Projéteis, Partículas e Números de Dano
+    this.vfx.render(ctx, camInt);
 
-    // Render combat particles (slashes, sparks, rings)
-    this.renderCombatParticles(ctx, worldToScreenX, groundY);
-
-    // Render floating combat damage numbers
-    this.renderFloatingDamages(ctx, worldToScreenX, groundY);
-
-    // Layer 5: Foreground volumetric spores, dust, and rising embers
-    this.renderer.renderForegroundParticles(ctx, width, height, dt);
+    // Camada 5: Esporos / Brasas 1px-2px
+    this.arena.renderForegroundSpores(ctx, FIXED_DT);
 
     ctx.restore();
   }
 
-  private renderProjectiles(
+  private drawPixelAfterimage(
     ctx: CanvasRenderingContext2D,
-    worldToScreenX: (x: number) => number,
-    groundY: number
+    af: PixelAfterimage,
+    camInt: number
   ): void {
+    const char = spriteNormalizer.getCharacter(af.characterId);
+    if (!char) return;
+    const sheet = char.sheets[af.state];
+    const frame = sheet.frames[af.frameIndex % sheet.frames.length];
+    const tinted = spriteNormalizer.getTintedAfterimage(
+      af.characterId,
+      af.state,
+      af.frameIndex,
+      af.color
+    );
+    if (!frame || !tinted) return;
+
+    const sx = Math.round(af.x - camInt + LOGICAL_WIDTH * 0.5);
+    const sy = Math.round(GROUND_Y + af.y);
+
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (const p of this.projectiles) {
-      const sx = worldToScreenX(p.x);
-      const sy = groundY + p.y;
-
-      const grad = ctx.createRadialGradient(sx, sy, 4, sx, sy, p.radius * 1.5);
-      grad.addColorStop(0, '#FFFFFF');
-      grad.addColorStop(0.32, p.secondaryColor);
-      grad.addColorStop(0.68, p.color);
-      grad.addColorStop(1, 'rgba(0,0,0,0)');
-
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      if (p.style === 'magma_wave') {
-        ctx.ellipse(sx, sy + 16, p.radius * 1.35, p.radius * 0.72, 0, 0, Math.PI * 2);
-      } else {
-        ctx.ellipse(sx, sy, p.radius * 1.35, p.radius * 0.55, 0, 0, Math.PI * 2);
-      }
-      ctx.fill();
-    }
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = Math.max(0, Math.min(0.6, af.alpha));
+    ctx.translate(sx, sy);
+    ctx.scale(af.facing, 1);
+    ctx.drawImage(tinted, -frame.anchorOffsetX, -frame.anchorOffsetY);
     ctx.restore();
   }
 
-  private renderCombatParticles(
+  private drawNormalizedActor(
     ctx: CanvasRenderingContext2D,
-    worldToScreenX: (x: number) => number,
-    groundY: number
+    actor: FighterActor,
+    camInt: number
   ): void {
-    for (const p of this.particles) {
-      const sx = worldToScreenX(p.x);
-      const sy = groundY + p.y;
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, Math.min(1, p.alpha));
-      if (p.glow) ctx.globalCompositeOperation = 'lighter';
+    const char = spriteNormalizer.getCharacter(actor.characterId);
+    if (!char) return;
+    const sheet = char.sheets[actor.state];
+    const frame = sheet.frames[actor.frameIndex % sheet.frames.length];
+    if (!frame) return;
 
-      if (p.kind === 'ring') {
-        const progress = 1 - p.life / p.maxLife;
-        const r = Math.max(6, p.size * (0.2 + progress * 0.85));
-        ctx.strokeStyle = p.color;
-        ctx.lineWidth = Math.max(1.5, 8 * (1 - progress));
-        ctx.beginPath();
-        ctx.ellipse(sx, sy, r, r * 0.42, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      } else if (p.kind === 'slash') {
-        const dir = p.facing ?? 1;
-        ctx.translate(sx, sy);
-        ctx.scale(dir, 1);
-        ctx.rotate(p.angle ?? 0);
-        const spread = p.arcSpread ?? 1.6;
-        ctx.strokeStyle = p.color;
-        ctx.lineWidth = 10 * p.alpha;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.arc(0, 0, p.size, -spread * 0.5, spread * 0.5);
-        ctx.stroke();
+    const sx = Math.round(actor.x - camInt + LOGICAL_WIDTH * 0.5);
+    const sy = Math.round(GROUND_Y + actor.y);
 
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 3.5 * p.alpha;
-        ctx.beginPath();
-        ctx.arc(0, 0, p.size * 0.97, -spread * 0.42, spread * 0.42);
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(sx, sy, p.size, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      ctx.restore();
-    }
-  }
-
-  private renderFloatingDamages(
-    ctx: CanvasRenderingContext2D,
-    worldToScreenX: (x: number) => number,
-    groundY: number
-  ): void {
     ctx.save();
-    ctx.textAlign = 'center';
-    for (const d of this.floatingDamages) {
-      const sx = worldToScreenX(d.x);
-      const sy = groundY + d.y;
-      ctx.globalAlpha = Math.max(0, Math.min(1, d.life / d.maxLife));
-      ctx.font = d.crit
-        ? '900 26px "Orbitron", sans-serif'
-        : '700 18px "Orbitron", sans-serif';
-      ctx.fillStyle = 'rgba(6, 5, 16, 0.85)';
-      ctx.fillText(d.value, sx + 2, sy + 2);
-      ctx.fillStyle = d.color;
-      ctx.fillText(d.value, sx, sy);
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(sx, sy);
+    ctx.scale(actor.facing, 1);
+
+    // Piscada de invulnerabilidade nos i-frames do Dash/Escape
+    if (actor.invulnFrames > 0 && actor.invulnFrames % 4 < 2 && actor.hitFlashFrames === 0) {
+      ctx.globalAlpha = 0.55;
     }
+
+    // Flash branco sólido de 2 frames ao sofrer dano (Sistema 4)
+    const imgToDraw = actor.hitFlashFrames > 0 ? frame.whiteFlashCanvas : frame.canvas;
+    ctx.drawImage(imgToDraw, -frame.anchorOffsetX, -frame.anchorOffsetY);
     ctx.restore();
+
+    // Mini barra de HP pixel-art sobre inimigos no Modo Horda
+    if (this.config.mode === 'horde' && actor.team === 'p2' && actor.hp > 0) {
+      const bw = actor.isBoss ? 48 : 28;
+      const bh = actor.isBoss ? 5 : 4;
+      const bx = Math.round(sx - bw * 0.5);
+      const by = Math.round(sy - frame.anchorOffsetY - 8);
+      const ratio = Math.max(0, Math.min(1, actor.hp / actor.maxHp));
+
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+      ctx.fillStyle = '#2B1420';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = actor.isBoss ? '#FF2A9D' : '#FF5E00';
+      ctx.fillRect(bx, by, Math.round(bw * ratio), bh);
+    }
   }
 }
