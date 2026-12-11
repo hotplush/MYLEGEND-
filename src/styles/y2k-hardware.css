@@ -1,0 +1,1152 @@
+/* ==========================================================================
+   MYLEGEND — Y2K CHROME HARDWARE + DORFIC 3D + CYBER-ACRYLIC STYLESHEET
+   Locked fullscreen viewport (100vw x 100vh), zero scroll, zero flat cards,
+   Android notch safe-area support (env(safe-area-inset-*)).
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: #070616;
+  color: #eef3f8;
+  font-family: 'Rajdhani', system-ui, -apple-system, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
+.mylegend-viewport {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: #070616;
+}
+
+.scene-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.scene-bg-canvas,
+.combat-main-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ==========================================================================
+   Y2K HARDWARE CHASSIS & SVG PRIMITIVES
+   ========================================================================== */
+
+.y2k-chassis-shell {
+  position: relative;
+  isolation: isolate;
+}
+
+.y2k-chassis-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.y2k-chassis-content {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+}
+
+/* Cyber-Cyan Translucent Acrylic Overlay Plate */
+.cyber-cyan-plate {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 5px 16px 6px 18px;
+}
+
+.cyber-plate-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.cyber-plate-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  color: #dcfffb;
+  text-shadow: 0 0 8px rgba(0, 235, 210, 0.72);
+}
+
+.cyber-plate-text {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cyber-plate-code {
+  font-size: 10px;
+  opacity: 0.85;
+  color: #a4fff5;
+  white-space: nowrap;
+}
+
+/* Dorfic 3D Buttons (Orb & Capsule) */
+.dorfic-orb-btn,
+.dorfic-capsule-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), filter 0.18s ease;
+}
+
+.dorfic-orb-btn:hover,
+.dorfic-capsule-btn:hover {
+  transform: translateY(-2px) scale(1.03);
+  filter: brightness(1.08);
+}
+
+.dorfic-orb-btn:active,
+.dorfic-capsule-btn:active {
+  transform: translateY(2px) scale(0.96);
+  filter: brightness(0.95);
+}
+
+.dorfic-btn-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.dorfic-orb-label {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.05;
+  text-align: center;
+}
+
+.dorfic-orb-label strong {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #ffffff;
+  text-shadow: 0 2px 6px rgba(60, 12, 0, 0.85);
+}
+
+.dorfic-orb-label small {
+  margin-top: 3px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  color: #fff0d6;
+}
+
+.dorfic-capsule-label {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-left: 14px;
+  line-height: 1.05;
+}
+
+.dorfic-capsule-label strong {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #ffffff;
+  text-shadow: 0 2px 5px rgba(24, 8, 2, 0.85);
+}
+
+.dorfic-capsule-label small {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  color: #fff2dc;
+  opacity: 0.92;
+}
+
+@keyframes dorficPulseGlow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 14px rgba(255, 110, 15, 0.65));
+    transform: scale(1);
+  }
+  50% {
+    filter: drop-shadow(0 0 28px rgba(255, 138, 36, 0.96));
+    transform: scale(1.04);
+  }
+}
+
+.dorfic-pulse {
+  animation: dorficPulseGlow 2.2s ease-in-out infinite;
+}
+
+/* Segmented Graphic Equalizer LCD Bar */
+.lcd-eq-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lcd-eq-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 0 2px;
+}
+
+.lcd-eq-label {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: #b7c4d4;
+}
+
+.lcd-eq-value {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.lcd-eq-svg {
+  width: 100%;
+  height: 18px;
+  display: block;
+}
+
+/* Porthole Holographic Visor */
+.y2k-porthole-wrap {
+  flex-shrink: 0;
+}
+
+.y2k-porthole-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.y2k-porthole-tag {
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  padding: 3px 14px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #272c37 0%, #12151d 100%);
+  border: 1.5px solid #ff6e0f;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  color: #f4f8fc;
+  white-space: nowrap;
+}
+
+/* Circular Metallic Skill Orb Button */
+.y2k-skill-orb {
+  position: relative;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.14s ease, filter 0.16s ease;
+}
+
+.y2k-skill-orb:hover {
+  transform: scale(1.07);
+}
+
+.y2k-skill-orb:active {
+  transform: scale(0.93);
+}
+
+.y2k-skill-orb.is-cooling {
+  filter: saturate(0.45) brightness(0.8);
+}
+
+.y2k-skill-orb-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.y2k-skill-key {
+  position: absolute;
+  bottom: -4px;
+  right: -2px;
+  min-width: 22px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f5f7fa 0%, #bcc6d2 100%);
+  color: #131720;
+  border: 1px solid #3c434f;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 9.5px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.7);
+}
+
+/* Versus Chrome Orb */
+.y2k-versus-orb {
+  position: relative;
+  flex-shrink: 0;
+  animation: dorficPulseGlow 2.4s ease-in-out infinite;
+}
+
+.y2k-versus-orb-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ==========================================================================
+   CENA 1: INTRO / TELA DE TÍTULO
+   ========================================================================== */
+
+.intro-center-stage {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+}
+
+.intro-console-chassis {
+  width: min(560px, 92vw);
+  min-height: 332px;
+}
+
+.intro-console-chassis .y2k-chassis-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 26px 34px 30px;
+  gap: 10px;
+}
+
+.intro-top-meta {
+  display: flex;
+  justify-content: center;
+}
+
+.intro-title-block {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.intro-metallic-title-svg {
+  width: min(420px, 82vw);
+  height: auto;
+  display: block;
+}
+
+.intro-tagline {
+  margin-top: 2px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.24em;
+  color: #c8d4e3;
+  text-align: center;
+}
+
+.intro-start-slot {
+  margin-top: 6px;
+  display: flex;
+  justify-content: center;
+}
+
+.intro-mode-console {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding-top: 6px;
+}
+
+.intro-mode-header {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: #70fff0;
+}
+
+.intro-mode-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+}
+
+/* ==========================================================================
+   CENA 2: SELEÇÃO DE PERSONAGEM (SHOWCASE + HARDWARE Y2K)
+   ========================================================================== */
+
+.select-shell {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 8px;
+  padding: max(12px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+}
+
+.select-top-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.y2k-back-pill {
+  background: linear-gradient(180deg, #dde4ec 0%, #7d8794 52%, #535b67 100%);
+  color: #10141c;
+  border: 1.5px solid #f4f8fc;
+  border-radius: 999px;
+  padding: 6px 16px;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.y2k-back-pill:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+
+.select-main-grid {
+  display: grid;
+  grid-template-columns: minmax(310px, 410px) 1fr;
+  align-items: center;
+  gap: 18px;
+  min-height: 0;
+}
+
+.select-telemetry-panel {
+  width: 100%;
+  max-height: 100%;
+}
+
+.select-telemetry-panel .y2k-chassis-content {
+  padding: 22px 26px 24px 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.telemetry-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.telemetry-fighter-name {
+  font-family: 'Orbitron', sans-serif;
+  font-size: clamp(19px, 2.3vw, 25px);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  background: linear-gradient(180deg, #ffffff 0%, #d0d7de 55%, #848e9b 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.8));
+}
+
+.telemetry-archetype {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.11em;
+  color: #aebbd0;
+}
+
+.telemetry-equalizers {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.telemetry-skills-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.telemetry-skills-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.telemetry-skill-readout {
+  padding: 7px 11px;
+  background: rgba(9, 13, 21, 0.78);
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  border-left: 2.5px solid rgba(0, 235, 210, 0.65);
+}
+
+.telemetry-skill-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.telemetry-skill-title-row strong {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+}
+
+.telemetry-skill-title-row span {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9.5px;
+  color: #84fff2;
+  letter-spacing: 0.1em;
+}
+
+.telemetry-skill-readout p {
+  font-size: 12px;
+  line-height: 1.28;
+  color: #d6e0ec;
+}
+
+/* Right Porthole Stage */
+.select-porthole-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: 0;
+}
+
+.versus-porthole-duel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(10px, 2vw, 24px);
+}
+
+.versus-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.versus-center-orb-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.versus-swap-cpu-btn {
+  background: linear-gradient(180deg, #2b313e 0%, #14171f 100%);
+  color: #9efff4;
+  border: 1.2px solid rgba(0, 235, 210, 0.55);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+}
+
+.versus-swap-cpu-btn:hover {
+  filter: brightness(1.2);
+}
+
+/* Bottom Curved Roster Bar */
+.select-roster-dock {
+  position: relative;
+  width: min(880px, 98%);
+  margin: 0 auto;
+  min-height: 82px;
+}
+
+.roster-dock-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.roster-dock-inner {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 36px;
+}
+
+.roster-portraits {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.roster-portrait-orb {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+
+.roster-portrait-orb.is-active {
+  background: rgba(255, 255, 255, 0.08);
+  transform: translateY(-2px);
+}
+
+.roster-orb-ring {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 2.5px solid #7a8490;
+  background: radial-gradient(circle at 35% 30%, #343a49 0%, #10131a 100%);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.roster-orb-ring img {
+  width: 88%;
+  height: 88%;
+  object-fit: contain;
+}
+
+.roster-orb-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  line-height: 1.15;
+}
+
+.roster-orb-meta strong {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 12px;
+  color: #f1f6fb;
+  letter-spacing: 0.06em;
+}
+
+.roster-orb-meta small {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+/* ==========================================================================
+   CENA 3: COMBAT HUD & VIRTUAL MULTI-TOUCH CONTROLS
+   ========================================================================== */
+
+.combat-hud-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+  padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+}
+
+.hud-top-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hud-fighter-module {
+  display: flex;
+  align-items: center;
+  gap: -10px;
+  pointer-events: auto;
+}
+
+.hud-bars-chassis {
+  position: relative;
+  width: clamp(205px, 28vw, 290px);
+  height: 70px;
+  margin-left: -14px;
+}
+
+.hud-p2 .hud-bars-chassis {
+  margin-left: 0;
+  margin-right: -14px;
+}
+
+.hud-bars-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.hud-bars-inner {
+  position: relative;
+  z-index: 2;
+  padding: 9px 18px 8px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hud-p2 .hud-bars-inner {
+  padding: 9px 20px 8px 18px;
+}
+
+.hud-name-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: #edf3f9;
+}
+
+.hud-hp-num {
+  font-family: 'Share Tech Mono', monospace;
+  color: #ffb84d;
+  font-size: 10.5px;
+}
+
+.hud-seg-bar-svg {
+  width: 100%;
+  height: 16px;
+  display: block;
+}
+
+.hud-energy-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-energy-row .hud-seg-bar-svg {
+  height: 11px;
+}
+
+.hud-sp-tag {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9.5px;
+  color: #00ebd2;
+  font-weight: 700;
+}
+
+/* Center LCD Deck */
+.hud-center-deck {
+  position: relative;
+  width: 210px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: auto;
+}
+
+.hud-center-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 62px;
+}
+
+.hud-center-readout {
+  position: relative;
+  z-index: 2;
+  height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.hud-lcd-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.05;
+}
+
+.hud-lcd-cell small {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  color: #79e8dc;
+}
+
+.hud-lcd-cell strong {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 16px;
+  font-weight: 900;
+  color: #ff9c38;
+  text-shadow: 0 0 10px rgba(255, 110, 15, 0.72);
+}
+
+.hud-lcd-divider {
+  width: 1.5px;
+  height: 28px;
+  background: rgba(0, 235, 210, 0.36);
+}
+
+.hud-utility-row {
+  margin-top: 4px;
+  display: flex;
+  gap: 8px;
+}
+
+.hud-micro-btn {
+  background: linear-gradient(180deg, #cfd6de 0%, #6d7683 100%);
+  color: #11151d;
+  border: 1px solid #f4f8fc;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.hud-survival-right {
+  min-width: 180px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.hud-wave-banner {
+  align-self: center;
+  margin-top: -12px;
+}
+
+/* Bottom Virtual Gamepad */
+.hud-controls-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 8px 6px;
+}
+
+.hud-left-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+.y2k-joystick-base {
+  position: relative;
+  width: 122px;
+  height: 122px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+
+.y2k-joystick-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.y2k-joystick-knob {
+  position: relative;
+  z-index: 2;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.hud-mobility-pills {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 10px;
+}
+
+.y2k-mini-orb-btn {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 28%, #eef4f9 0%, #8b95a3 55%, #3c434f 100%);
+  border: 2px solid #f4f8fc;
+  color: #0e121a;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 8px;
+  font-weight: 900;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.1;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7);
+  cursor: pointer;
+}
+
+.y2k-mini-orb-btn small {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 8px;
+  color: #202836;
+}
+
+.y2k-mini-orb-btn:active {
+  transform: scale(0.92);
+}
+
+/* Right Action Cluster: Large Dorfic Basic Orb surrounded in an arc by 3 Skill Orbs */
+.hud-right-action-cluster {
+  position: relative;
+  width: 210px;
+  height: 176px;
+  pointer-events: auto;
+}
+
+.hud-basic-dorfic-orb {
+  position: absolute;
+  right: 8px;
+  bottom: 4px;
+  width: 108px;
+  height: 108px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.1s ease;
+}
+
+.hud-basic-dorfic-orb:active {
+  transform: scale(0.92);
+}
+
+.hud-basic-label {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+
+.hud-basic-label strong {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 16px;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 0 2px 5px rgba(70, 12, 0, 0.9);
+}
+
+.hud-basic-label small {
+  margin-top: 2px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  color: #fff2d6;
+}
+
+/* Ergonomic Arc Arrangement around Basic Attack Orb */
+.hud-skill-arc {
+  position: absolute;
+}
+
+.hud-arc-1 {
+  right: 126px;
+  bottom: 10px;
+}
+
+.hud-arc-2 {
+  right: 108px;
+  bottom: 84px;
+}
+
+.hud-arc-3 {
+  right: 34px;
+  bottom: 114px;
+}
+
+.combat-keybind-strip {
+  position: absolute;
+  bottom: max(6px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  gap: 14px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: rgba(11, 14, 24, 0.62);
+  border: 1px solid rgba(0, 235, 210, 0.25);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: #c2d4e6;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* Match Result Hardware Modal */
+.combat-result-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(5, 4, 14, 0.72);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.combat-result-chassis {
+  width: min(560px, 92vw);
+  min-height: 290px;
+}
+
+.combat-result-chassis .y2k-chassis-content {
+  padding: 26px 30px 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.result-headline {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 38px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  background: linear-gradient(180deg, #ffffff 0%, #ffd28a 52%, #ff6e0f 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.result-summary {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 12.5px;
+  letter-spacing: 0.14em;
+  color: #d6e4f2;
+}
+
+.result-actions {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* ==========================================================================
+   RESPONSIVE LANDSCAPE MOBILE / ANDROID COMPACT ADJUSTMENTS
+   ========================================================================== */
+
+@media (max-height: 540px), (max-width: 900px) {
+  .select-main-grid {
+    grid-template-columns: minmax(270px, 340px) 1fr;
+    gap: 10px;
+  }
+
+  .select-telemetry-panel .y2k-chassis-content {
+    padding: 14px 18px 16px 22px;
+    gap: 6px;
+  }
+
+  .telemetry-skill-readout p {
+    font-size: 10.5px;
+  }
+
+  .roster-dock-inner {
+    padding: 6px 22px;
+  }
+
+  .combat-keybind-strip {
+    display: none;
+  }
+}

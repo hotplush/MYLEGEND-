@@ -1,0 +1,27 @@
+{
+  "name": "MYLEGEND — Arena Fighter",
+  "short_name": "MYLEGEND",
+  "description": "Combate 2D Alienígena-Medieval em 60 FPS com interface Y2K Chrome / Dorfic 3D.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#070616",
+  "theme_color": "#1A1D24",
+  "categories": ["games", "action"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
