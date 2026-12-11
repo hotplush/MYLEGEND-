@@ -135,6 +135,7 @@ export class PixelVfxSystem {
           hitstunFrames: spec.hitstunFrames,
           primaryColor: spec.primaryColor,
           secondaryColor: spec.secondaryColor,
+          beamVfxSrc: spec.beamVfxSrc,
           life: 0.95,
           maxLife: 0.95,
           piercing: true,
@@ -162,6 +163,7 @@ export class PixelVfxSystem {
           hitstunFrames: spec.hitstunFrames,
           primaryColor: spec.primaryColor,
           secondaryColor: spec.secondaryColor,
+          beamVfxSrc: spec.beamVfxSrc,
           life: 0.78,
           maxLife: 0.78,
           piercing: true,
@@ -171,6 +173,18 @@ export class PixelVfxSystem {
         break;
       }
     }
+  }
+
+  public spawnChargedShockwave(
+    caster: FighterActor,
+    primaryColor: string,
+    secondaryColor: string,
+    maxLevel: boolean
+  ): void {
+    const ox = Math.round(caster.x + caster.facing * 28);
+    const oy = Math.round(caster.y - 28);
+    this.spawnHitspark(ox, oy, caster.facing, primaryColor, secondaryColor, true);
+    this.spawnBurst(ox, oy, primaryColor, maxLevel ? '#FFFFFF' : secondaryColor, maxLevel ? 20 : 12);
   }
 
   public spawnLootDrop(x: number, kind: 'health_heart' | 'energy_orb'): void {
@@ -486,13 +500,25 @@ export class PixelVfxSystem {
       }
     }
 
-    // 3. Projectiles
+    // 3. Projectiles (suporta mini-fichas reais do Google Flow via beamVfxSrc!)
     for (const p of this.projectiles) {
       const sx = toScreenX(p.x);
       const sy = Math.round(GROUND_Y + p.y);
       const dir = p.vx >= 0 ? 1 : -1;
+      const customFrames = p.beamVfxSrc ? spriteNormalizer.getBeamVfx(p.beamVfxSrc) : null;
 
-      if (p.kind === 'crescent_wave') {
+      if (customFrames && customFrames.length > 0) {
+        const elapsed = p.maxLife - p.life;
+        const frame = customFrames[Math.floor(elapsed * 16) % customFrames.length];
+        const drawW = Math.max(p.width + 14, 40);
+        const drawH = Math.max(p.height + 10, 40);
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.translate(sx, sy);
+        ctx.scale(dir, 1);
+        ctx.drawImage(frame, -Math.round(drawW * 0.5), -Math.round(drawH * 0.5), drawW, drawH);
+        ctx.restore();
+      } else if (p.kind === 'crescent_wave') {
         ctx.save();
         ctx.translate(sx, sy);
         ctx.scale(dir, 1);
@@ -515,7 +541,12 @@ export class PixelVfxSystem {
         ctx.fillStyle = p.primaryColor;
         ctx.fillRect(sx - hw, sy - hh, p.width, p.height);
         ctx.fillStyle = p.secondaryColor;
-        ctx.fillRect(sx - Math.round(hw * 0.65), sy - Math.round(hh * 0.65), Math.round(p.width * 0.65), Math.round(p.height * 0.65));
+        ctx.fillRect(
+          sx - Math.round(hw * 0.65),
+          sy - Math.round(hh * 0.65),
+          Math.round(p.width * 0.65),
+          Math.round(p.height * 0.65)
+        );
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(sx - 3, sy - 2, 6, 4);
       }

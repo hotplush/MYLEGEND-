@@ -10,6 +10,7 @@ interface ArcadeHudProps {
   onTogglePause: () => void;
   onMoveP1: (dir: number) => void;
   onActionP1: (action: 'jump' | 'attack' | 'dash' | 'special1' | 'special2' | 'special3') => void;
+  onAttackHoldP1: (held: boolean) => void;
   onChooseUpgrade: (id: HordeUpgradeId) => void;
 }
 
@@ -19,10 +20,13 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
   onTogglePause,
   onMoveP1,
   onActionP1,
+  onAttackHoldP1,
   onChooseUpgrade,
 }) => {
   const p1Spec = CHARACTERS_DB[snapshot.p1.characterId];
   const p1Critical = snapshot.p1.hp > 0 && snapshot.p1.hp <= snapshot.p1.maxHp * 0.28;
+  const chargePct = Math.round(snapshot.p1.chargeRatio * 100);
+  const chargeMax = snapshot.p1.chargeRatio >= 0.99;
 
   const mins = String(Math.floor(snapshot.matchSeconds / 60)).padStart(2, '0');
   const secs = String(Math.floor(snapshot.matchSeconds % 60)).padStart(2, '0');
@@ -216,7 +220,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           </button>
         </div>
 
-        {/* Canto Inferior Direito: DASH + 3 ESPECIAIS + ATK */}
+        {/* Canto Inferior Direito: DASH + 3 ESPECIAIS + ATK (Segure para SOCÃO!) */}
         <div className="hud-skill-deck">
           <button
             type="button"
@@ -264,14 +268,25 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
 
           <button
             type="button"
-            className="px-skill-btn is-atk"
+            className={`px-skill-btn is-atk ${
+              chargeMax ? 'is-charge-max' : chargePct > 0 ? 'is-charging' : ''
+            }`}
             onPointerDown={(e) => {
               e.preventDefault();
-              onActionP1('attack');
+              onAttackHoldP1(true);
             }}
+            onPointerUp={() => onAttackHoldP1(false)}
+            onPointerLeave={() => onAttackHoldP1(false)}
+            onPointerCancel={() => onAttackHoldP1(false)}
           >
-            <span className="px-skill-label">ATK</span>
-            <span className="px-skill-key">J</span>
+            {chargePct > 0 && (
+              <div
+                className={`px-atk-charge-fill ${chargeMax ? 'is-max' : ''}`}
+                style={{ height: `${chargePct}%` }}
+              />
+            )}
+            <span className="px-skill-label">{chargeMax ? 'MAX!' : 'ATK'}</span>
+            <span className="px-skill-key">{chargePct > 0 ? 'SOLTE' : 'J/HOLD'}</span>
           </button>
         </div>
       </div>

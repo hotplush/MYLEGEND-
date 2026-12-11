@@ -923,6 +923,90 @@ class VisceralSoundEngine {
       osc.stop(t + 0.46);
     });
   }
+
+  /**
+   * Pulso crescente de carga ao segurar ATK + sino dourado em 100% (Carga Máxima)
+   */
+  public playChargePulse(ratio: number, maxReached = false, pan = 0): void {
+    if (maxReached) this.vibrate([12, 16, 18]);
+    if (this.sfxMuted) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const out = this.createPanNode(ctx, pan);
+
+    if (maxReached) {
+      [783.99, 1174.66, 1567.98].forEach((f, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        const t = now + i * 0.024;
+        osc.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(0.13, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+        osc.connect(g);
+        g.connect(out);
+        osc.start(t);
+        osc.stop(t + 0.18);
+      });
+      return;
+    }
+
+    if (!this.claimVoice(0.09)) return;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    const freq = 220 + Math.min(1, ratio) * 440;
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 1.18, now + 0.075);
+    g.gain.setValueAtTime(0.055, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+    osc.connect(g);
+    g.connect(out);
+    osc.start(now);
+    osc.stop(now + 0.09);
+  }
+
+  /**
+   * Disparo pesado do Golpe Carregado (Socão / Quebra-Guarda)
+   */
+  public playChargedRelease(maxLevel: boolean, pan = 0): void {
+    this.vibrate(maxLevel ? [18, 16, 30] : 16);
+    this.duckBgm(maxLevel ? 0.22 : 0.38, 0.12, 0.3);
+    if (this.sfxMuted || !this.claimVoice(0.32, true)) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const out = this.createPanNode(ctx, pan);
+
+    const sub = ctx.createOscillator();
+    const sg = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(maxLevel ? 132 : 104, now);
+    sub.frequency.exponentialRampToValueAtTime(30, now + 0.28);
+    sg.gain.setValueAtTime(maxLevel ? 0.34 : 0.24, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    sub.connect(sg);
+    sg.connect(this.sfxBus ?? ctx.destination);
+    sub.start(now);
+    sub.stop(now + 0.31);
+
+    const src = ctx.createBufferSource();
+    src.buffer = this.getNoiseBuffer(ctx);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(maxLevel ? 1400 : 980, now);
+    bp.frequency.exponentialRampToValueAtTime(160, now + 0.22);
+    bp.Q.value = 1.4;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(maxLevel ? 0.28 : 0.2, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    src.connect(bp);
+    bp.connect(ng);
+    ng.connect(out);
+    src.start(now);
+    src.stop(now + 0.25);
+  }
 }
 
 export const soundEngine = new VisceralSoundEngine();

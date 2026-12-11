@@ -48,6 +48,7 @@ function makeInitialSnapshot(
       energy: 35,
       maxEnergy: 100,
       overdriveReady: false,
+      chargeRatio: 0,
       dashCd: 0,
       dashMaxCd: s1.dashCooldown,
       specialCds: [0, 0, 0],
@@ -184,7 +185,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         e.preventDefault();
         engine.triggerAction('p1', 'dash');
       }
-      if (e.code === 'KeyJ') engine.triggerAction('p1', 'attack');
+      if (e.code === 'KeyJ') engine.setAttackHold('p1', true);
       if (e.code === 'KeyK') engine.triggerAction('p1', 'special1');
       if (e.code === 'KeyL') engine.triggerAction('p1', 'special2');
       if (e.code === 'KeyU') engine.triggerAction('p1', 'special3');
@@ -194,7 +195,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         if (e.code === 'KeyM' || e.code === 'Numpad0' || e.code === 'ShiftRight') {
           engine.triggerAction('p2', 'dash');
         }
-        if (e.code === 'KeyI' || e.code === 'Numpad1') engine.triggerAction('p2', 'attack');
+        if (e.code === 'KeyI' || e.code === 'Numpad1') engine.setAttackHold('p2', true);
         if (e.code === 'KeyO' || e.code === 'Numpad2') engine.triggerAction('p2', 'special1');
         if (e.code === 'KeyP' || e.code === 'Numpad3') engine.triggerAction('p2', 'special2');
         if (e.code === 'Enter' || e.code === 'Numpad4') engine.triggerAction('p2', 'special3');
@@ -204,6 +205,10 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     const onKeyUp = (e: KeyboardEvent) => {
       held.delete(e.code);
       syncAxes();
+      if (e.code === 'KeyJ') engine.setAttackHold('p1', false);
+      if (localP2 && (e.code === 'KeyI' || e.code === 'Numpad1')) {
+        engine.setAttackHold('p2', false);
+      }
     };
 
     window.addEventListener('keydown', onKeyDown);
@@ -231,6 +236,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         onTogglePause={togglePause}
         onMoveP1={(dir) => engineRef.current?.setMoveX('p1', dir)}
         onActionP1={(act) => engineRef.current?.triggerAction('p1', act)}
+        onAttackHoldP1={(held) => engineRef.current?.setAttackHold('p1', held)}
         onChooseUpgrade={(id) => engineRef.current?.applyHordeUpgrade(id)}
       />
 

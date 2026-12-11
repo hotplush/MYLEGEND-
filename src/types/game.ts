@@ -202,6 +202,7 @@ export interface PixelProjectile {
   hitstunFrames: number;
   primaryColor: string;
   secondaryColor: string;
+  beamVfxSrc?: string;
   life: number;
   maxLife: number;
   piercing: boolean;
@@ -292,6 +293,11 @@ export interface FighterActor {
   hitstunFrames: number;
   hitFlashFrames: number;
   invulnFrames: number;
+  superArmorFrames: number;
+  chargeTime: number;
+  chargeReleaseLevel: 0 | 1 | 2;
+  chargePulseTimer: number;
+  chargeMaxNotified: boolean;
   afterimageCounter: number;
   deathHoldTimer: number;
   aiDecisionTimer: number;
@@ -350,6 +356,7 @@ export interface CombatSnapshot {
     energy: number;
     maxEnergy: number;
     overdriveReady: boolean;
+    chargeRatio: number;
     dashCd: number;
     dashMaxCd: number;
     specialCds: [number, number, number];

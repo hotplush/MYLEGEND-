@@ -41,6 +41,9 @@ const WALK_TO_RUN_THRESHOLD = 0.22;
  */
 const INPUT_BUFFER_SEC = 0.12;
 const COYOTE_TIME_SEC = 0.09;
+const CHARGE_START_SEC = 0.22;
+const CHARGE_RELEASE_MIN_SEC = 0.34;
+const CHARGE_MAX_SEC = 0.85;
 
 const DIFFICULTY_TUNING: Record<
   DifficultyLevel,
@@ -55,6 +58,8 @@ interface BufferedInput {
   moveX: number;
   jump: number;
   attack: number;
+  attackHeld: boolean;
+  attackReleasePending: boolean;
   dash: number;
   special1: number;
   special2: number;
@@ -66,6 +71,8 @@ function createBufferedInput(): BufferedInput {
     moveX: 0,
     jump: 0,
     attack: 0,
+    attackHeld: false,
+    attackReleasePending: false,
     dash: 0,
     special1: 0,
     special2: 0,
@@ -240,6 +247,11 @@ export class PixelCombatEngine {
       hitstunFrames: 0,
       hitFlashFrames: 0,
       invulnFrames: 0,
+      superArmorFrames: 0,
+      chargeTime: 0,
+      chargeReleaseLevel: 0,
+      chargePulseTimer: 0,
+      chargeMaxNotified: false,
       afterimageCounter: 0,
       deathHoldTimer: 0.75,
       aiDecisionTimer: 0.2,
@@ -326,6 +338,24 @@ export class PixelCombatEngine {
   public setMoveX(player: 'p1' | 'p2', moveX: number): void {
     const target = player === 'p1' ? this.p1Input : this.p2Input;
     target.moveX = Math.max(-1, Math.min(1, moveX));
+  }
+
+  /**
+   * Segurar o botão ATK carrega o Golpe Pesado (Socão / Quebra-Guarda) sem adicionar atraso no toque curto!
+   */
+  public setAttackHold(player: 'p1' | 'p2', held: boolean): void {
+    const target = player === 'p1' ? this.p1Input : this.p2Input;
+    if (held) {
+      if (!target.attackHeld && !this.paused) {
+        target.attack = INPUT_BUFFER_SEC;
+      }
+      target.attackHeld = true;
+    } else {
+      if (target.attackHeld) {
+        target.attackReleasePending = true;
+      }
+      target.attackHeld = false;
+    }
   }
 
   /**
@@ -597,7 +627,60 @@ export class PixelCombatEngine {
       actor.state === 'dash' ||
       actor.state.startsWith('special');
 
-    // 4. Ataque Básico encadeável (incluindo Ataque Aéreo e janela de cancelamento no quadro 2+)
+    // 4A. SOLTAR GOLPE CARREGADO (Socão / Quebra-Guarda com Super-Armadura!)
+    if (buf.attackReleasePending) {
+      buf.attackReleasePending = false;
+      const heldTime = actor.chargeTime;
+      actor.chargeTime = 0;
+      actor.chargePulseTimer = 0;
+      actor.chargeMaxNotified = false;
+      if (heldTime >= CHARGE_RELEASE_MIN_SEC && actor.state !== 'dash' && !actor.state.startsWith('special')) {
+        this.startChargedAttack(actor, heldTime >= CHARGE_MAX_SEC);
+        return;
+      }
+    }
+
+    // 4B. ACUMULAR CARGA enquanto segura o botão ATK (sem atrasar o toque rápido!)
+    if (buf.attackHeld && actor.state !== 'dash' && !actor.state.startsWith('special')) {
+      actor.chargeTime = Math.min(CHARGE_MAX_SEC, actor.chargeTime + dt);
+      if (actor.chargeTime >= CHARGE_START_SEC) {
+        const ratio = Math.min(
+          1,
+          (actor.chargeTime - CHARGE_START_SEC) / (CHARGE_MAX_SEC - CHARGE_START_SEC)
+        );
+        actor.chargePulseTimer += dt;
+        if (actor.chargeTime >= CHARGE_MAX_SEC && !actor.chargeMaxNotified) {
+          actor.chargeMaxNotified = true;
+          soundEngine.playChargePulse(1, true, this.getSpatialPan(actor.x));
+          this.vfx.spawnBurst(
+            Math.round(actor.x),
+            Math.round(actor.y - 34),
+            '#FFD966',
+            '#54FFE8',
+            this.lowFxMode ? 5 : 10
+          );
+          this.vfx.spawnDamageNumber(actor.x, actor.y - 72, 'CARGA MÁX!', '#FFD966');
+        } else if (actor.chargePulseTimer >= 0.17 && actor.chargeTime < CHARGE_MAX_SEC) {
+          actor.chargePulseTimer = 0;
+          soundEngine.playChargePulse(ratio, false, this.getSpatialPan(actor.x));
+          if (!this.lowFxMode) {
+            this.vfx.spawnBurst(
+              Math.round(actor.x),
+              Math.round(actor.y - 28),
+              '#FFAE00',
+              '#FFFFFF',
+              2
+            );
+          }
+        }
+      }
+    } else if (!buf.attackHeld) {
+      actor.chargeTime = 0;
+      actor.chargePulseTimer = 0;
+      actor.chargeMaxNotified = false;
+    }
+
+    // 4C. Ataque Básico encadeável (incluindo Ataque Aéreo e janela de cancelamento no quadro 2+)
     if (
       buf.attack > 0 &&
       actor.attackCooldown <= 0 &&
@@ -610,13 +693,20 @@ export class PixelCombatEngine {
 
     if (busy) return;
 
-    // 5. Locomoção Walk -> Run (mantém controle aéreo suave durante pulo!)
+    const isCharging = actor.chargeTime >= CHARGE_START_SEC;
+
+    // 5. Locomoção Walk -> Run (caminhada tática lenta durante carga pesada!)
     if (Math.abs(buf.moveX) > 0.15) {
       const dir: 1 | -1 = buf.moveX > 0 ? 1 : -1;
       actor.facing = dir;
       actor.moveHoldTime += dt;
-      const isRunning = actor.moveHoldTime >= WALK_TO_RUN_THRESHOLD;
-      actor.vx = dir * (isRunning ? spec.runSpeed : spec.walkSpeed) * spdMult;
+      const isRunning = !isCharging && actor.moveHoldTime >= WALK_TO_RUN_THRESHOLD;
+      const baseSpd = isCharging
+        ? spec.walkSpeed * 0.42
+        : isRunning
+          ? spec.runSpeed
+          : spec.walkSpeed;
+      actor.vx = dir * baseSpd * spdMult;
       if (actor.y === 0) {
         this.setActorState(actor, isRunning ? 'run' : 'walk');
       }
@@ -631,6 +721,8 @@ export class PixelCombatEngine {
   private startDash(actor: FighterActor, dir: 1 | -1): void {
     const spec = CHARACTERS_DB[actor.characterId];
     const cdMult = actor.team === 'p1' ? this.p1CooldownBonus : 1.0;
+    actor.chargeTime = 0;
+    actor.chargeMaxNotified = false;
     actor.facing = dir;
     actor.vx = dir * spec.dashSpeed;
     actor.dashTimer = spec.dashDuration;
@@ -666,6 +758,7 @@ export class PixelCombatEngine {
 
   private startBasicAttack(actor: FighterActor): void {
     const spec = CHARACTERS_DB[actor.characterId];
+    actor.chargeReleaseLevel = 0;
     actor.comboStep = actor.comboResetTimer > 0 ? (actor.comboStep + 1) % 3 : 0;
     const isFinisher = actor.comboStep === 2;
     actor.comboResetTimer = 0.62;
@@ -679,6 +772,29 @@ export class PixelCombatEngine {
       isFinisher,
       this.getSpatialPan(actor.x)
     );
+  }
+
+  /**
+   * GOLPE CARREGADO (Socão / Quebra-Guarda) ao segurar e soltar o botão ATK!
+   */
+  private startChargedAttack(actor: FighterActor, maxLevel: boolean): void {
+    const spec = CHARACTERS_DB[actor.characterId];
+    actor.chargeReleaseLevel = maxLevel ? 2 : 1;
+    actor.comboStep = 2;
+    actor.comboResetTimer = 0.72;
+    actor.attackCooldown = maxLevel ? 0.38 : 0.3;
+    actor.superArmorFrames = maxLevel ? 18 : 10;
+    actor.vx = actor.facing * (maxLevel ? 168 : 122);
+    this.setActorState(actor, 'attack', true);
+    this.pushAfterimage(actor);
+    if (maxLevel) {
+      this.zoomPunch = Math.max(this.zoomPunch, 0.036);
+      this.vfx.spawnDamageNumber(actor.x, actor.y - 74, 'SOCÃO MÁXIMO!', '#FFD966');
+    } else {
+      this.vfx.spawnDamageNumber(actor.x, actor.y - 70, 'GOLPE PESADO!', '#FFAE00');
+    }
+    this.vfx.spawnChargedShockwave(actor, spec.primaryColor, '#FFD966', maxLevel);
+    soundEngine.playChargedRelease(maxLevel, this.getSpatialPan(actor.x));
   }
 
   private tryStartSpecial(actor: FighterActor, idx: 0 | 1 | 2): boolean {
@@ -774,6 +890,7 @@ export class PixelCombatEngine {
 
     if (actor.hitFlashFrames > 0) actor.hitFlashFrames -= 1;
     if (actor.invulnFrames > 0) actor.invulnFrames -= 1;
+    if (actor.superArmorFrames > 0) actor.superArmorFrames -= 1;
 
     if (actor.hitstunFrames > 0) {
       actor.hitstunFrames -= 1;
@@ -862,9 +979,21 @@ export class PixelCombatEngine {
   private executeMeleeAttack(attacker: FighterActor): void {
     const spec = CHARACTERS_DB[attacker.characterId];
     const targets = attacker.team === 'p1' ? this.enemies : [this.p1];
-    // Ritmo de combo básico tá-tá-PÁ! (1.0x -> 1.14x -> 1.45x Finisher!)
-    const isFinisher = attacker.comboStep === 2;
-    const comboMult = isFinisher ? 1.45 : attacker.comboStep === 1 ? 1.14 : 1.0;
+    const chargeLvl = attacker.chargeReleaseLevel;
+    attacker.chargeReleaseLevel = 0;
+
+    // Ritmo de combo básico tá-tá-PÁ! OU Golpe Carregado (Socão Nível 1 / Máximo!)
+    const isFinisher = chargeLvl > 0 || attacker.comboStep === 2;
+    const comboMult =
+      chargeLvl === 2
+        ? 2.55
+        : chargeLvl === 1
+          ? 1.78
+          : isFinisher
+            ? 1.45
+            : attacker.comboStep === 1
+              ? 1.14
+              : 1.0;
     const dmgBonus =
       attacker.team === 'p1'
         ? this.p1DamageBonus
@@ -872,22 +1001,26 @@ export class PixelCombatEngine {
           ? DIFFICULTY_TUNING[this.config.difficulty].enemyDmgMult
           : 1.0;
     const rawDamage = Math.round(spec.attackDamage * comboMult * dmgBonus);
-    const reach = spec.attackRange + (isFinisher ? 10 : 0);
+    const reach =
+      spec.attackRange +
+      (chargeLvl === 2 ? 26 : chargeLvl === 1 ? 16 : isFinisher ? 10 : 0);
 
     for (const target of targets) {
       if (target.state === 'death' || target.invulnFrames > 0) continue;
       const dx = (target.x - attacker.x) * attacker.facing;
       const dy = Math.abs(target.y - attacker.y);
-      if (dx >= -14 && dx <= reach && dy <= 54) {
+      if (dx >= -16 && dx <= reach && dy <= 58) {
         this.applyDamageImpact(
           attacker,
           target,
           rawDamage,
-          spec.attackKnockback * (isFinisher ? 1.45 : 1.0) * attacker.facing,
-          isFinisher ? -96 : -36,
-          isFinisher ? 16 : 11,
-          'attack',
-          spec.primaryColor,
+          spec.attackKnockback *
+            (chargeLvl === 2 ? 1.85 : chargeLvl === 1 ? 1.5 : isFinisher ? 1.45 : 1.0) *
+            attacker.facing,
+          chargeLvl === 2 ? -148 : chargeLvl === 1 ? -112 : isFinisher ? -96 : -36,
+          chargeLvl === 2 ? 22 : chargeLvl === 1 ? 17 : isFinisher ? 16 : 11,
+          chargeLvl === 2 ? 'special2' : 'attack',
+          chargeLvl > 0 ? '#FFD966' : spec.primaryColor,
           isFinisher
         );
       }
@@ -935,7 +1068,7 @@ export class PixelCombatEngine {
     if (attacker) {
       attacker.energy = Math.min(
         attacker.maxEnergy,
-        attacker.energy + (moveClass === 'attack' ? (isFinisher ? 18 : 13) : 9)
+        attacker.energy + (moveClass === 'attack' ? (isFinisher ? 18 : 13) : 14)
       );
       if (attacker.team === 'p1') {
         this.p1Combo += 1;
@@ -995,6 +1128,8 @@ export class PixelCombatEngine {
     );
 
     if (target.hp <= 0) {
+      target.chargeTime = 0;
+      target.chargeMaxNotified = false;
       this.setActorState(target, 'death', true);
       target.vx = resolved.knockbackX * 0.78;
       target.vy = -135;
@@ -1025,7 +1160,12 @@ export class PixelCombatEngine {
           this.vfx.spawnLootDrop(target.x, 'energy_orb');
         }
       }
+    } else if (target.superArmorFrames > 0) {
+      // Super-Armadura do Golpe Carregado: absorve o impacto sem interromper o socão!
+      this.vfx.spawnDamageNumber(target.x, target.y - 72, 'ARMADURA!', '#FFD966');
     } else {
+      target.chargeTime = 0;
+      target.chargeMaxNotified = false;
       target.vx = resolved.knockbackX;
       if (resolved.knockbackY < 0 && target.y === 0) {
         target.vy = resolved.knockbackY;
@@ -1267,6 +1407,13 @@ export class PixelCombatEngine {
         energy: Math.round(this.p1.energy),
         maxEnergy: this.p1.maxEnergy,
         overdriveReady: this.p1.energy >= this.p1.maxEnergy,
+        chargeRatio:
+          this.p1.chargeTime >= CHARGE_START_SEC
+            ? Math.min(
+                1,
+                (this.p1.chargeTime - CHARGE_START_SEC) / (CHARGE_MAX_SEC - CHARGE_START_SEC)
+              )
+            : 0,
         dashCd: this.p1.dashCooldown,
         dashMaxCd: p1Spec.dashCooldown * this.p1CooldownBonus,
         specialCds: [...this.p1.specialCooldowns] as [number, number, number],
@@ -1475,6 +1622,38 @@ export class PixelCombatEngine {
     const imgToDraw = actor.hitFlashFrames > 0 ? frame.whiteFlashCanvas : palFrame;
     ctx.drawImage(imgToDraw, -frame.anchorOffsetX, -frame.anchorOffsetY);
     ctx.restore();
+
+    // Barra e aura diegética de Golpe Carregado (Socão) em 32-bit pixel art!
+    if (actor.chargeTime >= CHARGE_START_SEC && actor.state !== 'death') {
+      const cRatio = Math.min(
+        1,
+        (actor.chargeTime - CHARGE_START_SEC) / (CHARGE_MAX_SEC - CHARGE_START_SEC)
+      );
+      const isMax = cRatio >= 1;
+      const bw = 34;
+      const bh = 4;
+      const bx = Math.round(sx - bw * 0.5);
+      const by = Math.round(sy - frame.anchorOffsetY - 10);
+
+      // Moldura de aura pixelada pulsante em volta do lutador
+      const pulse = Math.round(Math.sin(this.matchSeconds * 28) * 2);
+      ctx.strokeStyle = isMax ? '#54FFE8' : '#FFD966';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(
+        sx - 18 - pulse,
+        sy - Math.round(frame.anchorOffsetY * 0.9) - pulse,
+        36 + pulse * 2,
+        Math.round(frame.anchorOffsetY * 0.9) + pulse
+      );
+
+      // Medidor diegético acima da cabeça
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+      ctx.fillStyle = '#1E1233';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = isMax ? '#54FFE8' : cRatio > 0.55 ? '#FFD966' : '#FF8C00';
+      ctx.fillRect(bx, by, Math.round(bw * cRatio), bh);
+    }
 
     if (this.config.mode === 'horde' && actor.team === 'p2' && actor.hp > 0) {
       const bw = actor.isBoss ? 50 : 28;
