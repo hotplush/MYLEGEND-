@@ -116,6 +116,7 @@ export type CharacterId =
   | 'lava_knight'
   | 'neon_crab'
   | 'soul_reaper'
+  | 'musg'
   | 'crab_drone'
   | 'obsidian_titan';
 

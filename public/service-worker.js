@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mylegend-pwa-v5';
+const CACHE_NAME = 'mylegend-pwa-v6';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -32,6 +32,15 @@ const PRECACHE_ASSETS = [
   './sprites/reaper/reaper_vfx_sp1.png',
   './sprites/reaper/reaper_vfx_sp2.png',
   './sprites/reaper/reaper_vfx_sp3.png',
+  './sprites/musg/musg_portrait.png',
+  './sprites/musg/musg_idle.png',
+  './sprites/musg/musg_run.png',
+  './sprites/musg/musg_attack.png',
+  './sprites/musg/musg_special1.png',
+  './sprites/musg/musg_special2.png',
+  './sprites/musg/musg_special3.png',
+  './sprites/musg/musg_hit_death.png',
+  './sprites/musg/musg_vfx_sludge.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
 ];
