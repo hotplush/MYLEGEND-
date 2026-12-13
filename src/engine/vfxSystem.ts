@@ -83,7 +83,6 @@ export class PixelVfxSystem {
     }
     const duration = kind === 'crack' ? 5.2 : 4.0;
     this.decals.push({
-      id: this.nextId++,
       x: Math.round(x),
       kind,
       radius: Math.max(10, Math.round(radius)),
@@ -1166,7 +1165,7 @@ export class PixelVfxSystem {
     for (const l of extraLights) {
       const sx = toScreenX(l.x);
       const sy = Math.round(GROUND_Y + l.y);
-      drawLightHalo(sx, sy, l.radius, l.color, l.intensity, l.floorReflect);
+      drawLightHalo(sx, sy, l.radius, l.color, l.intensity, Boolean(l.floorReflect));
     }
 
     // 2. Projéteis ativos + reflexo colorido no piso

@@ -66,10 +66,6 @@ interface GamepadHapticActuatorLike {
   ) => Promise<unknown>;
 }
 
-type GamepadWithHaptics = Gamepad & {
-  vibrationActuator?: GamepadHapticActuatorLike;
-};
-
 interface PrevPadState {
   jump: boolean;
   attack: boolean;
@@ -533,8 +529,10 @@ class UnifiedInputManager {
   ): void {
     if (!soundEngine.isHapticsEnabled()) return;
     const pads = this.getConnectedPads();
-    const pad = pads[padSlot] as GamepadWithHaptics | undefined;
-    const actuator = pad?.vibrationActuator;
+    const pad = pads[padSlot];
+    const actuator = (
+      pad as unknown as { vibrationActuator?: GamepadHapticActuatorLike } | undefined
+    )?.vibrationActuator;
     if (!actuator || typeof actuator.playEffect !== 'function') return;
 
     const spec =
