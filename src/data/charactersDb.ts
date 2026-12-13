@@ -424,7 +424,7 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
           },
           {
             kind: 'ground_hazard',
-            hazardKind: 'lava',
+            hazardKind: 'toxic_mist',
             radius: 88,
             duration: 4.0,
             dps: 40,
