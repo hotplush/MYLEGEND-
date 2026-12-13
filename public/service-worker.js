@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mylegend-pwa-v4';
+const CACHE_NAME = 'mylegend-pwa-v5';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

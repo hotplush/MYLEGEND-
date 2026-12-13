@@ -11,7 +11,11 @@ import { CHARACTERS_DB, PLAYABLE_CHARACTERS } from '../data/charactersDb';
 import { EXPANSION_PACKS, PALETTE_OPTIONS, getPaletteSpec } from '../data/expansionPacks';
 import { PixelPortrait } from '../components/pixel-ui/PixelPortrait';
 import {
+  GothicBannerCrest,
+  GothicDivider,
   GothicGem,
+  GothicHexButton,
+  GothicPanel,
   GothicPedestal,
   GothicPixelIcon,
   type GothicIconKind,
@@ -97,9 +101,10 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
   const [opponentType, setOpponentType] = useState<FightOpponentType>(initialOpponentType);
   const [difficulty, setDifficulty] = useState<DifficultyLevel>(initialDifficulty);
   const [fightTheme, setFightTheme] = useState<ArenaTheme>(initialFightTheme);
+  const [activePackTab, setActivePackTab] = useState<string>('all');
   const [activeSkillIdx, setActiveSkillIdx] = useState<0 | 1 | 2 | 3>(1);
   const [statusNotice, setStatusNotice] = useState<string>(
-    'ESCOLHA SEU LUTADOR · [ENTER] CONFIRMAR · [TAB] ALEATÓRIO'
+    'ESCOLHA SUA LENDA · TOQUE NOS LOTES NO TOPO PARA FILTRAR'
   );
 
   const specP1 = CHARACTERS_DB[p1];
@@ -148,10 +153,9 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
 
   const handleLockedSlotClick = (packCode: string, packTitle: string, visualDna: string) => {
     soundEngine.playUiClick();
-    setStatusNotice(`🔒 ${packCode} · ${packTitle} — ${visualDna}`);
+    setStatusNotice(`${packCode} · ${packTitle} — ${visualDna}`);
   };
 
-  // Navegação completa por teclado (game-ui-ux-designer + better-interface)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Escape') {
@@ -212,6 +216,60 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
           desc: focusSpec.specials[activeSkillIdx - 1].description,
         };
 
+  // Monta os 8 slots GRANDES (grade 4x2 generosa) para a aba ativa (`TODOS` ou um Lote específico!)
+  const visibleSlots: Array<{
+    key: string;
+    charId?: CharacterId;
+    packCode: string;
+    packTitle: string;
+    packAccent: string;
+    visualDna: string;
+  }> = [];
+
+  if (activePackTab === 'all') {
+    for (const pack of EXPANSION_PACKS) {
+      for (const charId of pack.characterIds) {
+        visibleSlots.push({
+          key: `all-${charId}`,
+          charId,
+          packCode: pack.code,
+          packTitle: pack.title,
+          packAccent: pack.bannerAccent,
+          visualDna: pack.visualDna,
+        });
+      }
+    }
+    // Completa até 8 slots grandes com prévias trancadas dos lotes futuros
+    let lockIdx = 0;
+    while (visibleSlots.length < 8) {
+      const pack = EXPANSION_PACKS[(lockIdx % EXPANSION_PACKS.length)];
+      visibleSlots.push({
+        key: `all-lock-${lockIdx}`,
+        packCode: pack.code,
+        packTitle: pack.title,
+        packAccent: pack.bannerAccent,
+        visualDna: pack.visualDna,
+      });
+      lockIdx++;
+    }
+  } else {
+    const selectedPack =
+      EXPANSION_PACKS.find((pk) => pk.id === activePackTab) ?? EXPANSION_PACKS[0];
+    for (let i = 0; i < Math.max(selectedPack.maxSlots, 6); i++) {
+      const charId = selectedPack.characterIds[i];
+      visibleSlots.push({
+        key: `${selectedPack.id}-slot-${i}`,
+        charId,
+        packCode: selectedPack.code,
+        packTitle: selectedPack.title,
+        packAccent: selectedPack.bannerAccent,
+        visualDna: selectedPack.visualDna,
+      });
+    }
+  }
+
+  const activePackObj = EXPANSION_PACKS.find((pk) => pk.id === activePackTab);
+
   return (
     <div
       className="goth-select-screen"
@@ -219,7 +277,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
     >
       <div className="goth-select-scrim" aria-hidden="true" />
 
-      {/* ==================== TOPO ORNAMENTADO (Ref. 1000724133.png) ==================== */}
+      {/* ==================== TOPO ESCULPIDO COM BANNER DE CRISTAIS ==================== */}
       <header className="goth-select-header">
         <button
           type="button"
@@ -231,24 +289,21 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
             }
           }}
         >
-          <span className="goth-wing-tag is-p1">P1</span>
+          <span className="goth-wing-tag is-p1 font-arcade">P1</span>
           <span className="goth-wing-text font-arcade">
-            {mode === 'fight' ? 'SELECIONAR P1' : 'SEU LUTADOR'}
+            {mode === 'fight' ? 'EDITAR P1' : 'ESCOLHA SEU LUTADOR'}
           </span>
         </button>
 
-        <div className="goth-header-crest">
-          <div className="goth-crest-main">
-            <GothicGem color="amethyst" size={11} />
-            <h1 className="goth-crest-title font-arcade">CHARACTER SELECT</h1>
-            <GothicGem color="amethyst" size={11} />
-          </div>
-          <div className="goth-crest-badge font-arcade tabular-nums">
-            {mode === 'horde'
-              ? `[HORDA · ${PLAYABLE_CHARACTERS.length} LENDAS]`
-              : `[1x1 · ${opponentType === 'p2' ? 'VS P2' : 'VS CPU'}]`}
-          </div>
-        </div>
+        <GothicBannerCrest
+          title="CHARACTER SELECT"
+          subtitle={
+            mode === 'horde'
+              ? `HORDA · ${PLAYABLE_CHARACTERS.length} LENDAS`
+              : `FIGHT 1x1 · ${opponentType === 'p2' ? 'VS P2' : 'VS CPU'}`
+          }
+          size="header"
+        />
 
         <div className="goth-header-wing is-right">
           {mode === 'fight' ? (
@@ -261,7 +316,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                   setActiveSlotCursor('p2');
                 }}
               >
-                {opponentType === 'p2' ? 'P2' : 'CPU'}
+                {opponentType === 'p2' ? 'EDIT P2' : 'EDIT CPU'}
               </button>
               <button
                 type="button"
@@ -270,7 +325,6 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                   soundEngine.playUiClick();
                   setOpponentType((prev) => (prev === 'cpu' ? 'p2' : 'cpu'));
                 }}
-                title="Alternar oponente entre CPU e P2 Local"
               >
                 {opponentType === 'cpu' ? 'VS CPU' : 'VS P2'}
               </button>
@@ -281,15 +335,10 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
         </div>
       </header>
 
-      {/* ==================== CORPO 3 COLUNAS: DOSSIÊ | PEDESTAL | LOTES ==================== */}
+      {/* ==================== CORPO 3 COLUNAS GENEROSO ==================== */}
       <div className="goth-select-body">
-        {/* COLUNA ESQUERDA: DOSSIÊ GÓTICO-OURO (Ref. VEXIS // VOID KNIGHT) */}
-        <section className="goth-window goth-dossier-card" aria-label="Status do Lutador">
-          <div className="goth-corner-gem is-tl" aria-hidden="true"><GothicGem size={9} /></div>
-          <div className="goth-corner-gem is-tr" aria-hidden="true"><GothicGem size={9} /></div>
-          <div className="goth-corner-gem is-bl" aria-hidden="true"><GothicGem size={9} /></div>
-          <div className="goth-corner-gem is-br" aria-hidden="true"><GothicGem size={9} /></div>
-
+        {/* COLUNA ESQUERDA: DOSSIÊ ESCULPIDO EM OURO + AMETISTA */}
+        <GothicPanel className="goth-dossier-card" cornerSize={24} ariaLabel="Status do Lutador">
           <div className="goth-dossier-head">
             <div className="goth-dossier-id">
               <div
@@ -298,12 +347,10 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
               >
                 {focusSpec.name}
               </div>
-              <div className="goth-dossier-sub font-pixel">
-                // {focusSpec.title}
-              </div>
+              <div className="goth-dossier-sub font-pixel">// {focusSpec.title}</div>
             </div>
             <div className="goth-emblem-crest" title={focusSpec.qualityTag}>
-              <GothicPixelIcon kind="crystal" size={18} />
+              <GothicPixelIcon kind="crystal" size={22} />
             </div>
           </div>
 
@@ -312,7 +359,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
               const lit = Math.round((row.val / 100) * STAT_SEGMENTS);
               return (
                 <div key={row.key} className="goth-stat-row">
-                  <GothicPixelIcon kind={row.icon} size={11} />
+                  <GothicPixelIcon kind={row.icon} size={14} />
                   <span className="goth-stat-lbl font-arcade">{row.key}</span>
                   <div className="goth-stat-segs" aria-label={`${row.key} ${row.val}`}>
                     {Array.from({ length: STAT_SEGMENTS }).map((_, i) => (
@@ -328,7 +375,9 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
             })}
           </div>
 
-          {/* 4 Módulos de Habilidade Quadrados (Ref. 1000724133.png) */}
+          <GothicDivider />
+
+          {/* 4 Módulos de Habilidade Octogonais Grandes */}
           <div className="goth-skill-squares" role="tablist" aria-label="Habilidades do lutador">
             <button
               type="button"
@@ -341,7 +390,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
               }}
               title="Ataque Básico & Golpe Carregado"
             >
-              <GothicPixelIcon kind="sword" size={14} />
+              <GothicPixelIcon kind="sword" size={18} />
               <span className="goth-sq-key font-arcade">J</span>
             </button>
             {focusSpec.specials.map((sp, i) => {
@@ -359,22 +408,22 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                   }}
                   title={sp.name}
                 >
-                  <GothicPixelIcon kind={iconForSkill(sp.vfxKind)} size={14} />
+                  <GothicPixelIcon kind={iconForSkill(sp.vfxKind)} size={18} />
                   <span className="goth-sq-key font-arcade">{sp.keyHint}</span>
                 </button>
               );
             })}
           </div>
 
-          {/* Caixa de Lore / Descrição da Skill */}
+          {/* Caixa de Lore / Skill Legível */}
           <div className="goth-lore-box">
             <div className="goth-lore-title font-arcade">{activeSkillInfo.title}</div>
             <div className="goth-lore-meta font-pixel">{activeSkillInfo.meta}</div>
             <p className="goth-lore-desc font-pixel">{activeSkillInfo.desc}</p>
           </div>
-        </section>
+        </GothicPanel>
 
-        {/* COLUNA CENTRAL: PALCO DO PEDESTAL CYBER-GÓTICO AO VIVO */}
+        {/* COLUNA CENTRAL: PALCO DO PEDESTAL CYBER-GÓTICO */}
         <section className="goth-pedestal-stage" aria-label="Prévia do Lutador">
           {mode === 'fight' ? (
             <div className="goth-versus-stage">
@@ -393,9 +442,9 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                     characterId={p1}
                     palette={p1Palette}
                     facing={1}
-                    width={116}
-                    height={122}
-                    scale={1.25}
+                    width={120}
+                    height={132}
+                    scale={1.32}
                     showFloor={false}
                   />
                 </div>
@@ -419,9 +468,9 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                     characterId={p2}
                     palette={p2Palette}
                     facing={-1}
-                    width={116}
-                    height={122}
-                    scale={1.25}
+                    width={120}
+                    height={132}
+                    scale={1.32}
                     showFloor={false}
                   />
                 </div>
@@ -439,9 +488,9 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                   characterId={p1}
                   palette={p1Palette}
                   facing={1}
-                  width={156}
-                  height={156}
-                  scale={1.68}
+                  width={176}
+                  height={176}
+                  scale={1.88}
                   showFloor={false}
                 />
               </div>
@@ -450,109 +499,153 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
           )}
 
           <div className="goth-press-confirm font-arcade">
-            PRESS [CONFIRM] · {mode === 'fight' ? `ARENA: ${arenaEntry.label}` : 'MODO HORDA'}
+            <GothicGem color="gold" size={11} />
+            <span>
+              PRESS [CONFIRM] · {mode === 'fight' ? `ARENA: ${arenaEntry.label}` : 'HORDA GÓTICA'}
+            </span>
+            <GothicGem color="gold" size={11} />
           </div>
         </section>
 
-        {/* COLUNA DIREITA: GRADE DE LOTES TEMÁTICOS COM MOLDURAS OURO/AMETISTA */}
+        {/* COLUNA DIREITA: JANELA DE LOTES COM ABAS GÓTICAS ARQUEADAS + SLOTS GRANDES! */}
         <section className="goth-roster-column" aria-label="Grade de Personagens por Lotes">
-          <div className="goth-pack-stack">
+          {/* Abas Arqueadas com Gema no Topo (Ref. ACTION BUTTONS & TABS) */}
+          <div className="goth-arch-tabs" role="tablist" aria-label="Lotes Temáticos">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activePackTab === 'all'}
+              className={`goth-arch-tab ${activePackTab === 'all' ? 'is-active' : ''}`}
+              onClick={() => {
+                soundEngine.playUiClick();
+                setActivePackTab('all');
+                setStatusNotice('TODOS OS LOTES · 3 LENDAS DESBLOQUEADAS');
+              }}
+            >
+              {activePackTab === 'all' && (
+                <span className="goth-tab-gem" aria-hidden="true">
+                  <GothicGem color="amethyst" size={11} />
+                </span>
+              )}
+              <span className="font-arcade">TODOS</span>
+            </button>
             {EXPANSION_PACKS.map((pack) => {
-              const hasActiveChar = pack.characterIds.includes(focusCharId);
+              const isAct = activePackTab === pack.id;
               return (
-                <div
+                <button
                   key={pack.id}
-                  className={`goth-pack-group ${hasActiveChar ? 'is-active-pack' : ''}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={isAct}
+                  className={`goth-arch-tab ${isAct ? 'is-active' : ''}`}
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    setActivePackTab(pack.id);
+                    setStatusNotice(`${pack.code} · ${pack.title} — ${pack.visualDna}`);
+                  }}
                 >
-                  <div className="goth-pack-strip">
-                    <span className="goth-pack-code font-arcade" style={{ color: pack.bannerAccent }}>
-                      {pack.code}
+                  {isAct && (
+                    <span className="goth-tab-gem" aria-hidden="true">
+                      <GothicGem color="amethyst" size={11} />
                     </span>
-                    <span className="goth-pack-name font-arcade">{pack.title}</span>
-                    <span className="goth-pack-tag font-pixel">{pack.subtitle}</span>
-                  </div>
-
-                  <div className="goth-slot-row">
-                    {Array.from({ length: pack.maxSlots }, (_, slotIdx) => {
-                      const charId = pack.characterIds[slotIdx];
-                      if (!charId) {
-                        return (
-                          <button
-                            key={`${pack.id}-locked-${slotIdx}`}
-                            type="button"
-                            className="goth-roster-slot is-locked"
-                            onClick={() =>
-                              handleLockedSlotClick(pack.code, pack.title, pack.visualDna)
-                            }
-                            aria-label={`Slot bloqueado ${pack.code} ${pack.title}`}
-                            title={`${pack.code} · ${pack.title} — ${pack.biomeRule}`}
-                          >
-                            <GothicPixelIcon kind="lock" size={14} />
-                          </button>
-                        );
-                      }
-
-                      const charSpec = CHARACTERS_DB[charId];
-                      const isP1Selected = p1 === charId;
-                      const isP2Selected = mode === 'fight' && p2 === charId;
-                      const previewPal: PaletteId = isP1Selected
-                        ? p1Palette
-                        : isP2Selected
-                          ? p2Palette
-                          : 'original';
-
-                      return (
-                        <button
-                          key={`${pack.id}-${charId}`}
-                          type="button"
-                          className={`goth-roster-slot is-unlocked ${isP1Selected ? 'is-p1' : ''} ${
-                            isP2Selected ? 'is-p2' : ''
-                          }`}
-                          onClick={() => handlePickCharacter(charId, pack.title)}
-                          aria-label={`Selecionar ${charSpec.name}`}
-                          title={charSpec.name}
-                        >
-                          <div className="goth-slot-portrait">
-                            <PixelPortrait
-                              characterId={charId}
-                              palette={previewPal}
-                              facing={1}
-                              width={42}
-                              height={40}
-                              scale={0.44}
-                              showFloor={false}
-                            />
-                          </div>
-                          <span className="goth-slot-label font-arcade">
-                            {charSpec.shortCode}
-                          </span>
-                          {isP1Selected && <span className="goth-slot-pill is-p1">P1</span>}
-                          {isP2Selected && (
-                            <span className="goth-slot-pill is-p2">
-                              {opponentType === 'p2' ? 'P2' : 'CPU'}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                  )}
+                  <span className="font-arcade">{pack.code}</span>
+                </button>
               );
             })}
           </div>
 
-          <div className="goth-status-ticker font-pixel" role="status">
-            {statusNotice}
-          </div>
+          <GothicPanel className="goth-roster-window" cornerSize={22} showCenterGems={false}>
+            <div className="goth-roster-subhead">
+              <span className="font-arcade goth-roster-pack-title">
+                {activePackObj
+                  ? `${activePackObj.title} · ${activePackObj.subtitle}`
+                  : 'ELENCO MYLEGEND · LOTES TEMÁTICOS'}
+              </span>
+              <span className="font-pixel goth-roster-count tabular-nums">
+                {PLAYABLE_CHARACTERS.length}/15
+              </span>
+            </div>
+
+            <div className={`goth-big-roster-grid ${activePackTab === 'all' ? 'cols-4' : 'cols-3'}`}>
+              {visibleSlots.map((slot) => {
+                if (!slot.charId) {
+                  return (
+                    <button
+                      key={slot.key}
+                      type="button"
+                      className="goth-big-slot is-locked"
+                      onClick={() =>
+                        handleLockedSlotClick(slot.packCode, slot.packTitle, slot.visualDna)
+                      }
+                      aria-label={`Slot bloqueado ${slot.packCode}`}
+                      title={`${slot.packCode} · ${slot.packTitle} — ${slot.visualDna}`}
+                    >
+                      <GothicPixelIcon kind="lock" size={22} />
+                      <span className="goth-locked-tag font-arcade">{slot.packCode}</span>
+                    </button>
+                  );
+                }
+
+                const charSpec = CHARACTERS_DB[slot.charId];
+                const isP1Selected = p1 === slot.charId;
+                const isP2Selected = mode === 'fight' && p2 === slot.charId;
+                const previewPal: PaletteId = isP1Selected
+                  ? p1Palette
+                  : isP2Selected
+                    ? p2Palette
+                    : 'original';
+
+                return (
+                  <button
+                    key={slot.key}
+                    type="button"
+                    className={`goth-big-slot is-unlocked ${isP1Selected ? 'is-p1' : ''} ${
+                      isP2Selected ? 'is-p2' : ''
+                    }`}
+                    onClick={() => handlePickCharacter(slot.charId!, slot.packTitle)}
+                    aria-label={`Selecionar ${charSpec.name}`}
+                    title={charSpec.name}
+                  >
+                    <span className="goth-slot-corner-gem is-t" aria-hidden="true">
+                      <GothicGem color={isP1Selected ? 'amethyst' : 'gold'} size={9} />
+                    </span>
+                    <div className="goth-slot-portrait">
+                      <PixelPortrait
+                        characterId={slot.charId}
+                        palette={previewPal}
+                        facing={1}
+                        width={62}
+                        height={62}
+                        scale={0.68}
+                        showFloor={false}
+                      />
+                    </div>
+                    <span className="goth-big-slot-name font-arcade">{charSpec.shortCode}</span>
+                    {isP1Selected && <span className="goth-slot-pill is-p1">P1</span>}
+                    {isP2Selected && (
+                      <span className="goth-slot-pill is-p2">
+                        {opponentType === 'p2' ? 'P2' : 'CPU'}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="goth-status-ticker font-pixel" role="status">
+              {statusNotice}
+            </div>
+          </GothicPanel>
         </section>
       </div>
 
-      {/* ==================== RODAPÉ DE CONTROLES (Ref. 1000724133.png) ==================== */}
+      {/* ==================== RODAPÉ COM BOTÕES HEXAGONAIS GRANDES ==================== */}
       <footer className="goth-select-footer">
         <div className="goth-footer-left">
-          <button
-            type="button"
-            className="goth-footer-btn"
+          <GothicHexButton
+            variant="obsidian"
+            size="sm"
             onClick={() => {
               soundEngine.playUiClick();
               onBack();
@@ -560,11 +653,11 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
           >
             <span>BACK</span>
             <kbd className="goth-kbd">ESC</kbd>
-          </button>
+          </GothicHexButton>
 
-          <button
-            type="button"
-            className="goth-footer-btn"
+          <GothicHexButton
+            variant="obsidian"
+            size="sm"
             onClick={() => {
               soundEngine.playModeSwitch();
               setP1Palette((prev) => cyclePalette(prev));
@@ -573,12 +666,12 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
           >
             <span className="bbtag-swatch" style={{ background: palP1.swatch }} />
             <span>COR 1P</span>
-          </button>
+          </GothicHexButton>
 
           {mode === 'fight' && (
-            <button
-              type="button"
-              className="goth-footer-btn"
+            <GothicHexButton
+              variant="obsidian"
+              size="sm"
               onClick={() => {
                 soundEngine.playModeSwitch();
                 setP2Palette((prev) => cyclePalette(prev));
@@ -587,25 +680,24 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
             >
               <span className="bbtag-swatch" style={{ background: palP2.swatch }} />
               <span>COR 2P</span>
-            </button>
+            </GothicHexButton>
           )}
 
-          <button
-            type="button"
-            className="goth-footer-btn"
+          <GothicHexButton
+            variant="obsidian"
+            size="sm"
             onClick={() => {
               soundEngine.playUiClick();
               setDifficulty((prev) => cycleDifficulty(prev));
             }}
-            title="Alterar dificuldade"
           >
             <span>DIF: {diffLabel}</span>
-          </button>
+          </GothicHexButton>
 
           {mode === 'fight' && (
-            <button
-              type="button"
-              className="goth-footer-btn is-arena"
+            <GothicHexButton
+              variant="amethyst"
+              size="sm"
               onClick={() => {
                 soundEngine.playUiClick();
                 setFightTheme((prev) => cycleArena(prev));
@@ -613,33 +705,33 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
               title="Trocar arena da luta"
             >
               <span>ARENA: {arenaEntry.label}</span>
-            </button>
+            </GothicHexButton>
           )}
 
-          <button
-            type="button"
-            className="goth-footer-btn"
+          <GothicHexButton
+            variant="obsidian"
+            size="sm"
             onClick={handleRandomPick}
             title="Escolher lutador aleatório"
           >
-            <GothicPixelIcon kind="dice" size={12} />
+            <GothicPixelIcon kind="dice" size={14} />
             <span>RANDOM</span>
-            <kbd className="goth-kbd">TAB</kbd>
-          </button>
+          </GothicHexButton>
         </div>
 
-        <button
-          type="button"
-          className="goth-btn is-confirm-gold goth-confirm-cta"
+        <GothicHexButton
+          variant="gold"
+          size="md"
+          className="goth-confirm-cta"
           onClick={() => {
             soundEngine.playUiConfirm();
             onStart(p1, p2, p1Palette, p2Palette, opponentType, difficulty, fightTheme);
           }}
         >
-          <GothicPixelIcon kind="sword" size={13} />
+          <GothicPixelIcon kind="sword" size={16} />
           <span>CONFIRM</span>
           <kbd className="goth-kbd is-gold">ENTER</kbd>
-        </button>
+        </GothicHexButton>
       </footer>
     </div>
   );

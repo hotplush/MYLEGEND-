@@ -8,17 +8,23 @@ import {
 } from '../renderer/pixelArenaRenderer';
 import { spriteNormalizer } from '../engine/spriteNormalizer';
 import { soundEngine } from '../audio/soundEngine';
-import { GothicGem, GothicPixelIcon } from '../components/pixel-ui/GothicChrome';
+import {
+  GothicBannerCrest,
+  GothicDivider,
+  GothicHexButton,
+  GothicPanel,
+  GothicPixelIcon,
+} from '../components/pixel-ui/GothicChrome';
 
 interface TitleSceneProps {
   onChooseMode: (mode: GameMode) => void;
 }
 
 /**
- * Menu Inicial Gothic-Futuristic 32-Bit:
- * - Fundo vivo Castelo do Crepúsculo (`gothic_castle`) com paralaxe suave
- * - Os 3 lutadores jogáveis (Cavaleiro de Lava, Ceifador Espectral, Caranguejo Neon) em idle 7 FPS
- * - Moldura Bronze/Ouro + Ametista com 1 CTA Primário Dourado (`better-colors` / `better-layout`)
+ * Menu Inicial Esculpido Gothic-Futuristic 32-Bit:
+ * - Fundo vivo Castelo do Crepúsculo com os 3 lutadores jogáveis respirando em idle 7 FPS
+ * - Banner Superior com Aglomerado de Cristais Ametista (`GothicBannerCrest`)
+ * - Janela esculpida com 4 fechos bronze-ouro + ametista e 3 Botões Hexagonais Chanfrados
  */
 export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -45,9 +51,9 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
       const camX = Math.round(Math.sin(elapsed * 0.34) * 58);
 
       renderer.renderBackground(ctx, camX, dt, 'gothic_castle', [
-        { x: -185, y: 0, width: 34, accentColor: '#FF6E0F' },
-        { x: 185, y: 0, width: 38, accentColor: '#2EE8E8' },
-        { x: 248, y: 0, width: 32, accentColor: '#FF2A9D' },
+        { x: -200, y: 0, width: 34, accentColor: '#FF6E0F' },
+        { x: 196, y: 0, width: 38, accentColor: '#2EE8E8' },
+        { x: 256, y: 0, width: 32, accentColor: '#FF2A9D' },
       ]);
 
       const knight = spriteNormalizer.getCharacter('lava_knight');
@@ -60,7 +66,7 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
         if (fr) {
           ctx.save();
           ctx.imageSmoothingEnabled = false;
-          ctx.translate(Math.round(-185 - camX + LOGICAL_WIDTH * 0.5), GROUND_Y);
+          ctx.translate(Math.round(-200 - camX + LOGICAL_WIDTH * 0.5), GROUND_Y);
           ctx.drawImage(fr.canvas, -fr.anchorOffsetX, -fr.anchorOffsetY);
           ctx.restore();
         }
@@ -70,7 +76,7 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
         if (fr) {
           ctx.save();
           ctx.imageSmoothingEnabled = false;
-          ctx.translate(Math.round(185 - camX + LOGICAL_WIDTH * 0.5), GROUND_Y);
+          ctx.translate(Math.round(196 - camX + LOGICAL_WIDTH * 0.5), GROUND_Y);
           ctx.scale(-1, 1);
           ctx.drawImage(fr.canvas, -fr.anchorOffsetX, -fr.anchorOffsetY);
           ctx.restore();
@@ -81,7 +87,7 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
         if (fr) {
           ctx.save();
           ctx.imageSmoothingEnabled = false;
-          ctx.translate(Math.round(248 - camX + LOGICAL_WIDTH * 0.5), GROUND_Y);
+          ctx.translate(Math.round(256 - camX + LOGICAL_WIDTH * 0.5), GROUND_Y);
           ctx.scale(-1, 1);
           ctx.drawImage(fr.canvas, -fr.anchorOffsetX, -fr.anchorOffsetY);
           ctx.restore();
@@ -105,66 +111,58 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
         className="pixel-canvas"
       />
       <div className="title-overlay">
-        <div className="goth-window title-goth-frame">
-          <div className="goth-corner-gem is-tl" aria-hidden="true"><GothicGem size={11} /></div>
-          <div className="goth-corner-gem is-tr" aria-hidden="true"><GothicGem size={11} /></div>
-          <div className="goth-corner-gem is-bl" aria-hidden="true"><GothicGem size={11} /></div>
-          <div className="goth-corner-gem is-br" aria-hidden="true"><GothicGem size={11} /></div>
+        <div className="title-hero-stack">
+          <GothicBannerCrest
+            title="MYLEGEND"
+            subtitle="GOTHIC ARENA · 32-BIT · 60 FPS"
+            size="hero"
+          />
 
-          <div className="goth-title-crest">
-            <GothicGem color="gold" size={12} />
-            <span className="font-arcade goth-crest-kicker">GOTHIC ARENA · 32-BIT</span>
-            <GothicGem color="gold" size={12} />
-          </div>
-
-          <div className="arcane-menu-content">
-            <h1 className="title-logo">MYLEGEND</h1>
-            <p className="title-sub font-pixel">
-              CEIFADOR ESPECTRAL · 6 ARENAS · PARALAXE 60 FPS
-            </p>
-
-            <div className="arcane-btn-stack">
-              <button
-                type="button"
-                className="goth-btn is-confirm-gold"
+          <GothicPanel className="title-menu-panel" cornerSize={30}>
+            <div className="title-menu-stack">
+              <GothicHexButton
+                variant="amethyst"
+                size="lg"
                 onClick={() => {
                   soundEngine.playUiConfirm();
                   onChooseMode('horde');
                 }}
               >
-                <GothicPixelIcon kind="crown" size={14} />
-                <span>MODO HORDA · 3 BIOMAS GÓTICOS</span>
-              </button>
+                <GothicPixelIcon kind="crown" size={18} />
+                <span>MODO HORDA · 3 BIOMAS</span>
+              </GothicHexButton>
 
-              <button
-                type="button"
-                className="goth-btn is-amethyst"
+              <GothicHexButton
+                variant="gold"
+                size="lg"
                 onClick={() => {
                   soundEngine.playUiConfirm();
                   onChooseMode('fight');
                 }}
               >
-                <GothicPixelIcon kind="sword" size={14} />
-                <span>FIGHT 1x1 · CPU OU P2 LOCAL</span>
-              </button>
+                <GothicPixelIcon kind="sword" size={18} />
+                <span>FIGHT 1x1 · CPU OU P2</span>
+              </GothicHexButton>
 
-              <button
-                type="button"
-                className="goth-btn is-obsidian"
+              <GothicHexButton
+                variant="obsidian"
+                size="md"
                 onClick={() => {
                   soundEngine.playUiConfirm();
                   onChooseMode('training');
                 }}
               >
-                <GothicPixelIcon kind="shield" size={14} />
-                <span>TREINO SANDBOX · TESTAR GOLPES</span>
-              </button>
-            </div>
+                <GothicPixelIcon kind="shield" size={16} />
+                <span>TREINO SANDBOX</span>
+              </GothicHexButton>
 
-            <div className="goth-controls-strip font-pixel">
-              A/D MOVER · W PULO · S DEF/PARRY · SHIFT DASH · J ATK/CARGA · K/L/U ESPECIAIS
+              <GothicDivider />
+
+              <div className="goth-controls-strip font-pixel">
+                A/D MOVER · W PULO · S DEF/PARRY · SHIFT DASH · J ATK/CARGA · K/L/U PODERES
+              </div>
             </div>
-          </div>
+          </GothicPanel>
         </div>
       </div>
     </>

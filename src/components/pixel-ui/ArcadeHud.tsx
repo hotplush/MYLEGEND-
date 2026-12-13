@@ -1,8 +1,14 @@
 import React from 'react';
 import type { CombatSnapshot, HordeUpgradeId, PaletteId } from '../../types/game';
 import { CHARACTERS_DB } from '../../data/charactersDb';
-import { PixelEnergyBar, PixelHealthBar } from './PixelStatusBars';
-import { GothicGem, GothicPixelIcon } from './GothicChrome';
+import { GothicCombatHudPlate } from './PixelStatusBars';
+import {
+  GothicBannerCrest,
+  GothicGem,
+  GothicHexButton,
+  GothicPanel,
+  GothicPixelIcon,
+} from './GothicChrome';
 import { soundEngine } from '../../audio/soundEngine';
 
 interface ArcadeHudProps {
@@ -57,25 +63,23 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
         <div className="hud-critical-vignette" aria-hidden="true" />
       )}
 
-      {/* TOP BAR: Hierarquia Tier 1 Gothic-Futuristic (Portrait + HP/MP + Placar Central + PAUSE) */}
+      {/* TOP BAR: Placas Esculpidas Gothic-Futuristic (Retrato Chifrado + Barras com Lança de Cristal) */}
       <div className="hud-top">
         <div className="hud-meter-block">
-          <PixelHealthBar
+          <GothicCombatHudPlate
+            characterId={snapshot.p1.characterId}
+            palette={p1Palette}
+            label={snapshot.p1.name}
             hp={snapshot.p1.hp}
             trailHp={snapshot.p1.trailHp}
             maxHp={snapshot.p1.maxHp}
-            label={`P1 · ${snapshot.p1.name}`}
-            characterId={snapshot.p1.characterId}
-            palette={p1Palette}
-          />
-          <PixelEnergyBar
             energy={snapshot.p1.energy}
             maxEnergy={snapshot.p1.maxEnergy}
             overdriveReady={snapshot.p1.overdriveReady}
           />
           {snapshot.p1.comboCount > 1 && (
             <div className="hud-combo-badge font-arcade tabular-nums">
-              <GothicGem color="amethyst" size={9} />
+              <GothicGem color="amethyst" size={12} />
               <span className="combo-rank">{snapshot.p1.comboRank}</span>
               <span>{snapshot.p1.comboCount} HITS</span>
             </div>
@@ -84,6 +88,9 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
 
         {/* Center Gothic Crest Plaque + Instant Pause */}
         <div className="hud-center-box">
+          <div className="hud-center-gem" aria-hidden="true">
+            <GothicGem color="gold" size={12} />
+          </div>
           {snapshot.mode === 'horde' ? (
             <>
               <div className="hud-center-title tabular-nums">
@@ -96,7 +103,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             </>
           ) : snapshot.mode === 'training' ? (
             <>
-              <div className="hud-center-title">TEST_ARENA · SANDBOX</div>
+              <div className="hud-center-title">TEST_ARENA</div>
               <div className="hud-center-num tabular-nums">
                 HIT:{snapshot.training?.lastHitDamage ?? 0} · COMBO:
                 {snapshot.training?.comboDamage ?? 0}
@@ -126,23 +133,16 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           </div>
         </div>
 
-        {/* P2 Symmetrical Gothic Bars (Fight / Training) OR Horde Stage Plaque */}
+        {/* P2 Symmetrical Sculpted Plate (Fight / Training) OR Horde Stage Plaque */}
         {(snapshot.mode === 'fight' || snapshot.mode === 'training') && snapshot.p2 ? (
           <div className="hud-meter-block">
-            <PixelHealthBar
+            <GothicCombatHudPlate
+              characterId={snapshot.p2.characterId}
+              palette={p2Palette}
+              label={snapshot.mode === 'training' ? 'BONECO (∞)' : snapshot.p2.name}
               hp={snapshot.p2.hp}
               trailHp={snapshot.p2.trailHp}
               maxHp={snapshot.p2.maxHp}
-              label={
-                snapshot.mode === 'training'
-                  ? 'BONECO (∞)'
-                  : `${snapshot.p2.name} · ${snapshot.opponentType === 'p2' ? 'P2' : 'CPU'}`
-              }
-              characterId={snapshot.p2.characterId}
-              palette={p2Palette}
-              reversed
-            />
-            <PixelEnergyBar
               energy={snapshot.p2.energy}
               maxEnergy={snapshot.p2.maxEnergy}
               overdriveReady={snapshot.p2.energy >= snapshot.p2.maxEnergy}
@@ -201,27 +201,20 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
         </div>
       )}
 
-      {/* Wave Banner */}
+      {/* Wave Banner Esculpido */}
       {snapshot.mode === 'horde' &&
         snapshot.horde.bannerTimer > 0 &&
         !snapshot.horde.pendingUpgrade &&
         !isPaused && (
-          <div className="hud-banner">
-            <GothicGem color="gold" size={10} />
-            <span>{snapshot.horde.bannerText}</span>
-            <GothicGem color="gold" size={10} />
+          <div className="hud-banner-wrap">
+            <GothicBannerCrest title={snapshot.horde.bannerText} size="header" />
           </div>
         )}
 
       {/* REST BEAT UPGRADE MODAL (entre Fases do Modo Horda) */}
       {snapshot.mode === 'horde' && snapshot.horde.pendingUpgrade && !isPaused && (
         <div className="outcome-backdrop">
-          <div className="goth-window goth-modal" style={{ maxWidth: '90%' }}>
-            <div className="goth-corner-gem is-tl" aria-hidden="true"><GothicGem size={10} /></div>
-            <div className="goth-corner-gem is-tr" aria-hidden="true"><GothicGem size={10} /></div>
-            <div className="goth-corner-gem is-bl" aria-hidden="true"><GothicGem size={10} /></div>
-            <div className="goth-corner-gem is-br" aria-hidden="true"><GothicGem size={10} /></div>
-
+          <GothicPanel className="goth-modal" cornerSize={28}>
             <div className="font-arcade goth-modal-title">
               FASE CONCLUÍDA · ESCOLHA SUA BÊNÇÃO
             </div>
@@ -230,32 +223,32 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             </div>
             <div className="upgrade-grid">
               {snapshot.horde.upgradeChoices.map((up) => (
-                <button
+                <GothicHexButton
                   key={up.id}
-                  type="button"
-                  className="goth-btn is-amethyst upgrade-card-btn"
-                  style={{ borderColor: up.accent }}
+                  variant="amethyst"
+                  size="lg"
+                  className="upgrade-card-btn"
                   onClick={() => onChooseUpgrade(up.id)}
                 >
-                  <strong className="font-arcade" style={{ fontSize: '8.5px', color: up.accent }}>
-                    {up.title}
-                  </strong>
-                  <span className="font-pixel" style={{ fontSize: '12px', color: '#f6f2ff' }}>
-                    {up.subtitle}
-                  </span>
-                </button>
+                  <div className="upgrade-card-inner">
+                    <strong className="font-arcade" style={{ color: up.accent }}>
+                      {up.title}
+                    </strong>
+                    <span className="font-pixel">{up.subtitle}</span>
+                  </div>
+                </GothicHexButton>
               ))}
             </div>
-          </div>
+          </GothicPanel>
         </div>
       )}
 
-      {/* BOTTOM TOUCH & ACTION SKILL DECK (Ref. ACTION & SKILL BARS do Master Visual Identity) */}
+      {/* BOTTOM TOUCH CONTROLS & SCULPTED GOTHIC ACTION BAR */}
       <div className="hud-bottom">
         <div className="touch-dpad">
           <button
             type="button"
-            className="px-pad-btn"
+            className="px-pad-btn is-crystal-dir"
             aria-label="Mover Esquerda"
             onPointerDown={(e) => {
               e.preventDefault();
@@ -269,7 +262,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           </button>
           <button
             type="button"
-            className="px-pad-btn"
+            className="px-pad-btn is-crystal-dir"
             aria-label="Mover Direita"
             onPointerDown={(e) => {
               e.preventDefault();
@@ -283,7 +276,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           </button>
           <button
             type="button"
-            className="px-pad-btn"
+            className="px-pad-btn is-crystal-dir"
             aria-label="Pular"
             onPointerDown={(e) => {
               e.preventDefault();
@@ -304,13 +297,17 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             onPointerLeave={() => onBlockHoldP1(false)}
             onPointerCancel={() => onBlockHoldP1(false)}
           >
-            <GothicPixelIcon kind="shield" size={14} />
+            <GothicPixelIcon kind="shield" size={18} />
             <span className="px-pad-sub">DEF</span>
           </button>
         </div>
 
-        {/* Canto Inferior Direito: Action Bar Bronze/Ametista — DASH + 3 ESPECIAIS + ATK/CARGA */}
+        {/* Barra Esculpida de Skills (Ref. ACTION & SKILL BARS com gema ametista no topo!) */}
         <div className="hud-skill-deck">
+          <div className="hud-deck-crown" aria-hidden="true">
+            <GothicGem color="amethyst" size={13} />
+          </div>
+
           <button
             type="button"
             className="px-skill-btn is-dash"
@@ -340,7 +337,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                 className={`px-skill-btn ${
                   snapshot.p1.overdriveReady && cd <= 0.05 ? 'is-overdrive-btn' : ''
                 }`}
-                style={{ borderColor: cd <= 0.05 ? sp.primaryColor : '#5e5078' }}
+                style={{ borderColor: cd <= 0.05 ? sp.primaryColor : '#694d26' }}
                 onPointerDown={(e) => {
                   e.preventDefault();
                   onActionP1(actionName);

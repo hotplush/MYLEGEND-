@@ -12,6 +12,12 @@ import { CHARACTERS_DB } from '../data/charactersDb';
 import { PixelCombatEngine } from '../engine/combatEngine';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../renderer/pixelArenaRenderer';
 import { ArcadeHud } from '../components/pixel-ui/ArcadeHud';
+import {
+  GothicBannerCrest,
+  GothicDivider,
+  GothicHexButton,
+  GothicPanel,
+} from '../components/pixel-ui/GothicChrome';
 import { soundEngine } from '../audio/soundEngine';
 
 interface CombatSceneProps {
@@ -264,155 +270,151 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         onCycleTrainingFighter={onCycleTrainingFighter}
       />
 
-      {/* PAUSE MENU INSTANTÂNEO (Resume padrão + Áudio + Háptico + Acessibilidade + Bateria) */}
+      {/* PAUSE MENU ESCULPIDO (Resume padrão + Áudio + Háptico + Acessibilidade + Bateria) */}
       {paused && !snapshot.outcome && (
         <div className="outcome-backdrop">
-          <div className="goth-window goth-modal pause-modal">
-            <h2 className="font-arcade goth-modal-title">JOGO PAUSADO</h2>
+          <div className="goth-modal-wrap">
+            <GothicBannerCrest title="JOGO PAUSADO" size="header" />
+            <GothicPanel className="goth-modal pause-modal" cornerSize={26}>
+              <GothicHexButton
+                variant="gold"
+                size="lg"
+                onClick={() => {
+                  soundEngine.playUiConfirm();
+                  togglePause();
+                }}
+              >
+                ▶ RETOMAR LUTA
+              </GothicHexButton>
 
-            <button
-              type="button"
-              className="goth-btn is-confirm-gold"
-              style={{ marginTop: '10px' }}
-              onClick={() => {
-                soundEngine.playUiConfirm();
-                togglePause();
-              }}
-            >
-              ▶ RETOMAR LUTA
-            </button>
+              <div className="pause-settings-grid">
+                <button
+                  type="button"
+                  className={`goth-mini-pill ${bgmOn ? 'is-active' : ''}`}
+                  onClick={() => setBgmOn(soundEngine.toggleBgm())}
+                >
+                  BGM: {bgmOn ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  className={`goth-mini-pill ${!sfxMuted ? 'is-active' : ''}`}
+                  onClick={() => setSfxMuted(soundEngine.toggleMute())}
+                >
+                  SFX: {sfxMuted ? 'OFF' : 'ON'}
+                </button>
+                <button
+                  type="button"
+                  className={`goth-mini-pill ${hapticsOn ? 'is-active' : ''}`}
+                  onClick={() => setHapticsOn(soundEngine.toggleHaptics())}
+                >
+                  VIBRA: {hapticsOn ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  className={`goth-mini-pill ${shakeOn ? 'is-active' : ''}`}
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    setShakeOn((prev) => {
+                      const next = !prev;
+                      engineRef.current?.setScreenShakeEnabled(next);
+                      return next;
+                    });
+                  }}
+                >
+                  SHAKE: {shakeOn ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  className={`goth-mini-pill ${lowFxOn ? 'is-active' : ''}`}
+                  style={{ gridColumn: 'span 2' }}
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    setLowFxOn((prev) => {
+                      const next = !prev;
+                      engineRef.current?.setLowFxMode(next);
+                      return next;
+                    });
+                  }}
+                >
+                  MODO LEVE (BATERIA): {lowFxOn ? 'ATIVADO' : 'NORMAL'}
+                </button>
+              </div>
 
-            <div className="pause-settings-grid">
-              <button
-                type="button"
-                className={`goth-mini-pill ${bgmOn ? 'is-active' : ''}`}
-                onClick={() => setBgmOn(soundEngine.toggleBgm())}
-              >
-                BGM: {bgmOn ? 'ON' : 'OFF'}
-              </button>
-              <button
-                type="button"
-                className={`goth-mini-pill ${!sfxMuted ? 'is-active' : ''}`}
-                onClick={() => setSfxMuted(soundEngine.toggleMute())}
-              >
-                SFX: {sfxMuted ? 'OFF' : 'ON'}
-              </button>
-              <button
-                type="button"
-                className={`goth-mini-pill ${hapticsOn ? 'is-active' : ''}`}
-                onClick={() => setHapticsOn(soundEngine.toggleHaptics())}
-              >
-                VIBRA: {hapticsOn ? 'ON' : 'OFF'}
-              </button>
-              <button
-                type="button"
-                className={`goth-mini-pill ${shakeOn ? 'is-active' : ''}`}
-                onClick={() => {
-                  soundEngine.playUiClick();
-                  setShakeOn((prev) => {
-                    const next = !prev;
-                    engineRef.current?.setScreenShakeEnabled(next);
-                    return next;
-                  });
-                }}
-              >
-                SHAKE: {shakeOn ? 'ON' : 'OFF'}
-              </button>
-              <button
-                type="button"
-                className={`goth-mini-pill ${lowFxOn ? 'is-active' : ''}`}
-                style={{ gridColumn: 'span 2' }}
-                onClick={() => {
-                  soundEngine.playUiClick();
-                  setLowFxOn((prev) => {
-                    const next = !prev;
-                    engineRef.current?.setLowFxMode(next);
-                    return next;
-                  });
-                }}
-              >
-                MODO LEVE (BATERIA): {lowFxOn ? 'ATIVADO' : 'NORMAL'}
-              </button>
-            </div>
+              <GothicDivider />
 
-            <div className="goth-modal-actions">
-              <button
-                type="button"
-                className="goth-btn is-obsidian"
-                onClick={() => {
-                  soundEngine.playUiClick();
-                  engineRef.current?.setPaused(false);
-                  onExitToSelect();
-                }}
-              >
-                LUTADORES
-              </button>
-              <button
-                type="button"
-                className="goth-btn is-obsidian"
-                onClick={() => {
-                  soundEngine.playUiClick();
-                  engineRef.current?.setPaused(false);
-                  onExitToTitle();
-                }}
-              >
-                TÍTULO
-              </button>
-            </div>
+              <div className="goth-modal-actions">
+                <GothicHexButton
+                  variant="obsidian"
+                  size="sm"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    engineRef.current?.setPaused(false);
+                    onExitToSelect();
+                  }}
+                >
+                  LUTADORES
+                </GothicHexButton>
+                <GothicHexButton
+                  variant="obsidian"
+                  size="sm"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    engineRef.current?.setPaused(false);
+                    onExitToTitle();
+                  }}
+                >
+                  TÍTULO
+                </GothicHexButton>
+              </div>
+            </GothicPanel>
           </div>
         </div>
       )}
 
       {snapshot.outcome && (
         <div className="outcome-backdrop">
-          <div className="goth-window goth-modal">
-            <h2
-              className="font-arcade goth-modal-title"
-              style={{
-                color: snapshot.outcome.victory ? '#E8C47A' : '#FF3864',
-              }}
-            >
-              {snapshot.outcome.headline}
-            </h2>
-            <p className="font-pixel goth-modal-sub">{snapshot.outcome.detail}</p>
-            <div
-              className="font-arcade tabular-nums"
-              style={{ fontSize: '9.5px', color: '#54FFE8', marginTop: '8px' }}
-            >
-              RANK: {snapshot.outcome.rank} · SCORE: {snapshot.outcome.score}
-            </div>
-            <div className="goth-modal-actions">
-              <button
-                type="button"
-                className="goth-btn is-confirm-gold"
-                onClick={() => {
-                  soundEngine.playUiConfirm();
-                  setRematchId((n) => n + 1);
-                }}
-              >
-                REVANCHE
-              </button>
-              <button
-                type="button"
-                className="goth-btn is-amethyst"
-                onClick={() => {
-                  soundEngine.playUiClick();
-                  onExitToSelect();
-                }}
-              >
-                LUTADORES
-              </button>
-              <button
-                type="button"
-                className="goth-btn is-obsidian"
-                onClick={() => {
-                  soundEngine.playUiClick();
-                  onExitToTitle();
-                }}
-              >
-                TÍTULO
-              </button>
-            </div>
+          <div className="goth-modal-wrap">
+            <GothicBannerCrest
+              title={snapshot.outcome.headline}
+              subtitle={`RANK ${snapshot.outcome.rank} · SCORE ${snapshot.outcome.score}`}
+              size="header"
+            />
+            <GothicPanel className="goth-modal" cornerSize={28}>
+              <p className="font-pixel goth-modal-sub">{snapshot.outcome.detail}</p>
+              <GothicDivider />
+              <div className="goth-modal-actions">
+                <GothicHexButton
+                  variant="gold"
+                  size="md"
+                  onClick={() => {
+                    soundEngine.playUiConfirm();
+                    setRematchId((n) => n + 1);
+                  }}
+                >
+                  REVANCHE
+                </GothicHexButton>
+                <GothicHexButton
+                  variant="amethyst"
+                  size="md"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    onExitToSelect();
+                  }}
+                >
+                  LUTADORES
+                </GothicHexButton>
+                <GothicHexButton
+                  variant="obsidian"
+                  size="md"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    onExitToTitle();
+                  }}
+                >
+                  TÍTULO
+                </GothicHexButton>
+              </div>
+            </GothicPanel>
           </div>
         </div>
       )}
