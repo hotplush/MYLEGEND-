@@ -12,7 +12,7 @@ export type ComboRank = 'D' | 'C' | 'B' | 'A' | 'S' | 'SS';
 
 export type AiProfileId = 'rushdown' | 'zoner' | 'bruiser' | 'boss_multiphase';
 
-export type StatusEffectType = 'burn' | 'slow' | 'stun' | 'superArmor' | 'lifesteal';
+export type StatusEffectType = 'burn' | 'slow' | 'stun' | 'superArmor' | 'lifesteal' | 'poison';
 
 export interface ActiveStatusEffect {
   type: StatusEffectType;
@@ -79,6 +79,12 @@ export type SkillModule =
       characterId: CharacterId;
       duration: number;
       offsetX: number;
+    }
+  | {
+      kind: 'screen_smoke';
+      duration: number;
+      color: string;
+      dps: number;
     };
 
 export interface ExpansionPackSpec {
@@ -117,6 +123,7 @@ export type CharacterId =
   | 'neon_crab'
   | 'soul_reaper'
   | 'musg'
+  | 'curupira'
   | 'crab_drone'
   | 'obsidian_titan';
 

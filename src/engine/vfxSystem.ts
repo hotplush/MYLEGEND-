@@ -694,7 +694,7 @@ export class PixelVfxSystem {
     ctx.imageSmoothingEnabled = false;
     const toScreenX = (wx: number) => Math.round(wx - cameraX + LOGICAL_WIDTH * 0.5);
 
-    // 0A. Ground Hazard Zones (suporta sprite-sheet 4x1 real como a Garra do Submundo!)
+    // 0A. Ground Hazard Zones (sem barra retangular feia no chão — apenas sprite animado ou névoa/espinhos pixel-art!)
     for (const h of this.hazards) {
       const sx = toScreenX(h.x);
       const fade = Math.min(1, h.duration / 0.55);
@@ -702,31 +702,18 @@ export class PixelVfxSystem {
 
       ctx.save();
       ctx.imageSmoothingEnabled = false;
-      ctx.globalAlpha = 0.9 * fade;
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(sx - h.radius - 1, GROUND_Y - 3, h.radius * 2 + 2, 8);
-      ctx.fillStyle = h.color;
-      ctx.fillRect(sx - h.radius, GROUND_Y - 2, h.radius * 2, 6);
-      ctx.fillStyle = h.secondaryColor;
-      const wave = Math.round(Math.sin(h.duration * 14) * 4);
-      ctx.fillRect(
-        sx - Math.round(h.radius * 0.7) + wave,
-        GROUND_Y - 1,
-        Math.round(h.radius * 1.2),
-        2
-      );
 
       if (customHazardFrames && customHazardFrames.length > 0) {
         const elapsed = h.maxDuration - h.duration;
         const n = customHazardFrames.length;
         let fIdx = 0;
         if (h.duration <= 0.35 && n >= 4) {
-          fIdx = n - 1; // Quadro final de dissipação
+          fIdx = n - 1;
         } else if (elapsed < 0.24) {
-          fIdx = Math.min(n - 2, Math.floor(elapsed * 12)); // Erupção rápida do chão!
+          fIdx = Math.min(n - 2, Math.floor(elapsed * 12));
         } else {
           const midCount = Math.max(1, n - 2);
-          fIdx = 1 + (Math.floor(elapsed * 8) % midCount); // Pulso ameaçador ativo
+          fIdx = 1 + (Math.floor(elapsed * 8) % midCount);
         }
         const frame = customHazardFrames[Math.min(n - 1, Math.max(0, fIdx))];
         const drawH = Math.max(66, Math.round(h.radius * 1.35));
@@ -739,33 +726,54 @@ export class PixelVfxSystem {
           drawW,
           drawH
         );
+      } else {
+        // Espinhos / névoa tóxica pixel-art orgânica (sem barra horizontal)
+        ctx.globalAlpha = 0.82 * fade;
+        const count = 7;
+        for (let i = 0; i < count; i++) {
+          const ox = Math.round(sx - h.radius * 0.78 + (i / (count - 1)) * h.radius * 1.56);
+          const bob = Math.round(Math.sin(h.duration * 10 + i * 1.7) * 3);
+          const spikeH = 9 + (i % 3) * 4 + bob;
+          ctx.fillStyle = '#090512';
+          ctx.fillRect(ox - 3, GROUND_Y - spikeH - 1, 6, spikeH + 2);
+          ctx.fillStyle = i % 2 === 0 ? h.color : h.secondaryColor;
+          ctx.fillRect(ox - 2, GROUND_Y - spikeH, 4, spikeH);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(ox - 1, GROUND_Y - spikeH + 1, 2, 2);
+        }
       }
       ctx.restore();
     }
 
-    // 0B. Erupções Telegrafadas & Ativas
+    // 0B. Erupções Telegrafadas & Ativas (Chamas pixeladas escalonadas, sem bloco reto!)
     for (const er of this.eruptions) {
       const sx = toScreenX(er.x);
       if (er.telegraphTimer > 0) {
         const blink = Math.floor(er.telegraphTimer * 14) % 2 === 0;
         ctx.fillStyle = blink ? '#FF3864' : '#FFD166';
-        ctx.fillRect(sx - er.radius, GROUND_Y - 2, er.radius * 2, 4);
+        for (let px = -er.radius + 4; px <= er.radius - 4; px += 8) {
+          ctx.fillRect(sx + px - 2, GROUND_Y - 2, 4, 3);
+        }
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(sx - 2, GROUND_Y - 14, 4, 8);
         ctx.fillRect(sx - 2, GROUND_Y - 4, 4, 2);
       } else {
-        ctx.fillStyle = '#000000';
-        ctx.fillRect(sx - er.radius - 1, GROUND_Y - 108, er.radius * 2 + 2, 110);
-        ctx.fillStyle = '#FF4500';
-        ctx.fillRect(sx - er.radius, GROUND_Y - 106, er.radius * 2, 108);
-        ctx.fillStyle = '#FFD166';
-        ctx.fillRect(sx - Math.round(er.radius * 0.55), GROUND_Y - 102, Math.round(er.radius * 1.1), 104);
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(sx - 4, GROUND_Y - 96, 8, 98);
+        const layers = [
+          { w: er.radius * 1.5, h: 46, col: '#9B1B00' },
+          { w: er.radius * 1.15, h: 78, col: '#FF4500' },
+          { w: er.radius * 0.7, h: 102, col: '#FFD166' },
+          { w: 8, h: 112, col: '#FFFFFF' },
+        ];
+        layers.forEach((ly, idx) => {
+          const jitter = Math.round(Math.sin(er.activeTimer * 40 + idx) * 2);
+          const rw = Math.max(4, Math.round(ly.w));
+          ctx.fillStyle = ly.col;
+          ctx.fillRect(sx - Math.round(rw * 0.5) + jitter, GROUND_Y - ly.h, rw, ly.h);
+        });
       }
     }
 
-    // 0C. Cristais Destrutíveis da Arena
+    // 0C. Cristais Destrutíveis da Arena (sem barra flutuante; pisca branco no impacto)
     for (const c of this.crystals) {
       const sx = toScreenX(c.x);
       const sy = GROUND_Y;
@@ -778,14 +786,6 @@ export class PixelVfxSystem {
       ctx.fillRect(sx - 2, sy - 32, 4, 4);
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(sx - 4, sy - 24, 3, 10);
-      // Mini barra de vida do cristal
-      if (c.hp < c.maxHp) {
-        const bw = 20;
-        ctx.fillStyle = '#000000';
-        ctx.fillRect(sx - 10, sy - 38, bw, 4);
-        ctx.fillStyle = c.color;
-        ctx.fillRect(sx - 9, sy - 37, Math.round((bw - 2) * Math.max(0, c.hp / c.maxHp)), 2);
-      }
     }
 
     // 1. Loot Drops
@@ -818,7 +818,7 @@ export class PixelVfxSystem {
       }
     }
 
-    // 2. Beams
+    // 2. Beams & Ondas de Choque Pixel-Art (tapered crescents / stepped shockwaves, ZERO blocos retangulares!)
     for (const b of this.beams) {
       const progress = b.timer / b.duration;
       const sx = toScreenX(b.x);
@@ -826,21 +826,26 @@ export class PixelVfxSystem {
 
       if (b.kind === 'obsidian_nova' || b.kind === 'abyssal_slam') {
         const curR = Math.round(b.length * (0.28 + progress * 0.8));
-        const ringH = Math.max(8, Math.round(b.thickness * (1 - progress * 0.65)));
-        ctx.fillStyle = b.primaryColor;
-        ctx.fillRect(sx - curR, sy - Math.round(ringH * 0.5), curR * 2, ringH);
-        ctx.fillStyle = b.secondaryColor;
-        ctx.fillRect(
-          sx - Math.round(curR * 0.72),
-          sy - Math.round(ringH * 0.3),
-          Math.round(curR * 1.44),
-          Math.max(4, Math.round(ringH * 0.6))
-        );
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(sx - Math.round(curR * 0.35), sy - 2, Math.round(curR * 0.7), 4);
-        ctx.fillStyle = b.primaryColor;
-        ctx.fillRect(sx - curR, GROUND_Y - ringH - 10, 6, ringH + 10);
-        ctx.fillRect(sx + curR - 6, GROUND_Y - ringH - 10, 6, ringH + 10);
+        const fade = Math.max(0, 1 - progress * 0.78);
+        ctx.save();
+        ctx.globalAlpha = fade;
+        // Ondas de choque pixeladas em leque / pilares escalonados (sem barra horizontal dura!)
+        const pillars = 7;
+        for (let p = 0; p < pillars; p++) {
+          const t = p / (pillars - 1) - 0.5;
+          const px = Math.round(sx + t * curR * 1.85);
+          const arch = 1 - Math.abs(t) * 1.3;
+          const ph = Math.max(8, Math.round((b.thickness + 18) * arch * (1 - progress * 0.45)));
+          ctx.fillStyle = '#090512';
+          ctx.fillRect(px - 4, GROUND_Y - ph - 2, 8, ph + 2);
+          ctx.fillStyle = b.primaryColor;
+          ctx.fillRect(px - 3, GROUND_Y - ph, 6, ph);
+          ctx.fillStyle = b.secondaryColor;
+          ctx.fillRect(px - 2, GROUND_Y - Math.round(ph * 0.72), 4, Math.round(ph * 0.55));
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(px - 1, GROUND_Y - ph + 2, 2, 4);
+        }
+        ctx.restore();
       } else {
         const len = Math.round(b.length * Math.min(1, progress * 5.5));
         const beamFrames = b.beamVfxSrc ? spriteNormalizer.getBeamVfx(b.beamVfxSrc) : null;
@@ -853,23 +858,28 @@ export class PixelVfxSystem {
           ctx.translate(sx, sy);
           ctx.scale(b.facing, 1);
           ctx.drawImage(frame, 0, -Math.round(pulseH * 0.5), len, pulseH);
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(-4, -5, 10, 10);
           ctx.restore();
         } else {
+          // Feixe pixelado orgânico com ponta chanfrada + segmentos de energia pulsantes
           const pulse = Math.sin(progress * Math.PI);
           const hOuter = Math.max(4, Math.round(b.thickness * pulse));
-          const hMid = Math.max(2, Math.round(hOuter * 0.62));
-          const hCore = Math.max(2, Math.round(hOuter * 0.28));
-          const bx = b.facing === 1 ? sx : sx - len;
-          ctx.fillStyle = '#000000';
-          ctx.fillRect(bx, sy - Math.round(hOuter * 0.5) - 1, len, hOuter + 2);
-          ctx.fillStyle = b.primaryColor;
-          ctx.fillRect(bx, sy - Math.round(hOuter * 0.5), len, hOuter);
-          ctx.fillStyle = b.secondaryColor;
-          ctx.fillRect(bx, sy - Math.round(hMid * 0.5), len, hMid);
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(bx, sy - Math.round(hCore * 0.5), len, hCore);
+          const hMid = Math.max(2, Math.round(hOuter * 0.58));
+          const hCore = Math.max(2, Math.round(hOuter * 0.26));
+          const stepW = 14;
+          for (let dx = 0; dx < len; dx += stepW) {
+            const taper = dx > len - 32 ? 0.55 : dx < 18 ? 0.75 : 1;
+            const waveY = Math.round(Math.sin(dx * 0.14 - b.timer * 32) * 2);
+            const px = b.facing === 1 ? sx + dx : sx - dx - stepW;
+            const oh = Math.max(2, Math.round(hOuter * taper));
+            const mh = Math.max(2, Math.round(hMid * taper));
+            const ch = Math.max(1, Math.round(hCore * taper));
+            ctx.fillStyle = b.primaryColor;
+            ctx.fillRect(px, sy + waveY - Math.round(oh * 0.5), stepW - 1, oh);
+            ctx.fillStyle = b.secondaryColor;
+            ctx.fillRect(px, sy + waveY - Math.round(mh * 0.5), stepW - 1, mh);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(px, sy + waveY - Math.round(ch * 0.5), stepW - 1, ch);
+          }
         }
       }
     }

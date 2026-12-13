@@ -56,14 +56,6 @@ const DIFFICULTY_TUNING: Record<
   insane: { enemyHpMult: 1.4, enemyDmgMult: 1.28, aiThinkScale: 0.72 },
 };
 
-const STATUS_BADGE_STYLE: Record<StatusEffectType, { label: string; bg: string; fg: string }> = {
-  burn: { label: 'BURN', bg: '#E63900', fg: '#FFF2B2' },
-  slow: { label: 'SLOW', bg: '#0E7C94', fg: '#D4FFFF' },
-  stun: { label: 'STUN', bg: '#D4A000', fg: '#14081F' },
-  superArmor: { label: 'ARMOR', bg: '#7A5412', fg: '#FFE066' },
-  lifesteal: { label: 'DRAIN', bg: '#9E1B5E', fg: '#FFB8EC' },
-};
-
 interface BufferedInput {
   moveX: number;
   jump: number;
@@ -166,9 +158,13 @@ export class PixelCombatEngine {
   private bossIntroTitle = '';
   private activeOverdriveCast = new Set<string>();
 
-  // Eventos ambientais (STAGE_HAZARDS)
+  // Eventos ambientais (STAGE_HAZARDS) + Fumaça em Tela Cheia + Foley
   private loadedHazardTheme: ArenaTheme | null = null;
   private eruptionTimer = 5.0;
+  private screenSmokeTimer = 0;
+  private screenSmokeMax = 1;
+  private screenSmokeColor = '#2EE86B';
+  private footstepTimer = 0;
 
   // Telemetria Sandbox / Treino (TEST_ARENA)
   private trainingLastHit = 0;
@@ -253,6 +249,7 @@ export class PixelCombatEngine {
 
   private setupStageHazards(theme: ArenaTheme): void {
     this.loadedHazardTheme = theme;
+    soundEngine.setBiomeTheme(theme);
     const cfg = STAGE_HAZARDS[theme];
     this.vfx.crystals = [];
     this.vfx.eruptions = [];
@@ -747,8 +744,11 @@ export class PixelCombatEngine {
     );
 
     this.decayAfterimages(dt);
+    if (this.screenSmokeTimer > 0) {
+      this.screenSmokeTimer = Math.max(0, this.screenSmokeTimer - dt);
+    }
 
-    // Câmera Dinâmica (com Zoom Suave 1v1 quando os lutadores se afastam!)
+    // Câmera Dinâmica (Zoom IN cinematográfico em Ultimates/SlowMo/Carga + Zoom OUT em 1v1 afastado!)
     const targetCamX =
       (this.config.mode === 'fight' || this.config.mode === 'training') && this.enemies[0]
         ? (this.p1.x + this.enemies[0].x) * 0.5
@@ -760,13 +760,17 @@ export class PixelCombatEngine {
     this.cameraX += (clampedCam - this.cameraX) * Math.min(1, dt * 7.5);
 
     let targetZoom = 1.0;
-    if (this.config.mode === 'fight' && this.enemies[0]) {
+    if (this.superFlashFrames > 0 || this.slowMoTimer > 0) {
+      targetZoom = 1.15;
+    } else if (this.p1.state === 'heavy' || this.p1.state === 'special3') {
+      targetZoom = 1.09;
+    } else if (this.config.mode === 'fight' && this.enemies[0]) {
       const sep = Math.abs(this.p1.x - this.enemies[0].x);
       if (sep > 260) {
         targetZoom = Math.max(0.86, 1 - ((sep - 260) / 360) * 0.14);
       }
     }
-    this.cameraZoom += (targetZoom - this.cameraZoom) * Math.min(1, dt * 5.0);
+    this.cameraZoom += (targetZoom - this.cameraZoom) * Math.min(1, dt * 6.0);
 
     this.checkOutcome();
 
@@ -1227,6 +1231,20 @@ export class PixelCombatEngine {
         this.allies.push(summon);
         this.vfx.spawnBurst(sx, -24, move.primaryColor, '#FFFFFF', 12);
         this.vfx.spawnDamageNumber(sx, -56, 'INVOCAÇÃO!', '#FF9AE2');
+      } else if (mod.kind === 'screen_smoke') {
+        this.screenSmokeTimer = mod.duration;
+        this.screenSmokeMax = mod.duration;
+        this.screenSmokeColor = mod.color;
+        for (const t of targets) {
+          if (t.state === 'death') continue;
+          this.applyStatusEffect(t, 'poison', mod.duration, mod.dps);
+          this.vfx.spawnBurst(Math.round(t.x), Math.round(t.y - 28), mod.color, '#D6FFE3', 10);
+        }
+      } else if (mod.kind === 'status_effect' && mod.target === 'enemy') {
+        for (const t of targets) {
+          if (t.state === 'death') continue;
+          this.applyStatusEffect(t, mod.effect, mod.duration, mod.power ?? 12);
+        }
       }
     }
   }
@@ -1264,15 +1282,20 @@ export class PixelCombatEngine {
     for (let i = actor.statuses.length - 1; i >= 0; i--) {
       const st = actor.statuses[i];
       st.remaining -= dt;
-      if (st.type === 'burn' && actor.state !== 'death') {
+      if ((st.type === 'burn' || st.type === 'poison') && actor.state !== 'death') {
         st.tickTimer -= dt;
         if (st.tickTimer <= 0) {
           st.tickTimer = 0.6;
-          const burnDmg = Math.max(6, Math.round(st.power));
+          const dotDmg = Math.max(6, Math.round(st.power));
           actor.hp = actor.isTrainingDummy
-            ? Math.max(1, actor.hp - burnDmg)
-            : Math.max(0, actor.hp - burnDmg);
-          this.vfx.spawnDamageNumber(actor.x, actor.y - 52, `🔥${burnDmg}`, '#FF6E0F');
+            ? Math.max(1, actor.hp - dotDmg)
+            : Math.max(0, actor.hp - dotDmg);
+          this.vfx.spawnDamageNumber(
+            actor.x,
+            actor.y - 52,
+            `${st.type === 'poison' ? '☠' : '🔥'}${dotDmg}`,
+            st.type === 'poison' ? '#3BFF6F' : '#FF6E0F'
+          );
           if (!actor.isTrainingDummy && actor.hp <= 0) {
             this.setActorState(actor, 'death', true);
           }
@@ -1317,9 +1340,19 @@ export class PixelCombatEngine {
         actor.vx *= 0.35;
         this.setActorState(actor, actor.y < 0 ? 'jump' : 'idle');
       }
-    } else if (actor.state === 'run') {
-      actor.afterimageCounter += 1;
-      if (actor.afterimageCounter % 6 === 0) this.pushAfterimage(actor);
+    } else if (actor.state === 'run' || actor.state === 'walk') {
+      if (actor.state === 'run') {
+        actor.afterimageCounter += 1;
+        if (actor.afterimageCounter % 6 === 0) this.pushAfterimage(actor);
+      }
+      if (actor.team === 'p1') {
+        this.footstepTimer -= dt;
+        if (this.footstepTimer <= 0) {
+          this.footstepTimer = actor.state === 'run' ? 0.21 : 0.34;
+          const isHeavy = CHARACTERS_DB[actor.characterId].sizeTier === 'boss' || actor.characterId === 'lava_knight';
+          soundEngine.playFootstep(isHeavy, this.getSpatialPan(actor.x));
+        }
+      }
     } else if (
       actor.state === 'attack' ||
       actor.state === 'heavy' ||
@@ -1343,7 +1376,6 @@ export class PixelCombatEngine {
     while (actor.frameTimer >= stepSec) {
       actor.frameTimer -= stepSec;
       if (actor.state === 'block' && actor.isBlocking) {
-        // Segura a postura de guarda (Q0-Q1); se houve parry recente (Q2-Q3), avança o clarão!
         if (actor.frameIndex >= 2) {
           actor.frameIndex = Math.min(totalFrames - 1, actor.frameIndex + 1);
         } else {
@@ -1416,6 +1448,13 @@ export class PixelCombatEngine {
       if (actor.y >= 0) {
         actor.y = 0;
         actor.vy = 0;
+        if (prevY < -6) {
+          const isHeavy = CHARACTERS_DB[actor.characterId].sizeTier === 'boss' || actor.characterId === 'lava_knight';
+          soundEngine.playLand(isHeavy, this.getSpatialPan(actor.x));
+          if (!this.lowFxMode) {
+            this.vfx.spawnBurst(Math.round(actor.x), -2, '#A89BC4', '#E6DCF8', isHeavy ? 7 : 4);
+          }
+        }
         if (actor.state === 'jump') this.setActorState(actor, 'idle');
       }
     }
@@ -1994,6 +2033,27 @@ export class PixelCombatEngine {
       }
     }
 
+    if (this.screenSmokeTimer > 0) {
+      const smokeAlpha = Math.min(0.46, (this.screenSmokeTimer / Math.max(0.1, this.screenSmokeMax)) * 0.65);
+      ctx.save();
+      ctx.globalAlpha = smokeAlpha;
+      ctx.fillStyle = '#0D331B';
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+      // Textura de fumaça pixelada 32-bit em movimento na tela toda!
+      const driftX = Math.round((this.matchSeconds * 42) % 32);
+      const driftY = Math.round(Math.sin(this.matchSeconds * 3.5) * 8);
+      ctx.fillStyle = this.screenSmokeColor;
+      for (let sy = -16; sy < LOGICAL_HEIGHT + 16; sy += 24) {
+        for (let sx = -32; sx < LOGICAL_WIDTH + 32; sx += 32) {
+          const px = sx + driftX + ((sy / 24) % 2 === 0 ? 12 : 0);
+          const py = sy + driftY;
+          ctx.fillRect(px, py, 16, 8);
+          ctx.fillRect(px + 6, py - 4, 8, 14);
+        }
+      }
+      ctx.restore();
+    }
+
     if (this.koFlashFrames > 0) {
       ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
       ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
@@ -2045,6 +2105,40 @@ export class PixelCombatEngine {
     const sx = Math.round(actor.x - camInt + LOGICAL_WIDTH * 0.5);
     const sy = Math.round(GROUND_Y + actor.y);
 
+    const palFrame =
+      spriteNormalizer.getPalettedFrame(
+        actor.characterId,
+        actor.state,
+        actor.frameIndex,
+        actor.palette
+      ) ?? frame.canvas;
+
+    // 1. Shader de Motion Blur Direcional (arrasto multi-tap em alta velocidade / dash / heavy)
+    if (!this.lowFxMode && (Math.abs(actor.vx) >= 210 || actor.state === 'dash' || actor.state === 'heavy')) {
+      const blurDir = actor.vx !== 0 ? (actor.vx > 0 ? -1 : 1) : -actor.facing;
+      const spec = CHARACTERS_DB[actor.characterId];
+      const blurTint = spriteNormalizer.getTintedAfterimage(
+        actor.characterId,
+        actor.state,
+        actor.frameIndex,
+        spec.afterimageColor
+      );
+      if (blurTint) {
+        [
+          { dist: 5, alpha: 0.28 },
+          { dist: 10, alpha: 0.14 },
+        ].forEach((tap) => {
+          ctx.save();
+          ctx.imageSmoothingEnabled = false;
+          ctx.globalAlpha = tap.alpha;
+          ctx.translate(sx + blurDir * tap.dist, sy);
+          ctx.scale(actor.facing, 1);
+          ctx.drawImage(blurTint, -frame.anchorOffsetX, -frame.anchorOffsetY);
+          ctx.restore();
+        });
+      }
+    }
+
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.translate(sx, sy);
@@ -2054,90 +2148,63 @@ export class PixelCombatEngine {
       ctx.globalAlpha = 0.55;
     }
 
-    const palFrame =
-      spriteNormalizer.getPalettedFrame(
-        actor.characterId,
-        actor.state,
-        actor.frameIndex,
-        actor.palette
-      ) ?? frame.canvas;
     const imgToDraw = actor.hitFlashFrames > 0 ? frame.whiteFlashCanvas : palFrame;
     ctx.drawImage(imgToDraw, -frame.anchorOffsetX, -frame.anchorOffsetY);
-    ctx.restore();
 
-    // Escudo Pixelado de Bloqueio / Janela de Parry!
-    if (actor.isBlocking && actor.state !== 'death') {
-      const isParryHot = actor.parryWindowFrames > 0;
-      const shX = sx + actor.facing * 20;
-      const shY = sy - 48;
-      ctx.fillStyle = isParryHot ? '#FFFFFF' : '#54FFE8';
-      ctx.fillRect(shX - 2, shY, 4, 42);
-      ctx.strokeStyle = isParryHot ? '#FFD966' : '#0E7C94';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(shX - 4, shY - 2, 8, 46);
-    }
-
-    // Barra e aura diegética de Golpe Carregado (Socão)
-    if (actor.chargeTime >= CHARGE_START_SEC && actor.state !== 'death') {
+    // 2. Filtro Iluminado estilo Mega Man X direto no sprite ao carregar golpe! (ZERO caixas/barras!)
+    if (actor.chargeTime >= CHARGE_START_SEC && actor.state !== 'death' && actor.hitFlashFrames === 0) {
       const cRatio = Math.min(
         1,
         (actor.chargeTime - CHARGE_START_SEC) / (CHARGE_MAX_SEC - CHARGE_START_SEC)
       );
       const isMax = cRatio >= 1;
-      const bw = 34;
-      const bh = 4;
-      const bx = Math.round(sx - bw * 0.5);
-      const by = Math.round(sy - frame.anchorOffsetY - 12);
+      const blinkOn = Math.floor(this.matchSeconds * (isMax ? 26 : 16)) % 2 === 0;
+      if (blinkOn) {
+        const glowColor = isMax ? '#66F6FF' : cRatio > 0.55 ? '#FFE066' : '#FF922B';
+        const chargeTint = spriteNormalizer.getTintedAfterimage(
+          actor.characterId,
+          actor.state,
+          actor.frameIndex,
+          glowColor
+        );
+        if (chargeTint) {
+          ctx.globalAlpha = isMax ? 0.62 : 0.44;
+          ctx.drawImage(chargeTint, -frame.anchorOffsetX, -frame.anchorOffsetY);
+        }
+      }
+    }
 
-      const pulse = Math.round(Math.sin(this.matchSeconds * 28) * 2);
-      ctx.strokeStyle = isMax ? '#54FFE8' : '#FFD966';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(
-        sx - 18 - pulse,
-        sy - Math.round(frame.anchorOffsetY * 0.9) - pulse,
-        36 + pulse * 2,
-        Math.round(frame.anchorOffsetY * 0.9) + pulse
+    // 3. Pisca em Verde Tóxico no próprio sprite quando envenenado (Névoa do Curupira / Lodo)
+    const isPoisoned = actor.statuses.some((s) => s.type === 'poison');
+    if (isPoisoned && actor.state !== 'death' && actor.hitFlashFrames === 0) {
+      if (Math.floor(this.matchSeconds * 14) % 2 === 0) {
+        const poisonTint = spriteNormalizer.getTintedAfterimage(
+          actor.characterId,
+          actor.state,
+          actor.frameIndex,
+          '#3BFF6F'
+        );
+        if (poisonTint) {
+          ctx.globalAlpha = 0.58;
+          ctx.drawImage(poisonTint, -frame.anchorOffsetX, -frame.anchorOffsetY);
+        }
+      }
+    }
+
+    // 4. Brilho sutil de Parry no próprio sprite ao defender (sem barra vertical feia!)
+    if (actor.isBlocking && actor.state !== 'death' && actor.parryWindowFrames > 0) {
+      const parryTint = spriteNormalizer.getTintedAfterimage(
+        actor.characterId,
+        actor.state,
+        actor.frameIndex,
+        '#7CF9FF'
       );
-
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
-      ctx.fillStyle = '#1E1233';
-      ctx.fillRect(bx, by, bw, bh);
-      ctx.fillStyle = isMax ? '#54FFE8' : cRatio > 0.55 ? '#FFD966' : '#FF8C00';
-      ctx.fillRect(bx, by, Math.round(bw * cRatio), bh);
+      if (parryTint) {
+        ctx.globalAlpha = 0.45;
+        ctx.drawImage(parryTint, -frame.anchorOffsetX, -frame.anchorOffsetY);
+      }
     }
 
-    // Indicadores Visuais Pixelados de Status Effects (BURN, SLOW, STUN, ARMOR, DRAIN)
-    if (actor.statuses.length > 0 && actor.state !== 'death') {
-      ctx.font = 'bold 6px "Press Start 2P", monospace';
-      ctx.textAlign = 'center';
-      actor.statuses.slice(0, 2).forEach((st, idx) => {
-        const badge = STATUS_BADGE_STYLE[st.type];
-        const bx = sx;
-        const by = Math.round(sy - frame.anchorOffsetY - 18 - idx * 10);
-        ctx.fillStyle = '#000000';
-        ctx.fillRect(bx - 17, by - 7, 34, 9);
-        ctx.fillStyle = badge.bg;
-        ctx.fillRect(bx - 16, by - 6, 32, 7);
-        ctx.fillStyle = badge.fg;
-        ctx.fillText(badge.label, bx, by);
-      });
-      ctx.textAlign = 'start';
-    }
-
-    if (this.config.mode === 'horde' && actor.team === 'p2' && actor.hp > 0) {
-      const bw = actor.isBoss ? 50 : 28;
-      const bh = actor.isBoss ? 5 : 4;
-      const bx = Math.round(sx - bw * 0.5);
-      const by = Math.round(sy - frame.anchorOffsetY - 8);
-      const ratio = Math.max(0, Math.min(1, actor.hp / actor.maxHp));
-
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
-      ctx.fillStyle = '#2B1420';
-      ctx.fillRect(bx, by, bw, bh);
-      ctx.fillStyle = actor.isBoss ? '#FF2A9D' : '#FF4E78';
-      ctx.fillRect(bx, by, Math.round(bw * ratio), bh);
-    }
+    ctx.restore();
   }
 }

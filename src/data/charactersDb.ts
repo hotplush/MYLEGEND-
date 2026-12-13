@@ -132,6 +132,29 @@ function buildRealMusgSheets(): Record<AnimationState, SpriteSheetSpec> {
 }
 
 /**
+ * Fichas base do CURUPIRA (`public/sprites/curupira/curupira_idle.png`)
+ * Prontas para receber folhas 4x1 dedicadas quando geradas via Flow.
+ */
+function buildCurupiraSheets(): Record<AnimationState, SpriteSheetSpec> {
+  const base = './sprites/curupira/curupira_idle.png';
+  return {
+    idle: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.idle, loop: true },
+    walk: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.walk, loop: true },
+    run: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.run, loop: true },
+    jump: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.jump, loop: false },
+    attack: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.attack, loop: false, triggerFrame: 0 },
+    heavy: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.heavy, loop: false, triggerFrame: 0 },
+    block: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.block, loop: false },
+    dash: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.dash, loop: false },
+    special1: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.special1, loop: false, triggerFrame: 0 },
+    special2: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.special2, loop: false, triggerFrame: 0 },
+    special3: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.special3, loop: false, triggerFrame: 0 },
+    hit: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.hit, loop: false },
+    death: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.death, loop: false },
+  };
+}
+
+/**
  * ============================================================================
  * CHARACTERS_DB — REGISTRO DECLARATIVO DE PERSONAGENS, MONSTROS E CHEFES
  * ============================================================================
@@ -437,6 +460,120 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
             vfxRows: 1,
             vfxFrames: 4,
           },
+        ],
+      },
+    ],
+  },
+
+  /**
+   * CURUPIRA — LOTE 02 (CYBER-ARCANO) — GUARDIÃO DA MATA COM PÉS INVERTIDOS
+   */
+  curupira: {
+    id: 'curupira',
+    name: 'CURUPIRA',
+    shortCode: 'CURUPIRA',
+    title: 'ESPÍRITO DA FLORESTA ANCESTRAL',
+    lore: 'Entidade mística das matas com pés voltados para trás e máscara ritual. Arremessa inimigos para longe, dispara lanças em linha reta e envolve a arena em fumaça venenosa.',
+    portraitSrc: './sprites/curupira/curupira_portrait.png',
+    qualityTag: 'LENDA · LOTE 02',
+    playable: true,
+    sizeTier: 'hero',
+    targetHeight: 74,
+    aiProfile: 'rushdown',
+    primaryColor: '#FF7A18',
+    secondaryColor: '#FFD166',
+    afterimageColor: '#FF5A1F',
+    baseHp: 1000,
+    walkSpeed: 96,
+    runSpeed: 204,
+    jumpVelocity: -322,
+    dashSpeed: 430,
+    dashDuration: 0.16,
+    dashCooldown: 0.64,
+    attackDamage: 66,
+    attackRange: 64,
+    attackKnockback: 102,
+    statsDisplay: { atk: 86, spd: 96, rng: 88, spc: 94 },
+    sheets: buildCurupiraSheets(),
+    specials: [
+      {
+        id: 'special1',
+        keyHint: 'K',
+        name: 'EMPURRÃO DA MATA',
+        shortLabel: 'EMPURRÃO',
+        description: 'Golpe cinético ancestral que dá dano alto e arremessa o inimigo para longe na arena!',
+        cooldown: 2.7,
+        energyCost: 18,
+        damage: 118,
+        knockbackX: 310,
+        knockbackY: -125,
+        hitstunFrames: 18,
+        vfxKind: 'eruption_wave',
+        muzzleOffsetX: 30,
+        muzzleOffsetY: -28,
+        primaryColor: '#FF7A18',
+        secondaryColor: '#FFE082',
+        lungeSpeed: 165,
+        armorBreak: true,
+        modules: [
+          { kind: 'melee_launcher', range: 92, knockup: -125, armorBreak: true },
+        ],
+      },
+      {
+        id: 'special2',
+        keyHint: 'L',
+        name: 'LANÇA RITUAL',
+        shortLabel: 'LANÇA',
+        description: 'Invoca uma lança tribal flamejante e a arremessa em linha reta perfurando o alvo.',
+        cooldown: 3.4,
+        energyCost: 22,
+        damage: 128,
+        knockbackX: 165,
+        knockbackY: -55,
+        hitstunFrames: 14,
+        vfxKind: 'crescent_wave',
+        beamVfxSrc: './sprites/curupira/curupira_vfx_spear.png',
+        vfxCols: 4,
+        vfxRows: 1,
+        vfxFrames: 4,
+        muzzleOffsetX: 28,
+        muzzleOffsetY: -34,
+        primaryColor: '#FF7A18',
+        secondaryColor: '#FFE8A3',
+        modules: [
+          {
+            kind: 'projectile',
+            trajectory: 'straight',
+            speed: 370,
+            piercing: true,
+            beamVfxSrc: './sprites/curupira/curupira_vfx_spear.png',
+            vfxCols: 4,
+            vfxRows: 1,
+            vfxFrames: 4,
+          },
+        ],
+      },
+      {
+        id: 'special3',
+        keyHint: 'U',
+        name: 'NÉVOA DO CURUPIRA',
+        shortLabel: 'FUMAÇA',
+        description: 'Bomba de fumaça que cobre a tela toda com textura tóxica; inimigos piscam em verde recebendo dano contínuo!',
+        cooldown: 7.5,
+        energyCost: 44,
+        damage: 140,
+        knockbackX: 140,
+        knockbackY: -95,
+        hitstunFrames: 16,
+        vfxKind: 'obsidian_nova',
+        muzzleOffsetX: 18,
+        muzzleOffsetY: -32,
+        primaryColor: '#3BFF6F',
+        secondaryColor: '#D6FFE3',
+        armorBreak: true,
+        modules: [
+          { kind: 'screen_smoke', duration: 4.5, color: '#2EE86B', dps: 36 },
+          { kind: 'status_effect', effect: 'poison', target: 'enemy', duration: 4.5, power: 36 },
         ],
       },
     ],

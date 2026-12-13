@@ -38,7 +38,7 @@ export const EXPANSION_PACKS: ExpansionPackSpec[] = [
     bannerAccent: '#54FFE8',
     rowTint: 'rgba(46, 232, 232, 0.16)',
     maxSlots: 5,
-    characterIds: ['soul_reaper', 'musg'],
+    characterIds: ['soul_reaper', 'musg', 'curupira'],
   },
   {
     id: 'stellar_ruins',

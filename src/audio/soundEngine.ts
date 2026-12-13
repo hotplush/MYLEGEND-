@@ -63,6 +63,7 @@ class VisceralSoundEngine {
   private hapticsEnabled = true;
   private paused = false;
   private musicIntensity: 0 | 1 | 2 = 0;
+  private bgmBiome: string = 'gothic_castle';
 
   private activeVoices = 0;
   private roundRobinIdx = 0;
@@ -292,6 +293,10 @@ class VisceralSoundEngine {
     }
   }
 
+  public setBiomeTheme(theme: string): void {
+    this.bgmBiome = theme;
+  }
+
   public endBattleBgm(): void {
     this.bgmPlaying = false;
     this.musicIntensity = 0;
@@ -299,7 +304,7 @@ class VisceralSoundEngine {
   }
 
   /**
-   * Trilha Sonora Adaptativa Vertical (3 camadas dinâmicas em 130 BPM)
+   * Trilha Sonora Adaptativa Vertical (3 camadas dinâmicas em 130 BPM + variação por bioma)
    */
   private startBgmLoop(): void {
     if (this.bgmTimer !== null || typeof window === 'undefined') return;
@@ -314,13 +319,22 @@ class VisceralSoundEngine {
       const tier = this.musicIntensity;
       this.bgmStep++;
 
+      const biomeMult =
+        this.bgmBiome === 'gothic_jungle'
+          ? 0.891 // F#m tribal mais grave
+          : this.bgmBiome === 'gothic_oasis'
+            ? 1.122 // Bm exótico
+            : this.bgmBiome === 'sunset_abyss'
+              ? 0.944 // G#m sombrio
+              : 1.0;
+
       // Camada Base 1: Baixo saw filtrado (pulso drive 32-bit)
       const bassOsc = ctx.createOscillator();
       const bassFilter = ctx.createBiquadFilter();
       const bassGain = ctx.createGain();
-      bassOsc.type = 'sawtooth';
+      bassOsc.type = this.bgmBiome === 'gothic_jungle' ? 'triangle' : 'sawtooth';
       const bassOct = tier >= 1 && step % 4 === 2 ? 2 : 1;
-      bassOsc.frequency.setValueAtTime(BGM_BASS_NOTES[step] * bassOct, now);
+      bassOsc.frequency.setValueAtTime(BGM_BASS_NOTES[step] * biomeMult * bassOct, now);
       bassFilter.type = 'lowpass';
       bassFilter.frequency.setValueAtTime(
         step % 4 === 0 ? 580 + tier * 140 : 340 + tier * 90,
@@ -339,7 +353,7 @@ class VisceralSoundEngine {
         const arpOsc = ctx.createOscillator();
         const arpGain = ctx.createGain();
         arpOsc.type = 'square';
-        arpOsc.frequency.setValueAtTime(BGM_ARP_NOTES[step], now);
+        arpOsc.frequency.setValueAtTime(BGM_ARP_NOTES[step] * biomeMult, now);
         arpGain.gain.setValueAtTime(tier === 2 ? 0.02 : 0.016, now);
         arpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
         arpOsc.connect(arpGain);
@@ -1118,6 +1132,51 @@ class VisceralSoundEngine {
       o.start(t);
       o.stop(t + 0.35);
     });
+  }
+
+  /**
+   * Foley 32-bit de passos leves/pesados e pouso com impacto no solo
+   */
+  public playFootstep(heavy = false, pan = 0): void {
+    if (this.sfxMuted) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.claimVoice(0.05)) return;
+    const now = ctx.currentTime;
+    const out = this.createPanNode(ctx, pan);
+
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    const base = heavy ? 78 : 115 + (this.roundRobinIdx % 3) * 12;
+    this.roundRobinIdx += 1;
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(34, now + 0.042);
+    g.gain.setValueAtTime(heavy ? 0.065 : 0.032, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.048);
+    osc.connect(g);
+    g.connect(out);
+    osc.start(now);
+    osc.stop(now + 0.052);
+  }
+
+  public playLand(heavy = false, pan = 0): void {
+    if (this.sfxMuted) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.claimVoice(0.09)) return;
+    const now = ctx.currentTime;
+    const out = this.createPanNode(ctx, pan);
+
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(heavy ? 95 : 135, now);
+    osc.frequency.exponentialRampToValueAtTime(30, now + 0.085);
+    g.gain.setValueAtTime(heavy ? 0.12 : 0.068, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    osc.connect(g);
+    g.connect(out);
+    osc.start(now);
+    osc.stop(now + 0.095);
   }
 }
 
