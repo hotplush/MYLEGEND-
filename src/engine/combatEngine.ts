@@ -1,4 +1,5 @@
 import type {
+  AdditiveLightSource,
   AnimationState,
   ArenaTheme,
   CharacterId,
@@ -28,6 +29,7 @@ import {
   type PixelShadowSpec,
 } from '../renderer/pixelArenaRenderer';
 import { PixelVfxSystem, type VfxHitPayload } from './vfxSystem';
+import { inputManager } from './inputManager';
 import { HORDE_UPGRADES, STAGES, StageManager } from '../modes/stageManager';
 import { FIGHT_BALANCE_RULES, FightBalancer } from '../modes/fightBalancer';
 import { evaluateModularAI } from '../modes/aiProfiles';
@@ -94,6 +96,7 @@ export interface PixelCombatConfig {
   p1Palette: PaletteId;
   p2Palette: PaletteId;
   onSnapshot: (snap: CombatSnapshot) => void;
+  onRequestPause?: () => void;
 }
 
 function computeComboRank(combo: number): ComboRank {
@@ -119,6 +122,8 @@ function computeComboRank(combo: number): ComboRank {
 export class PixelCombatEngine {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
+  private fxScratchCanvas: HTMLCanvasElement;
+  private fxScratchCtx: CanvasRenderingContext2D;
   private config: PixelCombatConfig;
 
   private arena = new PixelArenaRenderer();
@@ -139,6 +144,9 @@ export class PixelCombatEngine {
   private p2Input: BufferedInput = createBufferedInput();
   private p1CoyoteTimer = 0;
   private p2CoyoteTimer = 0;
+  private padWasMoving: [boolean, boolean] = [false, false];
+  private padWasAttackHeld: [boolean, boolean] = [false, false];
+  private padWasBlockHeld: [boolean, boolean] = [false, false];
 
   // Câmera dinâmica (horizontal, vertical e zoom suave 1v1), Hitstop, Cinema & Slow-Mo
   private cameraX = 0;
@@ -201,6 +209,14 @@ export class PixelCombatEngine {
     if (!ctx) throw new Error('Falha ao inicializar contexto 2D 640x360');
     ctx.imageSmoothingEnabled = false;
     this.ctx = ctx;
+
+    // Buffer offscreen reutilizado (zero alocação por frame / zero memory leak) para pós-processamento Ultimate/K.O.
+    this.fxScratchCanvas = document.createElement('canvas');
+    this.fxScratchCanvas.width = LOGICAL_WIDTH;
+    this.fxScratchCanvas.height = LOGICAL_HEIGHT;
+    this.fxScratchCtx = this.fxScratchCanvas.getContext('2d')!;
+    this.fxScratchCtx.imageSmoothingEnabled = false;
+
     this.config = config;
 
     this.p1 = this.createActor(
@@ -314,6 +330,7 @@ export class PixelCombatEngine {
       superArmorFrames: 0,
       isBlocking: false,
       parryWindowFrames: 0,
+      parryCounterFrames: 0,
       blockCooldown: 0,
       dropThroughTimer: 0,
       statuses: [],
@@ -529,8 +546,72 @@ export class PixelCombatEngine {
     return slow ? Math.max(0.45, Math.min(0.85, slow.power || 0.6)) : 1.0;
   }
 
+  private pollGamepadSlot(slot: 0 | 1, player: 'p1' | 'p2'): boolean {
+    const pad = inputManager.pollCombatGamepad(slot);
+    if (!pad.connected) {
+      if (this.padWasMoving[slot]) {
+        this.padWasMoving[slot] = false;
+        this.setMoveX(player, 0);
+      }
+      if (this.padWasAttackHeld[slot]) {
+        this.padWasAttackHeld[slot] = false;
+        this.setAttackHold(player, false);
+      }
+      if (this.padWasBlockHeld[slot]) {
+        this.padWasBlockHeld[slot] = false;
+        this.setBlockHold(player, false);
+      }
+      return false;
+    }
+
+    if (pad.pausePressed && slot === 0) {
+      this.config.onRequestPause?.();
+      return true;
+    }
+
+    // Só sobrescreve moveX / holds quando o controle está ativo ou acabou de soltar (preserva Teclado e Touch!)
+    if (Math.abs(pad.moveX) > 0.01) {
+      this.padWasMoving[slot] = true;
+      this.setMoveX(player, pad.moveX);
+    } else if (this.padWasMoving[slot]) {
+      this.padWasMoving[slot] = false;
+      this.setMoveX(player, 0);
+    }
+
+    if (pad.attackHeld) {
+      this.padWasAttackHeld[slot] = true;
+      this.setAttackHold(player, true);
+    } else if (this.padWasAttackHeld[slot]) {
+      this.padWasAttackHeld[slot] = false;
+      this.setAttackHold(player, false);
+    }
+
+    if (pad.blockHeld) {
+      this.padWasBlockHeld[slot] = true;
+      this.setBlockHold(player, true);
+    } else if (this.padWasBlockHeld[slot]) {
+      this.padWasBlockHeld[slot] = false;
+      this.setBlockHold(player, false);
+    }
+
+    if (pad.jumpPressed) this.triggerAction(player, 'jump');
+    if (pad.dashPressed) this.triggerAction(player, 'dash');
+    if (pad.special1Pressed) this.triggerAction(player, 'special1');
+    if (pad.special2Pressed) this.triggerAction(player, 'special2');
+    if (pad.special3Pressed) this.triggerAction(player, 'special3');
+    return false;
+  }
+
   private fixedUpdate(rawDt: number): void {
     if (this.paused) return;
+
+    // Polling nativo de Gamepads (P1 e P2) a 60Hz no motor, preservando o Input Buffer de 120ms!
+    if (!this.outcome && !this.stageManager.pendingStageUpgrade) {
+      if (this.pollGamepadSlot(0, 'p1')) return;
+      if (this.config.mode === 'fight' && this.config.opponentType === 'p2') {
+        this.pollGamepadSlot(1, 'p2');
+      }
+    }
 
     if (this.zoomPunch > 0) this.zoomPunch = Math.max(0, this.zoomPunch - rawDt * 0.24);
     if (this.koFlashFrames > 0) this.koFlashFrames -= 1;
@@ -1323,6 +1404,12 @@ export class PixelCombatEngine {
     if (actor.invulnFrames > 0) actor.invulnFrames -= 1;
     if (actor.superArmorFrames > 0) actor.superArmorFrames -= 1;
     if (actor.parryWindowFrames > 0) actor.parryWindowFrames -= 1;
+    if (actor.parryCounterFrames && actor.parryCounterFrames > 0) {
+      actor.parryCounterFrames -= 1;
+      if (actor.parryCounterFrames % 4 === 0) {
+        this.pushAfterimage(actor, '#54FFE8');
+      }
+    }
 
     if (actor.hitstunFrames > 0) {
       actor.hitstunFrames -= 1;
@@ -1359,6 +1446,18 @@ export class PixelCombatEngine {
       actor.state.startsWith('special')
     ) {
       actor.vx *= 0.88;
+      if (actor.state === 'heavy') {
+        actor.afterimageCounter += 1;
+        if (actor.afterimageCounter % 3 === 0) this.pushAfterimage(actor, '#FFB830');
+      }
+    }
+
+    // Rastro dourado/âmbar durante carregamento do Golpe Carregado com Super Armor (J segurado)
+    if (actor.chargeTime >= CHARGE_START_SEC && actor.state !== 'death') {
+      actor.afterimageCounter += 1;
+      if (actor.afterimageCounter % 5 === 0) {
+        this.pushAfterimage(actor, actor.chargeTime >= CHARGE_MAX_SEC ? '#FFD966' : '#FFB830');
+      }
     }
 
     const sprites = spriteNormalizer.getCharacter(actor.characterId);
@@ -1537,6 +1636,7 @@ export class PixelCombatEngine {
     // 1. PARRY PERFEITO! (Janela de 10 frames de Defesa Ativa)
     if (target.parryWindowFrames > 0) {
       target.parryWindowFrames = 0;
+      target.parryCounterFrames = 20;
       target.invulnFrames = 14;
       target.energy = Math.min(target.maxEnergy, target.energy + 26);
       this.setActorState(target, 'block', true);
@@ -1544,12 +1644,15 @@ export class PixelCombatEngine {
         2,
         Math.max(0, (spriteNormalizer.getCharacter(target.characterId)?.sheets.block.frames.length ?? 1) - 1)
       );
+      this.pushAfterimage(target, '#54FFE8');
       this.hitstopFrames = 5;
       this.slowMoTimer = Math.max(this.slowMoTimer, 0.14);
       this.vfx.spawnHitspark(target.x, target.y - 34, target.facing, '#54FFE8', '#FFD966', true);
-      this.vfx.spawnBurst(target.x, target.y - 34, '#54FFE8', '#FFFFFF', 18);
+      this.vfx.spawnDirectionalSparks(target.x, target.y - 34, target.facing, '#54FFE8', '#FFFFFF', 10);
+      this.vfx.spawnBurst(target.x, target.y - 34, '#54FFE8', '#FFFFFF', 14);
       this.vfx.spawnDamageNumber(target.x, target.y - 72, 'PARRY!', '#54FFE8');
       soundEngine.playParry(this.getSpatialPan(target.x));
+      inputManager.rumble('parry', target.team === 'p2' ? 1 : 0);
       if (attacker && attacker.state !== 'death') {
         this.applyStatus(attacker, 'stun', 0.65);
         this.vfx.spawnDamageNumber(attacker.x, attacker.y - 64, 'ABERTO!', '#FFD966');
@@ -1581,7 +1684,9 @@ export class PixelCombatEngine {
       return;
     } else if (target.isBlocking && armorBreak) {
       target.isBlocking = false;
+      this.vfx.spawnDirectionalSparks(target.x, target.y - 34, attacker ? attacker.facing : 1, '#FF3864', '#FFD966', 10);
       this.vfx.spawnDamageNumber(target.x, target.y - 72, 'QUEBRA!', '#FF3864');
+      inputManager.rumble('guardBreak', target.team === 'p2' ? 1 : 0);
     }
 
     target.hp = target.isTrainingDummy
@@ -1655,13 +1760,31 @@ export class PixelCombatEngine {
       CHARACTERS_DB[attackerId].secondaryColor,
       isHeavy
     );
+    this.vfx.spawnDirectionalSparks(
+      contactX,
+      contactY,
+      dir,
+      accentColor,
+      CHARACTERS_DB[attackerId].secondaryColor,
+      this.lowFxMode ? 3 : isUltimate ? 14 : isHeavy ? 9 : 4
+    );
+
+    if (isHeavy || isUltimate) {
+      this.vfx.spawnGroundDecal(
+        target.x,
+        isUltimate ? 'scorch' : 'crack',
+        isUltimate ? 30 : 18,
+        accentColor
+      );
+      inputManager.rumble('heavy', attacker?.team === 'p2' ? 1 : 0);
+    }
 
     this.vfx.spawnBurst(
       Math.round(target.x),
       contactY,
       accentColor,
       '#FFFFFF',
-      this.lowFxMode ? 5 : isUltimate ? 18 : isHeavy ? 13 : 7
+      this.lowFxMode ? 4 : isUltimate ? 14 : isHeavy ? 9 : 5
     );
     this.vfx.spawnDamageNumber(
       target.x,
@@ -1694,7 +1817,9 @@ export class PixelCombatEngine {
         this.zoomPunch = 0.055;
         this.koFlashFrames = 2;
         this.triggerScreenShake(10, 5);
+        this.vfx.spawnGroundDecal(target.x, 'crack', 34, '#FF3864');
         soundEngine.playKo(target.team === 'p2');
+        inputManager.rumble('ko', 0);
       }
 
       if (this.config.mode === 'horde' && target.team === 'p2') {
@@ -1730,7 +1855,7 @@ export class PixelCombatEngine {
     this.shakeIntensity = Math.max(this.shakeIntensity, intensityPx);
   }
 
-  private pushAfterimage(actor: FighterActor): void {
+  private pushAfterimage(actor: FighterActor, colorOverride?: string): void {
     const spec = CHARACTERS_DB[actor.characterId];
     const palSpec = getPaletteSpec(actor.palette);
     this.afterimages.push({
@@ -1742,7 +1867,7 @@ export class PixelCombatEngine {
       y: Math.round(actor.y),
       facing: actor.facing,
       alpha: 0.72,
-      color: palSpec.afterimageOverride ?? spec.afterimageColor,
+      color: colorOverride ?? palSpec.afterimageOverride ?? spec.afterimageColor,
     });
     if (this.afterimages.length > (this.lowFxMode ? 12 : 26)) this.afterimages.shift();
   }
@@ -1977,6 +2102,7 @@ export class PixelCombatEngine {
                 ? '#FF7B24'
                 : '#FFD166';
     this.vfx.renderPlatforms(ctx, camInt, hazardCfg.platforms, platAccent);
+    this.vfx.renderDecals(ctx, camInt);
 
     if (this.superFlashFrames > 0) {
       ctx.fillStyle = 'rgba(7, 3, 18, 0.56)';
@@ -2009,6 +2135,71 @@ export class PixelCombatEngine {
     this.drawNormalizedActor(ctx, this.p1, camInt);
 
     this.vfx.render(ctx, camInt);
+
+    // Camada dedicada de Iluminação Aditiva (`globalCompositeOperation = 'lighter'`) + reflexos no piso
+    const extraLights: AdditiveLightSource[] = [];
+    for (const a of allActors) {
+      if (a.state === 'death') continue;
+      if (a.characterId === 'lava_knight' || a.characterId === 'obsidian_titan') {
+        extraLights.push({
+          x: a.x,
+          y: a.y - 34,
+          radius: 30,
+          color: '#FF6E0F',
+          intensity: 0.24,
+          floorReflect: true,
+        });
+      } else if (a.characterId === 'soul_reaper') {
+        extraLights.push({
+          x: a.x,
+          y: a.y - 34,
+          radius: 30,
+          color: '#2EE8E8',
+          intensity: 0.24,
+          floorReflect: true,
+        });
+      } else if (a.characterId === 'neon_crab') {
+        extraLights.push({
+          x: a.x,
+          y: a.y - 26,
+          radius: 26,
+          color: '#FF2A9D',
+          intensity: 0.2,
+          floorReflect: true,
+        });
+      }
+
+      if (a.parryWindowFrames > 0 || (a.parryCounterFrames ?? 0) > 0) {
+        extraLights.push({
+          x: a.x,
+          y: a.y - 34,
+          radius: 38,
+          color: '#54FFE8',
+          intensity: 0.42,
+          floorReflect: true,
+        });
+      } else if (a.chargeTime >= CHARGE_START_SEC || a.state === 'heavy') {
+        extraLights.push({
+          x: a.x,
+          y: a.y - 32,
+          radius: a.chargeTime >= CHARGE_MAX_SEC ? 40 : 30,
+          color: a.chargeTime >= CHARGE_MAX_SEC ? '#66F6FF' : '#FFB830',
+          intensity: 0.36,
+          floorReflect: true,
+        });
+      } else if (a.energy >= a.maxEnergy) {
+        extraLights.push({
+          x: a.x,
+          y: a.y - 32,
+          radius: 28,
+          color: CHARACTERS_DB[a.characterId].primaryColor,
+          intensity: 0.22,
+          floorReflect: true,
+        });
+      }
+    }
+    this.vfx.renderAdditiveLighting(ctx, camInt, extraLights, this.lowFxMode);
+
     this.arena.renderForegroundParallax(ctx, camInt, renderDt, camYInt, this.lowFxMode);
 
     if (this.superFlashFrames > 0 || this.bossIntroTimer > 0) {
@@ -2059,6 +2250,45 @@ export class PixelCombatEngine {
       ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
     }
 
+    ctx.restore();
+
+    // Pulso de vinheta escura + leve aberração cromática nos frames iniciais de Ultimates (U) e K.O. slow-mo
+    if (!this.lowFxMode && (this.superFlashFrames > 10 || this.koFlashFrames > 0 || this.slowMoTimer > 0.2)) {
+      this.renderCinemaJuicePass(ctx);
+    }
+  }
+
+  /**
+   * Pós-processamento rápido e sem alocação (buffer reutilizado) para Ultimates e K.O. slow-motion:
+   * leve deslocamento cromático ±2px + vinheta radial dramática nas bordas.
+   */
+  private renderCinemaJuicePass(ctx: CanvasRenderingContext2D): void {
+    this.fxScratchCtx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    this.fxScratchCtx.drawImage(this.canvas, 0, 0);
+
+    const shift = this.koFlashFrames > 0 ? 3 : 2;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.16;
+    ctx.drawImage(this.fxScratchCanvas, shift, 0);
+    ctx.drawImage(this.fxScratchCanvas, -shift, 0);
+
+    // Vinheta escura radial cinematográfica
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    const vig = ctx.createRadialGradient(
+      LOGICAL_WIDTH * 0.5,
+      LOGICAL_HEIGHT * 0.5,
+      LOGICAL_HEIGHT * 0.28,
+      LOGICAL_WIDTH * 0.5,
+      LOGICAL_HEIGHT * 0.5,
+      LOGICAL_WIDTH * 0.62
+    );
+    vig.addColorStop(0, 'rgba(6, 3, 14, 0)');
+    vig.addColorStop(1, 'rgba(6, 3, 14, 0.54)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
     ctx.restore();
   }
 
@@ -2148,7 +2378,13 @@ export class PixelCombatEngine {
       ctx.globalAlpha = 0.55;
     }
 
-    const imgToDraw = actor.hitFlashFrames > 0 ? frame.whiteFlashCanvas : palFrame;
+    // Hit-Flash de 2 frames de alto contraste (Frame 1: Branco Puro -> Frame 2: Ciano Elétrico), sincronizado ao hitstop!
+    const imgToDraw =
+      actor.hitFlashFrames >= 2
+        ? frame.whiteFlashCanvas
+        : actor.hitFlashFrames === 1
+          ? frame.cyanFlashCanvas
+          : palFrame;
     ctx.drawImage(imgToDraw, -frame.anchorOffsetX, -frame.anchorOffsetY);
 
     // 2. Filtro Iluminado estilo Mega Man X direto no sprite ao carregar golpe! (ZERO caixas/barras!)

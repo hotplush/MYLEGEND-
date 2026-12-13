@@ -1,7 +1,9 @@
 import type {
+  AdditiveLightSource,
   BeamVfx,
   FighterActor,
   FloatingPixelNumber,
+  GroundDecal,
   GroundHazardZone,
   PixelHitspark,
   PixelLootDrop,
@@ -15,6 +17,9 @@ import type {
 } from '../types/game';
 import { GROUND_Y, LOGICAL_WIDTH } from '../renderer/pixelArenaRenderer';
 import { spriteNormalizer } from './spriteNormalizer';
+
+const MAX_PARTICLES = 120;
+const MAX_DECALS = 14;
 
 export interface VfxHitPayload {
   ownerUid: string;
@@ -30,7 +35,8 @@ export interface VfxHitPayload {
 
 /**
  * Sistema Modular Plug-and-Play de VFX, Projéteis (reto/arco/teleguiado),
- * Zonas de Perigo no Chão (Ground Hazards), Cristais Destrutíveis, Erupções e Hitsparks!
+ * Zonas de Perigo no Chão (Ground Hazards), Cristais Destrutíveis, Erupções,
+ * Decals de Chão, Iluminação Aditiva e Hitsparks!
  */
 export class PixelVfxSystem {
   public beams: BeamVfx[] = [];
@@ -38,11 +44,13 @@ export class PixelVfxSystem {
   public hazards: GroundHazardZone[] = [];
   public crystals: StageCrystal[] = [];
   public eruptions: StageEruption[] = [];
+  public decals: GroundDecal[] = [];
   public particles: PixelParticle[] = [];
   public hitsparks: PixelHitspark[] = [];
   public floats: FloatingPixelNumber[] = [];
   public lootDrops: PixelLootDrop[] = [];
   private nextId = 1;
+  private lightTime = 0;
 
   public clear(): void {
     this.beams = [];
@@ -50,10 +58,64 @@ export class PixelVfxSystem {
     this.hazards = [];
     this.crystals = [];
     this.eruptions = [];
+    this.decals = [];
     this.particles = [];
     this.hitsparks = [];
     this.floats = [];
     this.lootDrops = [];
+  }
+
+  private pushParticle(pt: PixelParticle): void {
+    if (this.particles.length >= MAX_PARTICLES) {
+      this.particles.shift();
+    }
+    this.particles.push(pt);
+  }
+
+  public spawnGroundDecal(
+    x: number,
+    kind: 'scorch' | 'crack',
+    radius: number,
+    color: string
+  ): void {
+    if (this.decals.length >= MAX_DECALS) {
+      this.decals.shift();
+    }
+    const duration = kind === 'crack' ? 5.2 : 4.0;
+    this.decals.push({
+      id: this.nextId++,
+      x: Math.round(x),
+      kind,
+      radius: Math.max(10, Math.round(radius)),
+      color,
+      life: duration,
+      maxLife: duration,
+    });
+  }
+
+  public spawnDirectionalSparks(
+    x: number,
+    y: number,
+    dir: 1 | -1,
+    primary: string,
+    secondary: string,
+    count: number
+  ): void {
+    for (let i = 0; i < count; i++) {
+      const spread = (Math.random() - 0.5) * 1.15;
+      const spd = 95 + Math.random() * 190;
+      this.pushParticle({
+        x,
+        y,
+        vx: Math.cos(spread) * spd * dir,
+        vy: Math.sin(spread) * spd - 45,
+        size: i % 3 === 0 ? 3 : 2,
+        color: i % 3 === 0 ? '#FFFFFF' : i % 2 === 0 ? primary : secondary,
+        life: 0.16 + Math.random() * 0.22,
+        maxLife: 0.38,
+        gravity: 390,
+      });
+    }
   }
 
   public spawnHitspark(
@@ -316,7 +378,7 @@ export class PixelVfxSystem {
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = 48 + Math.random() * 155;
-      this.particles.push({
+      this.pushParticle({
         x,
         y,
         vx: Math.cos(ang) * spd,
@@ -351,6 +413,8 @@ export class PixelVfxSystem {
     onCollectLoot: (drop: PixelLootDrop) => void,
     onCrystalBreak?: (crystal: StageCrystal) => void
   ): void {
+    this.lightTime += dt;
+
     // 1. Beams
     for (let i = this.beams.length - 1; i >= 0; i--) {
       const b = this.beams[i];
@@ -365,7 +429,7 @@ export class PixelVfxSystem {
           b.kind === 'obsidian_nova' || b.kind === 'abyssal_slam'
             ? b.x + (Math.random() - 0.5) * b.length * 1.6
             : b.x + b.facing * (Math.random() * b.length);
-        this.particles.push({
+        this.pushParticle({
           x: px,
           y: b.y + (Math.random() - 0.5) * b.thickness,
           vx: (Math.random() - 0.5) * 45,
@@ -448,7 +512,7 @@ export class PixelVfxSystem {
       p.y += p.vy * dt;
 
       if (Math.random() < 0.65) {
-        this.particles.push({
+        this.pushParticle({
           x: p.x,
           y: p.y + (Math.random() - 0.5) * p.height * 0.6,
           vx: -p.vx * 0.15,
@@ -517,7 +581,7 @@ export class PixelVfxSystem {
       }
       h.tickTimer -= dt;
       if (Math.random() < 0.35) {
-        this.particles.push({
+        this.pushParticle({
           x: h.x + (Math.random() - 0.5) * h.radius * 1.8,
           y: -2,
           vx: (Math.random() - 0.5) * 16,
@@ -561,7 +625,7 @@ export class PixelVfxSystem {
       } else {
         er.activeTimer -= dt;
         if (Math.random() < 0.85) {
-          this.particles.push({
+          this.pushParticle({
             x: er.x + (Math.random() - 0.5) * er.radius * 1.4,
             y: -Math.random() * 88,
             vx: (Math.random() - 0.5) * 40,
@@ -590,13 +654,20 @@ export class PixelVfxSystem {
             });
           }
         }
-        if (er.activeTimer <= 0) this.eruptions.splice(i, 1);
+        if (er.activeTimer <= 0) {
+          this.spawnGroundDecal(er.x, 'scorch', er.radius, '#FF5A1F');
+          this.eruptions.splice(i, 1);
+        }
       }
     }
 
-    // 5. Crystals hit flash
+    // 5. Crystals hit flash & Ground Decals decay
     for (const c of this.crystals) {
       if (c.hitFlash > 0) c.hitFlash -= 1;
+    }
+    for (let i = this.decals.length - 1; i >= 0; i--) {
+      this.decals[i].life -= dt;
+      if (this.decals[i].life <= 0) this.decals.splice(i, 1);
     }
 
     // 6. Hitsparks Direcionais (3 quadros nítidos a 22 FPS)
@@ -999,5 +1070,153 @@ export class PixelVfxSystem {
       ctx.fillText(fl.text, sx, sy);
     }
     ctx.textAlign = 'start';
+  }
+
+  /**
+   * Renderiza marcas temporárias no piso (scorch queimado / rachaduras de impacto pesado) com fade-out.
+   */
+  public renderDecals(ctx: CanvasRenderingContext2D, cameraX: number): void {
+    if (this.decals.length === 0) return;
+    const toScreenX = (wx: number) => Math.round(wx - cameraX + LOGICAL_WIDTH * 0.5);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+
+    for (const d of this.decals) {
+      const sx = toScreenX(d.x);
+      if (sx < -64 || sx > LOGICAL_WIDTH + 64) continue;
+      const alpha = Math.max(0, Math.min(1, d.life / Math.min(1.4, d.maxLife)));
+      const r = d.radius;
+
+      if (d.kind === 'scorch') {
+        ctx.globalAlpha = alpha * 0.58;
+        ctx.fillStyle = '#090510';
+        ctx.fillRect(sx - r, GROUND_Y + 2, r * 2, 4);
+        ctx.fillRect(sx - Math.round(r * 0.72), GROUND_Y + 1, Math.round(r * 1.44), 6);
+        ctx.globalAlpha = alpha * 0.42;
+        ctx.fillStyle = d.color;
+        ctx.fillRect(sx - Math.round(r * 0.52), GROUND_Y + 2, Math.round(r * 1.04), 2);
+      } else {
+        // Rachaduras pixeladas no piso após impactos pesados e slams
+        ctx.globalAlpha = alpha * 0.72;
+        ctx.fillStyle = '#06030D';
+        ctx.fillRect(sx - r, GROUND_Y + 2, r * 2, 2);
+        ctx.fillRect(sx - Math.round(r * 0.65), GROUND_Y + 4, Math.round(r * 0.45), 2);
+        ctx.fillRect(sx + Math.round(r * 0.2), GROUND_Y + 4, Math.round(r * 0.5), 2);
+        ctx.fillRect(sx - Math.round(r * 0.35), GROUND_Y + 6, Math.round(r * 0.25), 2);
+        ctx.fillRect(sx + Math.round(r * 0.35), GROUND_Y + 6, Math.round(r * 0.25), 2);
+        ctx.globalAlpha = alpha * 0.35;
+        ctx.fillStyle = d.color;
+        ctx.fillRect(sx - Math.round(r * 0.4), GROUND_Y + 2, Math.round(r * 0.8), 1);
+      }
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Camada dedicada de Iluminação Aditiva (`globalCompositeOperation = 'lighter'`)
+   * renderizada APÓS personagens e VFX:
+   * - Halos pulsantes em projéteis, beams, cristais, erupções e lutadores energizados
+   * - Reflexos suaves coloridos projetados no piso da arena logo abaixo da fonte!
+   */
+  public renderAdditiveLighting(
+    ctx: CanvasRenderingContext2D,
+    cameraX: number,
+    extraLights: AdditiveLightSource[],
+    lowFx = false
+  ): void {
+    const toScreenX = (wx: number) => Math.round(wx - cameraX + LOGICAL_WIDTH * 0.5);
+    const pulse = 0.86 + 0.14 * Math.sin(this.lightTime * 11);
+
+    const drawLightHalo = (
+      sx: number,
+      sy: number,
+      radius: number,
+      color: string,
+      intensity: number,
+      floorReflect: boolean
+    ) => {
+      if (sx < -radius * 2 || sx > LOGICAL_WIDTH + radius * 2) return;
+      const r = Math.max(8, Math.round(radius * pulse));
+      const grad = ctx.createRadialGradient(sx, sy, 1, sx, sy, r);
+      grad.addColorStop(0, color);
+      grad.addColorStop(0.45, color);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+
+      ctx.globalAlpha = Math.min(0.62, intensity);
+      ctx.fillStyle = grad;
+      ctx.fillRect(sx - r, sy - r, r * 2, r * 2);
+
+      if (floorReflect) {
+        const distToFloor = Math.max(0, GROUND_Y - sy);
+        const floorFade = Math.max(0.18, 1 - distToFloor / 145);
+        const rw = Math.max(14, Math.round(r * 1.15 * floorFade));
+        ctx.globalAlpha = Math.min(0.42, intensity * 0.65 * floorFade);
+        ctx.fillStyle = color;
+        ctx.fillRect(sx - Math.round(rw * 0.5), GROUND_Y + 2, rw, 2);
+        ctx.globalAlpha = Math.min(0.24, intensity * 0.36 * floorFade);
+        ctx.fillRect(sx - Math.round(rw * 0.72), GROUND_Y + 4, Math.round(rw * 1.44), 3);
+      }
+    };
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalCompositeOperation = 'lighter';
+
+    // 1. Fontes dinâmicas dos lutadores (Lava Knight, Soul Reaper, Parry, Charge, Overdrive)
+    for (const l of extraLights) {
+      const sx = toScreenX(l.x);
+      const sy = Math.round(GROUND_Y + l.y);
+      drawLightHalo(sx, sy, l.radius, l.color, l.intensity, l.floorReflect);
+    }
+
+    // 2. Projéteis ativos + reflexo colorido no piso
+    for (const p of this.projectiles) {
+      const sx = toScreenX(p.x);
+      const sy = Math.round(GROUND_Y + p.y);
+      drawLightHalo(sx, sy, Math.max(22, p.width), p.primaryColor, 0.38, true);
+    }
+
+    // 3. Beams / Explosões de energia
+    for (const b of this.beams) {
+      const progress = b.timer / Math.max(0.01, b.duration);
+      const sx = toScreenX(b.x);
+      const sy = Math.round(GROUND_Y + b.y);
+      const fade = Math.max(0.15, 1 - progress * 0.65);
+      if (b.kind === 'obsidian_nova' || b.kind === 'abyssal_slam') {
+        drawLightHalo(sx, GROUND_Y - 18, Math.round(b.length * 0.72), b.primaryColor, 0.44 * fade, true);
+      } else {
+        const len = Math.round(b.length * Math.min(1, progress * 5.5));
+        const xStart = b.facing === 1 ? sx : sx - len;
+        ctx.globalAlpha = 0.24 * fade;
+        ctx.fillStyle = b.primaryColor;
+        ctx.fillRect(xStart, sy - Math.round(b.thickness * 0.75), len, Math.round(b.thickness * 1.5));
+        // Reflexo contínuo no piso sob o raio
+        ctx.globalAlpha = 0.2 * fade;
+        ctx.fillRect(xStart, GROUND_Y + 2, len, 4);
+      }
+    }
+
+    // 4. Cristais destrutíveis da arena (halo pulsante + brilho no piso)
+    if (!lowFx) {
+      for (const c of this.crystals) {
+        const sx = toScreenX(c.x);
+        drawLightHalo(sx, GROUND_Y - 16, 22, c.color, 0.28, true);
+      }
+    }
+
+    // 5. Erupções ativas e Poças de Lava / Hazards
+    for (const er of this.eruptions) {
+      if (er.telegraphTimer <= 0) {
+        drawLightHalo(toScreenX(er.x), GROUND_Y - 36, er.radius * 1.8, '#FF6E0F', 0.42, true);
+      }
+    }
+    if (!lowFx) {
+      for (const h of this.hazards) {
+        const fade = Math.min(1, h.duration / 0.55);
+        drawLightHalo(toScreenX(h.x), GROUND_Y - 4, Math.round(h.radius * 0.85), h.color, 0.24 * fade, true);
+      }
+    }
+
+    ctx.restore();
   }
 }

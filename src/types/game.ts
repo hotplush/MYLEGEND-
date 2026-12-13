@@ -2,6 +2,19 @@ export type GameScene = 'title' | 'select' | 'vs' | 'combat';
 
 export type GameMode = 'horde' | 'fight' | 'training';
 
+export type InputDeviceType = 'touch' | 'keyboard' | 'gamepad';
+
+export type TouchDisplayMode = 'auto' | 'show' | 'hide';
+
+export type TouchScalePreset = 'sm' | 'md' | 'lg';
+
+export interface ControlSettings {
+  touchScale: TouchScalePreset;
+  touchOpacity: number;
+  flipTouchSides: boolean;
+  touchVisibility: TouchDisplayMode;
+}
+
 export type FightOpponentType = 'cpu' | 'p2';
 
 export type DifficultyLevel = 'normal' | 'hard' | 'insane';
@@ -200,6 +213,8 @@ export interface CharacterSpec {
   playable: boolean;
   sizeTier: CharacterSizeTier;
   targetHeight: number;
+  visualScaleBoost?: number;
+  contrastBoost?: number;
   aiProfile?: AiProfileId;
   primaryColor: string;
   secondaryColor: string;
@@ -227,6 +242,7 @@ export interface CharacterSpec {
 export interface NormalizedFrame {
   canvas: HTMLCanvasElement;
   whiteFlashCanvas: HTMLCanvasElement;
+  cyanFlashCanvas: HTMLCanvasElement;
   width: number;
   height: number;
   footY: number;
@@ -418,6 +434,24 @@ export interface FloatingPixelNumber {
   maxLife: number;
 }
 
+export interface GroundDecal {
+  x: number;
+  kind: 'scorch' | 'crack';
+  radius: number;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+export interface AdditiveLightSource {
+  x: number;
+  y: number;
+  radius: number;
+  color: string;
+  intensity: number;
+  floorReflect?: boolean;
+}
+
 export interface FighterActor {
   uid: string;
   characterId: CharacterId;
@@ -460,6 +494,7 @@ export interface FighterActor {
   superArmorFrames: number;
   isBlocking: boolean;
   parryWindowFrames: number;
+  parryCounterFrames?: number;
   blockCooldown: number;
   dropThroughTimer: number;
   statuses: ActiveStatusEffect[];

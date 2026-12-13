@@ -162,6 +162,7 @@ interface AmbientPixelSpore {
   size: number;
   phase: number;
   color: string;
+  kind: 'ember' | 'firefly' | 'dust';
 }
 
 export interface PixelShadowSpec {
@@ -241,14 +242,32 @@ export class PixelArenaRenderer {
     this.nearLayer = this.bakeNearLayer(theme, pal);
     this.foregroundLayer = this.bakeForegroundParallax(theme, pal);
 
-    this.spores = Array.from({ length: 38 }, (_, i) => ({
+    const sporeKind: AmbientPixelSpore['kind'] =
+      theme === 'gothic_jungle' || theme === 'crystal_cavern'
+        ? 'firefly'
+        : theme === 'gothic_oasis'
+          ? 'dust'
+          : 'ember';
+
+    this.spores = Array.from({ length: 42 }, (_, i) => ({
       x: Math.floor(Math.random() * LOGICAL_WIDTH),
-      y: Math.floor(Math.random() * (GROUND_Y + 12)),
-      vx: (Math.random() - 0.5) * 16,
-      vy: -(6 + Math.random() * 14),
-      size: i % 4 === 0 ? 2 : 1,
+      y: Math.floor(Math.random() * (GROUND_Y + 14)),
+      vx:
+        sporeKind === 'dust'
+          ? 24 + Math.random() * 22
+          : sporeKind === 'firefly'
+            ? (Math.random() - 0.5) * 14
+            : (Math.random() - 0.5) * 18,
+      vy:
+        sporeKind === 'dust'
+          ? -(2 + Math.random() * 6)
+          : sporeKind === 'firefly'
+            ? -(4 + Math.random() * 8)
+            : -(14 + Math.random() * 22),
+      size: sporeKind === 'ember' && i % 3 === 0 ? 2 : i % 4 === 0 ? 2 : 1,
       phase: Math.random() * Math.PI * 2,
       color: pal.sporeColors[i % pal.sporeColors.length],
+      kind: sporeKind,
     }));
   }
 
@@ -578,21 +597,7 @@ export class PixelArenaRenderer {
         ctx.globalAlpha = 1;
       }
 
-      // Sombras dinâmicas inteiras sob os pés dos lutadores
-      for (const sh of shadows) {
-        const sx = Math.round(sh.x - cameraX + LOGICAL_WIDTH * 0.5);
-        const airScale = Math.max(0.45, 1 - Math.abs(sh.y) / 140);
-        const sw = Math.max(12, Math.round(sh.width * airScale));
-        const shH = Math.max(4, Math.round(6 * airScale));
-
-        ctx.fillStyle = 'rgba(6, 4, 14, 0.72)';
-        ctx.fillRect(sx - Math.round(sw * 0.5), GROUND_Y + 2, sw, shH);
-        ctx.fillRect(sx - Math.round(sw * 0.36), GROUND_Y + 1, Math.round(sw * 0.72), shH + 2);
-        ctx.fillStyle = sh.accentColor;
-        ctx.globalAlpha = 0.34;
-        ctx.fillRect(sx - Math.round(sw * 0.38), GROUND_Y + 3, Math.round(sw * 0.76), 2);
-        ctx.globalAlpha = 1;
-      }
+      this.renderDynamicShadows(ctx, cameraX, shadows);
       return;
     }
 
@@ -667,25 +672,44 @@ export class PixelArenaRenderer {
       ctx.globalAlpha = 1;
     }
 
-    // Sombras dinâmicas inteiras sob os pés dos lutadores
+    this.renderDynamicShadows(ctx, cameraX, shadows);
+  }
+
+  /**
+   * Sombras ovais dinâmicas em pixel-art sob todos os lutadores, inimigos e chefes.
+   * Reduz escala E opacidade proporcionalmente à altura (Y) durante saltos!
+   */
+  private renderDynamicShadows(
+    ctx: CanvasRenderingContext2D,
+    cameraX: number,
+    shadows: PixelShadowSpec[]
+  ): void {
     for (const sh of shadows) {
       const sx = Math.round(sh.x - cameraX + LOGICAL_WIDTH * 0.5);
-      const airScale = Math.max(0.45, 1 - Math.abs(sh.y) / 140);
-      const sw = Math.max(12, Math.round(sh.width * airScale));
-      const shH = Math.max(4, Math.round(6 * airScale));
+      const airRatio = Math.max(0, 1 - Math.abs(sh.y) / 160);
+      const airScale = 0.34 + 0.66 * airRatio;
+      const baseAlpha = 0.2 + 0.54 * airRatio;
+      const sw = Math.max(10, Math.round(sh.width * airScale));
+      const shH = Math.max(3, Math.round(6 * airScale));
 
-      ctx.fillStyle = '#05040C';
-      ctx.fillRect(sx - Math.round(sw * 0.5), GROUND_Y + 2, sw, shH);
-      ctx.fillRect(sx - Math.round(sw * 0.36), GROUND_Y + 1, Math.round(sw * 0.72), shH + 2);
+      ctx.save();
+      ctx.fillStyle = '#05030C';
+      ctx.globalAlpha = baseAlpha;
+      // Oval pixel-stepped em 3 faixas (sem suavização sub-pixel)
+      ctx.fillRect(sx - Math.round(sw * 0.5), GROUND_Y + 2, sw, Math.max(2, shH - 2));
+      ctx.fillRect(sx - Math.round(sw * 0.38), GROUND_Y + 1, Math.round(sw * 0.76), shH);
+      ctx.fillRect(sx - Math.round(sw * 0.24), GROUND_Y, Math.round(sw * 0.48), shH + 2);
+
+      // Núcleo escuro + leve reflexo da cor do personagem no chão
+      ctx.globalAlpha = baseAlpha * 0.42;
       ctx.fillStyle = sh.accentColor;
-      ctx.globalAlpha = 0.28;
-      ctx.fillRect(sx - Math.round(sw * 0.38), GROUND_Y + 3, Math.round(sw * 0.76), 2);
-      ctx.globalAlpha = 1;
+      ctx.fillRect(sx - Math.round(sw * 0.32), GROUND_Y + 2, Math.round(sw * 0.64), 2);
+      ctx.restore();
     }
   }
 
   /**
-   * Camadas 6 & 7: Foreground Parallax Multi-Eixo (1.34x X / 0.38x Y) + Partículas atmosféricas
+   * Camadas 6 & 7: Foreground Parallax Multi-Eixo (1.34x X / 0.38x Y) + Partículas atmosféricas por bioma
    */
   public renderForegroundParallax(
     ctx: CanvasRenderingContext2D,
@@ -704,20 +728,44 @@ export class PixelArenaRenderer {
     }
 
     const step = lowFx ? 2 : 1;
+    ctx.save();
     for (let i = 0; i < this.spores.length; i += step) {
       const p = this.spores[i];
-      p.phase += dt * 2.5;
-      p.x += (p.vx + Math.sin(p.phase) * 9) * dt;
-      p.y += p.vy * dt;
-      if (p.y < -4) {
+      p.phase += dt * (p.kind === 'ember' ? 4.2 : p.kind === 'firefly' ? 2.6 : 1.8);
+
+      if (p.kind === 'ember') {
+        p.x += (p.vx + Math.sin(p.phase) * 14) * dt;
+        p.y += p.vy * dt;
+      } else if (p.kind === 'firefly') {
+        p.x += (p.vx + Math.sin(p.phase) * 18) * dt;
+        p.y += (p.vy + Math.cos(p.phase * 1.3) * 8) * dt;
+      } else {
+        // Poeira dourada diagonal no Oásis Crepuscular
+        p.x += p.vx * dt;
+        p.y += (p.vy + Math.sin(p.phase) * 4) * dt;
+      }
+
+      if (p.y < -6) {
         p.y = GROUND_Y + 14;
         p.x = Math.floor(Math.random() * LOGICAL_WIDTH);
       }
-      if (p.x < -4) p.x = LOGICAL_WIDTH + 2;
-      if (p.x > LOGICAL_WIDTH + 4) p.x = -2;
+      if (p.y > GROUND_Y + 18) {
+        p.y = Math.floor(Math.random() * GROUND_Y * 0.8);
+      }
+      if (p.x < -6) p.x = LOGICAL_WIDTH + 3;
+      if (p.x > LOGICAL_WIDTH + 6) p.x = -3;
 
+      const px = Math.round(p.x);
+      const py = Math.round(p.y);
+      const pulse = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(p.phase * 1.4));
+      ctx.globalAlpha = p.kind === 'dust' ? 0.55 * pulse : pulse;
       ctx.fillStyle = p.color;
-      ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+      ctx.fillRect(px, py, p.size, p.size);
+      if (p.kind === 'firefly' && !lowFx && pulse > 0.78) {
+        ctx.globalAlpha = 0.25;
+        ctx.fillRect(px - 1, py - 1, p.size + 2, p.size + 2);
+      }
     }
+    ctx.restore();
   }
 }

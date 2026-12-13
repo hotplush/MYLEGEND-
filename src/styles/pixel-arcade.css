@@ -2073,6 +2073,100 @@ button:focus:not(:focus-visible) {
   justify-content: space-between;
   gap: clamp(10px, 1.5cqw, 20px);
   pointer-events: none;
+  opacity: var(--touch-opacity, 0.9);
+  transition-property: opacity, transform;
+  transition-duration: 200ms;
+  transition-timing-function: ease-out;
+}
+
+.hud-bottom.is-flipped {
+  flex-direction: row-reverse;
+}
+
+.hud-bottom.is-touch-hidden {
+  opacity: 0;
+  transform: translateY(18px);
+  pointer-events: none;
+}
+
+.hud-bottom.is-touch-hidden .touch-dpad,
+.hud-bottom.is-touch-hidden .hud-skill-deck {
+  pointer-events: none;
+}
+
+.hud-bottom .touch-dpad {
+  transform: scale(var(--touch-scale, 1));
+  transform-origin: bottom left;
+}
+
+.hud-bottom .hud-skill-deck {
+  transform: scale(var(--touch-scale, 1));
+  transform-origin: bottom right;
+}
+
+.hud-bottom.is-flipped .touch-dpad {
+  transform-origin: bottom right;
+}
+
+.hud-bottom.is-flipped .hud-skill-deck {
+  transform-origin: bottom left;
+}
+
+/* Strip compacto de cooldowns para Teclado / Gamepad quando o touch é ocultado */
+.hud-compact-bar {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(6px, 1.4cqh, 12px);
+  transform: translateX(-50%);
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: clamp(5px, 0.65cqw, 10px);
+  padding: clamp(4px, 0.8cqh, 7px) clamp(8px, 1.1cqw, 14px);
+  background: rgba(14, 10, 28, 0.88);
+  border: 2px solid var(--goth-gold-dark);
+  box-shadow: 0 3px 0 #070410;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.hud-device-pill {
+  padding: 2px 6px;
+  background: linear-gradient(180deg, #8b33db 0%, #52188a 100%);
+  border: 1px solid var(--goth-gold-hi);
+  color: #ffffff;
+  font-size: clamp(7px, 0.78cqw, 10px);
+}
+
+.hud-compact-chip {
+  padding: 2px 6px;
+  background: rgba(24, 19, 44, 0.92);
+  border: 1px solid var(--goth-gold-dark);
+  color: var(--goth-text-gold);
+  font-size: clamp(7px, 0.78cqw, 10px);
+}
+
+.hud-compact-chip.is-cd {
+  opacity: 0.56;
+  color: var(--goth-text-secondary);
+}
+
+/* Destaque visível de foco de Teclado / Gamepad nos menus */
+.goth-hex-btn.is-nav-focused {
+  filter:
+    drop-shadow(0 4px 0 #080412)
+    drop-shadow(0 0 14px rgba(255, 224, 130, 0.92));
+  transform: translateY(-2px) scale(1.02);
+}
+
+.pause-section-title {
+  width: 100%;
+  font-size: clamp(7.5px, 0.82cqw, 10.5px);
+  color: var(--goth-amethyst-glow);
+  letter-spacing: 0.06em;
+  text-align: left;
+  border-bottom: 1px solid rgba(201, 151, 75, 0.35);
+  padding-bottom: 3px;
 }
 
 .touch-dpad {

@@ -591,6 +591,8 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
     playable: true,
     sizeTier: 'hero',
     targetHeight: 62, // Proporção de caranguejo robusto (largo e compacto a 62px lógicos)
+    visualScaleBoost: 1.06,
+    contrastBoost: 1.1,
     aiProfile: 'rushdown',
     primaryColor: '#FF2A9D',
     secondaryColor: '#FF9AE2',
@@ -706,6 +708,8 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
     playable: true,
     sizeTier: 'hero',
     targetHeight: TARGET_HEIGHT_BY_TIER.hero, // 72 px lógicos
+    visualScaleBoost: 1.07,
+    contrastBoost: 1.12,
     aiProfile: 'bruiser',
     primaryColor: '#FF6E0F',
     secondaryColor: '#FFD166',

@@ -5,10 +5,12 @@ import type {
   DifficultyLevel,
   FightOpponentType,
   GameMode,
+  InputDeviceType,
   PaletteId,
 } from '../types/game';
 import { CHARACTERS_DB, PLAYABLE_CHARACTERS } from '../data/charactersDb';
 import { EXPANSION_PACKS, PALETTE_OPTIONS, getPaletteSpec } from '../data/expansionPacks';
+import { inputManager } from '../engine/inputManager';
 import { PixelPortrait } from '../components/pixel-ui/PixelPortrait';
 import {
   GothicBannerCrest,
@@ -103,9 +105,17 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
   const [fightTheme, setFightTheme] = useState<ArenaTheme>(initialFightTheme);
   const [activePackTab, setActivePackTab] = useState<string>('all');
   const [activeSkillIdx, setActiveSkillIdx] = useState<0 | 1 | 2 | 3>(1);
-  const [statusNotice, setStatusNotice] = useState<string>(
-    'ESCOLHA SUA LENDA · TOQUE NOS LOTES NO TOPO PARA FILTRAR'
+  const [activeDevice, setActiveDevice] = useState<InputDeviceType>(() =>
+    inputManager.getActiveDevice()
   );
+  const [statusNotice, setStatusNotice] = useState<string>(
+    'ESCOLHA SUA LENDA · TROQUE DE LOTE PELAS ABAS OU LB/RB'
+  );
+
+  useEffect(() => inputManager.subscribeDevice(setActiveDevice), []);
+
+  const hints = inputManager.getHints(activeDevice);
+  const packTabIds = ['all', ...EXPANSION_PACKS.map((pk) => pk.id)];
 
   const specP1 = CHARACTERS_DB[p1];
   const specP2 = CHARACTERS_DB[p2];
@@ -157,6 +167,33 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
   };
 
   useEffect(() => {
+    const stepFighter = (delta: number) => {
+      const idx = PLAYABLE_CHARACTERS.findIndex((c) => c.id === focusCharId);
+      const next =
+        PLAYABLE_CHARACTERS[
+          (idx + delta + PLAYABLE_CHARACTERS.length) % PLAYABLE_CHARACTERS.length
+        ];
+      if (next) {
+        soundEngine.playModeSwitch();
+        if (focusIsP2) setP2(next.id);
+        else setP1(next.id);
+        setStatusNotice(`${focusIsP2 ? 'P2' : 'P1'} · ${next.name}`);
+      }
+    };
+
+    const stepPackTab = (delta: number) => {
+      soundEngine.playUiClick();
+      const idx = packTabIds.indexOf(activePackTab);
+      const nextTab = packTabIds[(idx + delta + packTabIds.length) % packTabIds.length];
+      setActivePackTab(nextTab);
+      const found = EXPANSION_PACKS.find((pk) => pk.id === nextTab);
+      setStatusNotice(
+        found
+          ? `${found.code} · ${found.title} — ${found.visualDna}`
+          : `TODOS OS LOTES · ${PLAYABLE_CHARACTERS.length} LENDAS DESBLOQUEADAS`
+      );
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Escape') {
         e.preventDefault();
@@ -169,25 +206,76 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
       } else if (e.code === 'Tab') {
         e.preventDefault();
         handleRandomPick();
-      } else if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') {
+      } else if (e.code === 'KeyQ') {
         e.preventDefault();
-        const delta = e.code === 'ArrowRight' ? 1 : -1;
-        const idx = PLAYABLE_CHARACTERS.findIndex((c) => c.id === focusCharId);
-        const next =
-          PLAYABLE_CHARACTERS[
-            (idx + delta + PLAYABLE_CHARACTERS.length) % PLAYABLE_CHARACTERS.length
-          ];
-        if (next) {
-          soundEngine.playModeSwitch();
-          if (focusIsP2) setP2(next.id);
-          else setP1(next.id);
-          setStatusNotice(`${focusIsP2 ? 'P2' : 'P1'} · ${next.name}`);
-        }
+        stepPackTab(-1);
+      } else if (e.code === 'KeyE') {
+        e.preventDefault();
+        stepPackTab(1);
+      } else if (e.code === 'KeyC') {
+        e.preventDefault();
+        soundEngine.playModeSwitch();
+        if (focusIsP2) setP2Palette((prev) => cyclePalette(prev));
+        else setP1Palette((prev) => cyclePalette(prev));
+      } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+        e.preventDefault();
+        stepFighter(1);
+      } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+        e.preventDefault();
+        stepFighter(-1);
+      } else if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+        e.preventDefault();
+        soundEngine.playUiClick();
+        setActiveSkillIdx((prev) => ((prev + 3) % 4) as 0 | 1 | 2 | 3);
+      } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        e.preventDefault();
+        soundEngine.playUiClick();
+        setActiveSkillIdx((prev) => ((prev + 1) % 4) as 0 | 1 | 2 | 3);
       }
     };
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [p1, p2, p1Palette, p2Palette, opponentType, difficulty, fightTheme, focusCharId, focusIsP2]);
+    const unsubPad = inputManager.subscribeMenuGamepad((act) => {
+      if (act === 'right') stepFighter(1);
+      else if (act === 'left') stepFighter(-1);
+      else if (act === 'up') {
+        soundEngine.playUiClick();
+        setActiveSkillIdx((prev) => ((prev + 3) % 4) as 0 | 1 | 2 | 3);
+      } else if (act === 'down') {
+        soundEngine.playUiClick();
+        setActiveSkillIdx((prev) => ((prev + 1) % 4) as 0 | 1 | 2 | 3);
+      } else if (act === 'tabPrev') stepPackTab(-1);
+      else if (act === 'tabNext') stepPackTab(1);
+      else if (act === 'altAction') {
+        soundEngine.playModeSwitch();
+        if (focusIsP2) setP2Palette((prev) => cyclePalette(prev));
+        else setP1Palette((prev) => cyclePalette(prev));
+      } else if (act === 'random') handleRandomPick();
+      else if (act === 'back') {
+        soundEngine.playUiClick();
+        onBack();
+      } else if (act === 'confirm' || act === 'pause') {
+        soundEngine.playUiConfirm();
+        onStart(p1, p2, p1Palette, p2Palette, opponentType, difficulty, fightTheme);
+      }
+    });
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      unsubPad();
+    };
+  }, [
+    p1,
+    p2,
+    p1Palette,
+    p2Palette,
+    opponentType,
+    difficulty,
+    fightTheme,
+    focusCharId,
+    focusIsP2,
+    activePackTab,
+  ]);
 
   const hpStatPct = Math.min(100, Math.round((focusSpec.baseHp / 1150) * 100));
   const statRows: Array<{
@@ -203,15 +291,17 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
     { key: 'SPC', icon: 'crystal', val: focusSpec.statsDisplay.spc, tone: 'is-spc' },
   ];
 
+  const spHints: [string, string, string] = [hints.sp1, hints.sp2, hints.sp3];
+
   const activeSkillInfo =
     activeSkillIdx === 0
       ? {
-          title: 'COMBO & SOCÃO [J / SEGURE]',
+          title: `COMBO & SOCÃO [${hints.attack} / SEGURE]`,
           meta: `DANO ${focusSpec.attackDamage} · SUPER-ARMOR NA CARGA`,
           desc: focusSpec.lore ?? focusSpec.title,
         }
       : {
-          title: `${focusSpec.specials[activeSkillIdx - 1].name} [${focusSpec.specials[activeSkillIdx - 1].keyHint}]`,
+          title: `${focusSpec.specials[activeSkillIdx - 1].name} [${spHints[activeSkillIdx - 1]}]`,
           meta: `CD ${focusSpec.specials[activeSkillIdx - 1].cooldown.toFixed(1)}s · ${focusSpec.specials[activeSkillIdx - 1].shortLabel}`,
           desc: focusSpec.specials[activeSkillIdx - 1].description,
         };
@@ -391,7 +481,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
               title="Ataque Básico & Golpe Carregado"
             >
               <GothicPixelIcon kind="sword" size={18} />
-              <span className="goth-sq-key font-arcade">J</span>
+              <span className="goth-sq-key font-arcade">{hints.attack}</span>
             </button>
             {focusSpec.specials.map((sp, i) => {
               const tabIndex = (i + 1) as 1 | 2 | 3;
@@ -409,7 +499,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                   title={sp.name}
                 >
                   <GothicPixelIcon kind={iconForSkill(sp.vfxKind)} size={18} />
-                  <span className="goth-sq-key font-arcade">{sp.keyHint}</span>
+                  <span className="goth-sq-key font-arcade">{spHints[i]}</span>
                 </button>
               );
             })}
@@ -501,7 +591,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
           <div className="goth-press-confirm font-arcade">
             <GothicGem color="gold" size={11} />
             <span>
-              PRESS [CONFIRM] · {mode === 'fight' ? `ARENA: ${arenaEntry.label}` : 'HORDA GÓTICA'}
+              [{hints.confirm}] {mode === 'fight' ? `ARENA: ${arenaEntry.label}` : 'HORDA GÓTICA'}
             </span>
             <GothicGem color="gold" size={11} />
           </div>
@@ -519,7 +609,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
               onClick={() => {
                 soundEngine.playUiClick();
                 setActivePackTab('all');
-                setStatusNotice('TODOS OS LOTES · 3 LENDAS DESBLOQUEADAS');
+                setStatusNotice(`TODOS OS LOTES · ${PLAYABLE_CHARACTERS.length} LENDAS DESBLOQUEADAS`);
               }}
             >
               {activePackTab === 'all' && (
@@ -560,7 +650,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
               <span className="font-arcade goth-roster-pack-title">
                 {activePackObj
                   ? `${activePackObj.title} · ${activePackObj.subtitle}`
-                  : 'ELENCO ESOTERIC BATTLE · LOTES TEMÁTICOS'}
+                  : `LOTES TEMÁTICOS (${hints.tabSwitch})`}
               </span>
               <span className="font-pixel goth-roster-count tabular-nums">
                 {PLAYABLE_CHARACTERS.length}/15
@@ -652,7 +742,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
             }}
           >
             <span>BACK</span>
-            <kbd className="goth-kbd">ESC</kbd>
+            <kbd className="goth-kbd">{hints.back}</kbd>
           </GothicHexButton>
 
           <GothicHexButton
@@ -730,7 +820,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
         >
           <GothicPixelIcon kind="sword" size={16} />
           <span>CONFIRM</span>
-          <kbd className="goth-kbd is-gold">ENTER</kbd>
+          <kbd className="goth-kbd is-gold">{hints.confirm}</kbd>
         </GothicHexButton>
       </footer>
     </div>

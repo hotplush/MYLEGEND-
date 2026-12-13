@@ -280,7 +280,8 @@ function finalizePixelFrame(
     h: number,
     anchorX: number,
     anchorY: number
-  ) => void
+  ) => void,
+  contrastBoost = 1
 ): NormalizedFrame {
   const drawWidth = Math.max(8, Math.round(slice.width * scaleMultiplier));
   const drawHeight = Math.max(8, Math.round(slice.height * scaleMultiplier));
@@ -301,19 +302,31 @@ function finalizePixelFrame(
     ctx.drawImage(slice.canvas, padX, padTop, drawWidth, drawHeight);
   }
 
-  // Alfa binário 32-bit estrito (zero borrão semi-transparente)
+  // Alfa binário 32-bit estrito + harmonização opcional de contraste APENAS em pixels opacos (preserva chroma-key)
   const imgData = ctx.getImageData(0, 0, finalW, finalH);
   const d = imgData.data;
+  const applyContrast = Math.abs(contrastBoost - 1) > 0.005;
   for (let i = 0; i < d.length; i += 4) {
-    d[i + 3] = d[i + 3] >= 92 ? 255 : 0;
+    if (d[i + 3] >= 92) {
+      d[i + 3] = 255;
+      if (applyContrast) {
+        d[i] = Math.max(0, Math.min(255, Math.round((d[i] - 128) * contrastBoost + 128)));
+        d[i + 1] = Math.max(0, Math.min(255, Math.round((d[i + 1] - 128) * contrastBoost + 128)));
+        d[i + 2] = Math.max(0, Math.min(255, Math.round((d[i + 2] - 128) * contrastBoost + 128)));
+      }
+    } else {
+      d[i + 3] = 0;
+    }
   }
   ctx.putImageData(imgData, 0, 0);
 
   const whiteFlashCanvas = buildSolidTintCanvas(canvas, '#FFFFFF');
+  const cyanFlashCanvas = buildSolidTintCanvas(canvas, '#7CF9FF');
 
   return {
     canvas,
     whiteFlashCanvas,
+    cyanFlashCanvas,
     width: finalW,
     height: finalH,
     footY: anchorY,
@@ -331,7 +344,8 @@ function synthesizeSingleAssetFrames(
   scaleMultiplier: number,
   state: AnimationState,
   frameCount: number,
-  accentColor: string
+  accentColor: string,
+  contrastBoost = 1
 ): NormalizedFrame[] {
   const frames: NormalizedFrame[] = [];
   const drawW = Math.max(8, Math.round(baseSlice.width * scaleMultiplier));
@@ -421,7 +435,7 @@ function synthesizeSingleAssetFrames(
         }
 
         ctx.restore();
-      })
+      }, contrastBoost)
     );
   }
   return frames;
@@ -432,6 +446,7 @@ class SpriteNormalizerPipeline {
   private normalizedCache = new Map<CharacterId, NormalizedCharacterSprites>();
   private beamVfxCache = new Map<string, HTMLCanvasElement[]>();
   private tintFrameCache = new Map<string, HTMLCanvasElement>();
+  private readonly maxTintCacheEntries = 220;
 
   private loadImage(src: string): Promise<HTMLImageElement> {
     const existing = this.imageCache.get(src);
@@ -591,10 +606,13 @@ class SpriteNormalizerPipeline {
     }
     await Promise.all(vfxJobs.map((j) => this.normalizeBeamVfx(j.src, j.cols, j.rows, j.frames)));
 
+    const effectiveTargetHeight = Math.round(spec.targetHeight * (spec.visualScaleBoost ?? 1));
+    const contrastBoost = spec.contrastBoost ?? 1;
+
     const idleSpec = spec.sheets.idle;
     const idleSlices = this.sliceSheet(loadedImgs.get(idleSpec.src)!, idleSpec);
     const idleMedianBodyH = Math.max(1, median(idleSlices.map((s) => s.centralBodyHeight)));
-    const idleScale = spec.targetHeight / idleMedianBodyH;
+    const idleScale = effectiveTargetHeight / idleMedianBodyH;
 
     const normalizedSheets = {} as Record<AnimationState, NormalizedSheet>;
 
@@ -605,7 +623,7 @@ class SpriteNormalizerPipeline {
       let scaleMultiplier = idleScale;
       if (state !== 'idle' && state !== 'death') {
         const medianBodyH = Math.max(1, median(slices.map((s) => s.centralBodyHeight)));
-        const rawScale = spec.targetHeight / medianBodyH;
+        const rawScale = effectiveTargetHeight / medianBodyH;
         // Normaliza diferenças de zoom entre fichas 6x1 e 4x2 mantendo porte consistente!
         scaleMultiplier = Math.max(idleScale * 0.52, Math.min(idleScale * 1.45, rawScale));
       }
@@ -617,10 +635,11 @@ class SpriteNormalizerPipeline {
           scaleMultiplier,
           state,
           stSpec.frames,
-          spec.primaryColor
+          spec.primaryColor,
+          contrastBoost
         );
       } else {
-        frames = slices.map((sl) => finalizePixelFrame(sl, scaleMultiplier));
+        frames = slices.map((sl) => finalizePixelFrame(sl, scaleMultiplier, undefined, contrastBoost));
       }
 
       normalizedSheets[state] = {
@@ -722,9 +741,19 @@ class SpriteNormalizerPipeline {
 
     const key = `${id}:${state}:${frameIndex}:${color}`;
     const cached = this.tintFrameCache.get(key);
-    if (cached) return cached;
+    if (cached) {
+      this.tintFrameCache.delete(key);
+      this.tintFrameCache.set(key, cached);
+      return cached;
+    }
 
     const tinted = buildSolidTintCanvas(frame.canvas, color);
+    if (this.tintFrameCache.size >= this.maxTintCacheEntries) {
+      const oldestKey = this.tintFrameCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.tintFrameCache.delete(oldestKey);
+      }
+    }
     this.tintFrameCache.set(key, tinted);
     return tinted;
   }

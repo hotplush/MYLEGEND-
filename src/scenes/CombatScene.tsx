@@ -1,15 +1,20 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   ArenaTheme,
   CharacterId,
   CombatSnapshot,
+  ControlSettings,
   DifficultyLevel,
   FightOpponentType,
   GameMode,
+  InputDeviceType,
   PaletteId,
+  TouchDisplayMode,
+  TouchScalePreset,
 } from '../types/game';
 import { CHARACTERS_DB } from '../data/charactersDb';
 import { PixelCombatEngine } from '../engine/combatEngine';
+import { inputManager } from '../engine/inputManager';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../renderer/pixelArenaRenderer';
 import { ArcadeHud } from '../components/pixel-ui/ArcadeHud';
 import {
@@ -33,6 +38,16 @@ interface CombatSceneProps {
   onExitToSelect: () => void;
   onExitToTitle: () => void;
 }
+
+const SCALE_CYCLE: TouchScalePreset[] = ['sm', 'md', 'lg'];
+const SCALE_LABELS: Record<TouchScalePreset, string> = { sm: 'P', md: 'M', lg: 'G' };
+const OPACITY_STEPS = [0.3, 0.55, 0.8, 1.0];
+const VIS_CYCLE: TouchDisplayMode[] = ['auto', 'show', 'hide'];
+const VIS_LABELS: Record<TouchDisplayMode, string> = {
+  auto: 'AUTO',
+  show: 'MOSTRAR',
+  hide: 'OCULTAR',
+};
 
 function makeInitialSnapshot(
   mode: GameMode,
@@ -119,8 +134,23 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<PixelCombatEngine | null>(null);
+  const outcomeRef = useRef<CombatSnapshot['outcome']>(null);
+
   const [rematchId, setRematchId] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [pauseFocusIdx, setPauseFocusIdx] = useState(0);
+  const [outcomeFocusIdx, setOutcomeFocusIdx] = useState(0);
+
+  const [activeDevice, setActiveDevice] = useState<InputDeviceType>(() =>
+    inputManager.getActiveDevice()
+  );
+  const [controlSettings, setControlSettings] = useState<ControlSettings>(() =>
+    inputManager.getSettings()
+  );
+  const [fullscreenOn, setFullscreenOn] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false
+  );
+
   const [bgmOn, setBgmOn] = useState(() => soundEngine.isBgmEnabled());
   const [sfxMuted, setSfxMuted] = useState(() => soundEngine.isMuted());
   const [hapticsOn, setHapticsOn] = useState(() => soundEngine.isHapticsEnabled());
@@ -131,16 +161,65 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     makeInitialSnapshot(mode, opponentType, difficulty, p1Id, p2Id)
   );
 
-  const togglePause = () => {
+  outcomeRef.current = snapshot.outcome;
+
+  const togglePause = useCallback(() => {
+    if (outcomeRef.current) return;
     setPaused((prev) => {
       const next = !prev;
       engineRef.current?.setPaused(next);
+      if (next) setPauseFocusIdx(0);
       return next;
     });
-  };
+  }, []);
 
+  // Subscrições do UnifiedInputManager (dispositivo ativo + preferências de controle)
+  useEffect(() => {
+    const unsubDev = inputManager.subscribeDevice(setActiveDevice);
+    const unsubCfg = inputManager.subscribeSettings(setControlSettings);
+    const onFsChange = () => {
+      setFullscreenOn(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => {
+      unsubDev();
+      unsubCfg();
+      document.removeEventListener('fullscreenchange', onFsChange);
+    };
+  }, []);
+
+  // Auto-Pause seguro ao alternar aba ou perder foco no Android/PC
+  useEffect(() => {
+    const autoPauseIfRunning = () => {
+      if (outcomeRef.current) return;
+      setPaused((prev) => {
+        if (prev) return prev;
+        engineRef.current?.setPaused(true);
+        setPauseFocusIdx(0);
+        return true;
+      });
+    };
+
+    const onVisibility = () => {
+      if (document.hidden) autoPauseIfRunning();
+    };
+    const onBlur = () => {
+      autoPauseIfRunning();
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
+
+  // Loop de combate + teclado
   useEffect(() => {
     setPaused(false);
+    setPauseFocusIdx(0);
+    setOutcomeFocusIdx(0);
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -154,6 +233,10 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       p1Palette,
       p2Palette,
       onSnapshot: setSnapshot,
+      onRequestPause: () => {
+        soundEngine.playUiClick();
+        togglePause();
+      },
     });
     engine.setScreenShakeEnabled(shakeOn);
     engine.setLowFxMode(lowFxOn);
@@ -178,15 +261,19 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
       if (e.code === 'Escape' || (e.code === 'KeyP' && !localP2)) {
+        if (outcomeRef.current) return;
         e.preventDefault();
         soundEngine.playUiClick();
         setPaused((prev) => {
           const next = !prev;
           engine.setPaused(next);
+          if (next) setPauseFocusIdx(0);
           return next;
         });
         return;
       }
+
+      if (outcomeRef.current) return;
 
       held.add(e.code);
       syncAxes();
@@ -242,7 +329,183 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       engine.stop();
       engineRef.current = null;
     };
-  }, [mode, opponentType, difficulty, fightTheme, p1Id, p2Id, p1Palette, p2Palette, rematchId]);
+  }, [
+    mode,
+    opponentType,
+    difficulty,
+    fightTheme,
+    p1Id,
+    p2Id,
+    p1Palette,
+    p2Palette,
+    rematchId,
+    togglePause,
+  ]);
+
+  // Navegação completa via Teclado e Gamepad nos modais de Pause e Vitória/Derrota
+  useEffect(() => {
+    const inPause = paused && !snapshot.outcome;
+    const inOutcome = Boolean(snapshot.outcome);
+    if (!inPause && !inOutcome) return;
+
+    const executePauseAction = (idx: number) => {
+      if (idx === 0) {
+        soundEngine.playUiConfirm();
+        togglePause();
+      } else if (idx === 1) {
+        soundEngine.playUiClick();
+        engineRef.current?.setPaused(false);
+        onExitToSelect();
+      } else {
+        soundEngine.playUiClick();
+        engineRef.current?.setPaused(false);
+        onExitToTitle();
+      }
+    };
+
+    const executeOutcomeAction = (idx: number) => {
+      if (idx === 0) {
+        soundEngine.playUiConfirm();
+        setRematchId((n) => n + 1);
+      } else if (idx === 1) {
+        soundEngine.playUiClick();
+        onExitToSelect();
+      } else {
+        soundEngine.playUiClick();
+        onExitToTitle();
+      }
+    };
+
+    const onModalKey = (e: KeyboardEvent) => {
+      if (inPause) {
+        if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'ArrowLeft' || e.code === 'KeyA') {
+          e.preventDefault();
+          soundEngine.playUiClick();
+          setPauseFocusIdx((p) => (p + 2) % 3);
+        } else if (
+          e.code === 'ArrowDown' ||
+          e.code === 'KeyS' ||
+          e.code === 'ArrowRight' ||
+          e.code === 'KeyD'
+        ) {
+          e.preventDefault();
+          soundEngine.playUiClick();
+          setPauseFocusIdx((p) => (p + 1) % 3);
+        } else if (e.code === 'Enter' || e.code === 'Space') {
+          e.preventDefault();
+          executePauseAction(pauseFocusIdx);
+        }
+      } else if (inOutcome) {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+          e.preventDefault();
+          soundEngine.playUiClick();
+          setOutcomeFocusIdx((p) => (p + 2) % 3);
+        } else if (
+          e.code === 'ArrowRight' ||
+          e.code === 'KeyD' ||
+          e.code === 'ArrowDown' ||
+          e.code === 'KeyS'
+        ) {
+          e.preventDefault();
+          soundEngine.playUiClick();
+          setOutcomeFocusIdx((p) => (p + 1) % 3);
+        } else if (e.code === 'Enter' || e.code === 'Space') {
+          e.preventDefault();
+          executeOutcomeAction(outcomeFocusIdx);
+        } else if (e.code === 'Escape') {
+          e.preventDefault();
+          soundEngine.playUiClick();
+          onExitToSelect();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onModalKey);
+    const unsubPad = inputManager.subscribeMenuGamepad((act) => {
+      if (inPause) {
+        if (act === 'up' || act === 'left') {
+          soundEngine.playUiClick();
+          setPauseFocusIdx((p) => (p + 2) % 3);
+        } else if (act === 'down' || act === 'right') {
+          soundEngine.playUiClick();
+          setPauseFocusIdx((p) => (p + 1) % 3);
+        } else if (act === 'confirm') {
+          executePauseAction(pauseFocusIdx);
+        } else if (act === 'back' || act === 'pause') {
+          soundEngine.playUiClick();
+          togglePause();
+        }
+      } else if (inOutcome) {
+        if (act === 'left' || act === 'up') {
+          soundEngine.playUiClick();
+          setOutcomeFocusIdx((p) => (p + 2) % 3);
+        } else if (act === 'right' || act === 'down') {
+          soundEngine.playUiClick();
+          setOutcomeFocusIdx((p) => (p + 1) % 3);
+        } else if (act === 'confirm' || act === 'pause') {
+          executeOutcomeAction(outcomeFocusIdx);
+        } else if (act === 'back') {
+          soundEngine.playUiClick();
+          onExitToSelect();
+        }
+      }
+    });
+
+    return () => {
+      window.removeEventListener('keydown', onModalKey);
+      unsubPad();
+    };
+  }, [
+    paused,
+    snapshot.outcome,
+    pauseFocusIdx,
+    outcomeFocusIdx,
+    togglePause,
+    onExitToSelect,
+    onExitToTitle,
+  ]);
+
+  const cycleTouchScale = () => {
+    soundEngine.playUiClick();
+    const idx = SCALE_CYCLE.indexOf(controlSettings.touchScale);
+    const next = SCALE_CYCLE[(idx + 1) % SCALE_CYCLE.length];
+    inputManager.updateSettings({ touchScale: next });
+  };
+
+  const cycleTouchOpacity = () => {
+    soundEngine.playUiClick();
+    const curIdx = OPACITY_STEPS.findIndex((v) => Math.abs(v - controlSettings.touchOpacity) < 0.08);
+    const next = OPACITY_STEPS[(curIdx + 1 + OPACITY_STEPS.length) % OPACITY_STEPS.length];
+    inputManager.updateSettings({ touchOpacity: next });
+  };
+
+  const toggleFlipSides = () => {
+    soundEngine.playUiClick();
+    inputManager.updateSettings({ flipTouchSides: !controlSettings.flipTouchSides });
+  };
+
+  const cycleTouchVisibility = () => {
+    soundEngine.playUiClick();
+    const idx = VIS_CYCLE.indexOf(controlSettings.touchVisibility);
+    const next = VIS_CYCLE[(idx + 1) % VIS_CYCLE.length];
+    inputManager.updateSettings({ touchVisibility: next });
+  };
+
+  const toggleFullscreen = () => {
+    soundEngine.playUiClick();
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        void document.documentElement.requestFullscreen().catch(() => {});
+      } else if (document.fullscreenElement && document.exitFullscreen) {
+        void document.exitFullscreen().catch(() => {});
+      }
+    } catch {
+      // Fallback silencioso em WebViews Android sem Fullscreen API
+    }
+  };
+
+  const hints = inputManager.getHints(activeDevice);
+  const opacityPct = Math.round(controlSettings.touchOpacity * 100);
 
   return (
     <>
@@ -257,6 +520,8 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         snapshot={snapshot}
         p1Palette={p1Palette}
         p2Palette={p2Palette}
+        activeDevice={activeDevice}
+        controlSettings={controlSettings}
         isPaused={paused}
         onTogglePause={togglePause}
         onMoveP1={(dir) => engineRef.current?.setMoveX('p1', dir)}
@@ -270,15 +535,20 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         onCycleTrainingFighter={onCycleTrainingFighter}
       />
 
-      {/* PAUSE MENU ESCULPIDO (Resume padrão + Áudio + Háptico + Acessibilidade + Bateria) */}
+      {/* PAUSE MENU ESCULPIDO (Resume + Áudio + Controles & Tela Multiplataforma) */}
       {paused && !snapshot.outcome && (
         <div className="outcome-backdrop">
           <div className="goth-modal-wrap">
-            <GothicBannerCrest title="JOGO PAUSADO" size="header" />
+            <GothicBannerCrest
+              title="JOGO PAUSADO"
+              subtitle={`DISPOSITIVO: ${activeDevice.toUpperCase()} · [${hints.confirm}] OK`}
+              size="header"
+            />
             <GothicPanel className="goth-modal pause-modal" cornerSize={26}>
               <GothicHexButton
                 variant="gold"
                 size="lg"
+                className={pauseFocusIdx === 0 ? 'is-nav-focused' : ''}
                 onClick={() => {
                   soundEngine.playUiConfirm();
                   togglePause();
@@ -287,6 +557,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                 ▶ RETOMAR LUTA
               </GothicHexButton>
 
+              <div className="pause-section-title font-arcade">ÁUDIO &amp; DESEMPENHO</div>
               <div className="pause-settings-grid">
                 <button
                   type="button"
@@ -340,12 +611,53 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                 </button>
               </div>
 
+              <div className="pause-section-title font-arcade">CONTROLES &amp; TELA</div>
+              <div className="pause-settings-grid">
+                <button
+                  type="button"
+                  className="goth-mini-pill is-active"
+                  onClick={cycleTouchScale}
+                >
+                  ESCALA TOUCH: {SCALE_LABELS[controlSettings.touchScale]}
+                </button>
+                <button
+                  type="button"
+                  className="goth-mini-pill is-active"
+                  onClick={cycleTouchOpacity}
+                >
+                  OPACIDADE: {opacityPct}%
+                </button>
+                <button
+                  type="button"
+                  className={`goth-mini-pill ${controlSettings.flipTouchSides ? 'is-active' : ''}`}
+                  onClick={toggleFlipSides}
+                >
+                  LADOS: {controlSettings.flipTouchSides ? 'INVERTIDO' : 'NORMAL'}
+                </button>
+                <button
+                  type="button"
+                  className={`goth-mini-pill ${controlSettings.touchVisibility !== 'hide' ? 'is-active' : ''}`}
+                  onClick={cycleTouchVisibility}
+                >
+                  TOUCH: {VIS_LABELS[controlSettings.touchVisibility]}
+                </button>
+                <button
+                  type="button"
+                  className={`goth-mini-pill ${fullscreenOn ? 'is-active' : ''}`}
+                  style={{ gridColumn: 'span 2' }}
+                  onClick={toggleFullscreen}
+                >
+                  TELA CHEIA: {fullscreenOn ? 'ON' : 'OFF'}
+                </button>
+              </div>
+
               <GothicDivider />
 
               <div className="goth-modal-actions">
                 <GothicHexButton
                   variant="obsidian"
                   size="sm"
+                  className={pauseFocusIdx === 1 ? 'is-nav-focused' : ''}
                   onClick={() => {
                     soundEngine.playUiClick();
                     engineRef.current?.setPaused(false);
@@ -357,6 +669,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                 <GothicHexButton
                   variant="obsidian"
                   size="sm"
+                  className={pauseFocusIdx === 2 ? 'is-nav-focused' : ''}
                   onClick={() => {
                     soundEngine.playUiClick();
                     engineRef.current?.setPaused(false);
@@ -386,6 +699,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                 <GothicHexButton
                   variant="gold"
                   size="md"
+                  className={outcomeFocusIdx === 0 ? 'is-nav-focused' : ''}
                   onClick={() => {
                     soundEngine.playUiConfirm();
                     setRematchId((n) => n + 1);
@@ -396,6 +710,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                 <GothicHexButton
                   variant="amethyst"
                   size="md"
+                  className={outcomeFocusIdx === 1 ? 'is-nav-focused' : ''}
                   onClick={() => {
                     soundEngine.playUiClick();
                     onExitToSelect();
@@ -406,6 +721,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                 <GothicHexButton
                   variant="obsidian"
                   size="md"
+                  className={outcomeFocusIdx === 2 ? 'is-nav-focused' : ''}
                   onClick={() => {
                     soundEngine.playUiClick();
                     onExitToTitle();

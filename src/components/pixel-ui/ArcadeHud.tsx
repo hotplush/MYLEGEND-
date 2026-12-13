@@ -1,6 +1,13 @@
 import React from 'react';
-import type { CombatSnapshot, HordeUpgradeId, PaletteId } from '../../types/game';
+import type {
+  CombatSnapshot,
+  ControlSettings,
+  HordeUpgradeId,
+  InputDeviceType,
+  PaletteId,
+} from '../../types/game';
 import { CHARACTERS_DB } from '../../data/charactersDb';
+import { inputManager } from '../../engine/inputManager';
 import { GothicCombatHudPlate } from './PixelStatusBars';
 import {
   GothicBannerCrest,
@@ -15,6 +22,8 @@ interface ArcadeHudProps {
   snapshot: CombatSnapshot;
   p1Palette?: PaletteId;
   p2Palette?: PaletteId;
+  activeDevice: InputDeviceType;
+  controlSettings: ControlSettings;
   isPaused: boolean;
   onTogglePause: () => void;
   onMoveP1: (dir: number) => void;
@@ -32,6 +41,8 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
   snapshot,
   p1Palette = 'original',
   p2Palette = 'original',
+  activeDevice,
+  controlSettings,
   isPaused,
   onTogglePause,
   onMoveP1,
@@ -48,6 +59,17 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
   const p1Critical = snapshot.p1.hp > 0 && snapshot.p1.hp <= snapshot.p1.maxHp * 0.28;
   const chargePct = Math.round(snapshot.p1.chargeRatio * 100);
   const chargeMax = snapshot.p1.chargeRatio >= 0.99;
+
+  const hints = inputManager.getHints(activeDevice);
+  const spHints: [string, string, string] = [hints.sp1, hints.sp2, hints.sp3];
+  const showTouchControls =
+    controlSettings.touchVisibility === 'show'
+      ? true
+      : controlSettings.touchVisibility === 'hide'
+        ? false
+        : activeDevice === 'touch';
+  const touchScaleMult =
+    controlSettings.touchScale === 'sm' ? 0.82 : controlSettings.touchScale === 'lg' ? 1.16 : 1;
 
   const mins = String(Math.floor(snapshot.matchSeconds / 60)).padStart(2, '0');
   const secs = String(Math.floor(snapshot.matchSeconds % 60)).padStart(2, '0');
@@ -243,8 +265,18 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
         </div>
       )}
 
-      {/* BOTTOM TOUCH CONTROLS & SCULPTED GOTHIC ACTION BAR */}
-      <div className="hud-bottom">
+      {/* BOTTOM TOUCH CONTROLS & SCULPTED GOTHIC ACTION BAR (Adaptativo Touch / Teclado / Gamepad) */}
+      <div
+        className={`hud-bottom ${!showTouchControls ? 'is-touch-hidden' : ''} ${
+          controlSettings.flipTouchSides ? 'is-flipped' : ''
+        }`}
+        style={
+          {
+            '--touch-scale': String(touchScaleMult),
+            '--touch-opacity': String(controlSettings.touchOpacity),
+          } as React.CSSProperties
+        }
+      >
         <div className="touch-dpad">
           <button
             type="button"
@@ -298,7 +330,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             onPointerCancel={() => onBlockHoldP1(false)}
           >
             <GothicPixelIcon kind="shield" size={18} />
-            <span className="px-pad-sub">DEF</span>
+            <span className="px-pad-sub">{hints.block}</span>
           </button>
         </div>
 
@@ -321,7 +353,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             )}
             <span className="px-skill-label">DASH</span>
             <span className="px-skill-key tabular-nums">
-              {snapshot.p1.dashCd > 0.08 ? snapshot.p1.dashCd.toFixed(1) : 'SHFT'}
+              {snapshot.p1.dashCd > 0.08 ? snapshot.p1.dashCd.toFixed(1) : hints.dash}
             </span>
           </button>
 
@@ -348,7 +380,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                   {sp.shortLabel}
                 </span>
                 <span className="px-skill-key tabular-nums">
-                  {cd > 0.08 ? cd.toFixed(1) : sp.keyHint}
+                  {cd > 0.08 ? cd.toFixed(1) : spHints[i]}
                 </span>
               </button>
             );
@@ -374,10 +406,37 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
               />
             )}
             <span className="px-skill-label">{chargeMax ? 'MAX!' : 'ATK'}</span>
-            <span className="px-skill-key">{chargePct > 0 ? 'SOLTE' : 'J/HOLD'}</span>
+            <span className="px-skill-key">{chargePct > 0 ? hints.charge : hints.attack}</span>
           </button>
         </div>
       </div>
+
+      {/* Strip Compacto de Cooldowns & Dispositivo para Teclado / Gamepad quando Touch está oculto */}
+      {!showTouchControls && (
+        <div className="hud-compact-bar" aria-label="Atalhos e Recargas">
+          <span className="hud-device-pill font-arcade">
+            {activeDevice === 'gamepad' ? '🎮 PAD' : '⌨ PC'}
+          </span>
+          <span className={`hud-compact-chip font-arcade ${snapshot.p1.dashCd > 0.08 ? 'is-cd' : ''}`}>
+            [{hints.dash}] DASH {snapshot.p1.dashCd > 0.08 ? snapshot.p1.dashCd.toFixed(1) : 'OK'}
+          </span>
+          {p1Spec.specials.map((sp, i) => {
+            const cd = snapshot.p1.specialCds[i];
+            return (
+              <span
+                key={sp.id}
+                className={`hud-compact-chip font-arcade tabular-nums ${cd > 0.08 ? 'is-cd' : ''}`}
+                style={{ borderColor: cd <= 0.08 ? sp.primaryColor : '#3a3352' }}
+              >
+                [{spHints[i]}] {sp.shortLabel} {cd > 0.08 ? cd.toFixed(1) : '●'}
+              </span>
+            );
+          })}
+          <span className="hud-compact-chip font-arcade">
+            [{hints.attack}] ATK · [{hints.block}] PARRY
+          </span>
+        </div>
+      )}
     </div>
   );
 };

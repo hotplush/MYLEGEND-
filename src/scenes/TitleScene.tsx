@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import type { GameMode } from '../types/game';
+import React, { useEffect, useRef, useState } from 'react';
+import type { GameMode, InputDeviceType } from '../types/game';
 import {
   GROUND_Y,
   LOGICAL_HEIGHT,
@@ -7,6 +7,7 @@ import {
   PixelArenaRenderer,
 } from '../renderer/pixelArenaRenderer';
 import { spriteNormalizer } from '../engine/spriteNormalizer';
+import { inputManager } from '../engine/inputManager';
 import { soundEngine } from '../audio/soundEngine';
 import {
   GothicBannerCrest,
@@ -20,14 +21,57 @@ interface TitleSceneProps {
   onChooseMode: (mode: GameMode) => void;
 }
 
+const MENU_MODES: GameMode[] = ['horde', 'fight', 'training'];
+
 /**
  * Menu Inicial Esculpido Gothic-Futuristic 32-Bit:
  * - Fundo vivo Castelo do Crepúsculo com os 3 lutadores jogáveis respirando em idle 7 FPS
  * - Banner Superior com Aglomerado de Cristais Ametista (`GothicBannerCrest`)
- * - Janela esculpida com 4 fechos bronze-ouro + ametista e 3 Botões Hexagonais Chanfrados
+ * - Navegação completa por Touch, Teclado e Gamepad (D-Pad / Analógico / A / Start)
  */
 export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [focusIdx, setFocusIdx] = useState<number>(0);
+  const [activeDevice, setActiveDevice] = useState<InputDeviceType>(() =>
+    inputManager.getActiveDevice()
+  );
+
+  useEffect(() => inputManager.subscribeDevice(setActiveDevice), []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+        e.preventDefault();
+        soundEngine.playUiClick();
+        setFocusIdx((i) => (i - 1 + MENU_MODES.length) % MENU_MODES.length);
+      } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        e.preventDefault();
+        soundEngine.playUiClick();
+        setFocusIdx((i) => (i + 1) % MENU_MODES.length);
+      } else if (e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        soundEngine.playUiConfirm();
+        onChooseMode(MENU_MODES[focusIdx]);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    const unsubPad = inputManager.subscribeMenuGamepad((act) => {
+      if (act === 'up') {
+        soundEngine.playUiClick();
+        setFocusIdx((i) => (i - 1 + MENU_MODES.length) % MENU_MODES.length);
+      } else if (act === 'down') {
+        soundEngine.playUiClick();
+        setFocusIdx((i) => (i + 1) % MENU_MODES.length);
+      } else if (act === 'confirm' || act === 'pause') {
+        soundEngine.playUiConfirm();
+        onChooseMode(MENU_MODES[focusIdx]);
+      }
+    });
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      unsubPad();
+    };
+  }, [focusIdx, onChooseMode]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -102,6 +146,8 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
     return () => cancelAnimationFrame(rafId);
   }, []);
 
+  const hints = inputManager.getHints(activeDevice);
+
   return (
     <>
       <canvas
@@ -123,7 +169,9 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
               <GothicHexButton
                 variant="amethyst"
                 size="lg"
+                className={focusIdx === 0 ? 'is-nav-focused' : ''}
                 onClick={() => {
+                  setFocusIdx(0);
                   soundEngine.playUiConfirm();
                   onChooseMode('horde');
                 }}
@@ -135,7 +183,9 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
               <GothicHexButton
                 variant="gold"
                 size="lg"
+                className={focusIdx === 1 ? 'is-nav-focused' : ''}
                 onClick={() => {
+                  setFocusIdx(1);
                   soundEngine.playUiConfirm();
                   onChooseMode('fight');
                 }}
@@ -147,7 +197,9 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
               <GothicHexButton
                 variant="obsidian"
                 size="md"
+                className={focusIdx === 2 ? 'is-nav-focused' : ''}
                 onClick={() => {
+                  setFocusIdx(2);
                   soundEngine.playUiConfirm();
                   onChooseMode('training');
                 }}
@@ -158,9 +210,7 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
 
               <GothicDivider />
 
-              <div className="goth-controls-strip font-pixel">
-                A/D MOVER · W PULO · S DEF/PARRY · SHIFT DASH · J ATK/CARGA · K/L/U PODERES
-              </div>
+              <div className="goth-controls-strip font-pixel">{hints.controlsStrip}</div>
             </div>
           </GothicPanel>
         </div>
