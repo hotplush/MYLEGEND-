@@ -1237,13 +1237,13 @@ export class PixelCombatEngine {
         this.screenSmokeColor = mod.color;
         for (const t of targets) {
           if (t.state === 'death') continue;
-          this.applyStatusEffect(t, 'poison', mod.duration, mod.dps);
+          this.applyStatus(t, 'poison', mod.duration, mod.dps);
           this.vfx.spawnBurst(Math.round(t.x), Math.round(t.y - 28), mod.color, '#D6FFE3', 10);
         }
       } else if (mod.kind === 'status_effect' && mod.target === 'enemy') {
         for (const t of targets) {
           if (t.state === 'death') continue;
-          this.applyStatusEffect(t, mod.effect, mod.duration, mod.power ?? 12);
+          this.applyStatus(t, mod.effect, mod.duration, mod.power ?? 12);
         }
       }
     }
