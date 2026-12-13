@@ -132,25 +132,24 @@ function buildRealMusgSheets(): Record<AnimationState, SpriteSheetSpec> {
 }
 
 /**
- * Fichas base do CURUPIRA (`public/sprites/curupira/curupira_idle.png`)
- * Prontas para receber folhas 4x1 dedicadas quando geradas via Flow.
+ * Fichas REAIS COMPLETAS do CURUPIRA (`public/sprites/curupira/*.png`)
+ * Grade 4x1 retrô + mãos/pés laranjas + pés virados para trás + lança pixel art.
  */
 function buildCurupiraSheets(): Record<AnimationState, SpriteSheetSpec> {
-  const base = './sprites/curupira/curupira_idle.png';
   return {
-    idle: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.idle, loop: true },
-    walk: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.walk, loop: true },
-    run: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.run, loop: true },
-    jump: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.jump, loop: false },
-    attack: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.attack, loop: false, triggerFrame: 0 },
-    heavy: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.heavy, loop: false, triggerFrame: 0 },
-    block: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.block, loop: false },
-    dash: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.dash, loop: false },
-    special1: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.special1, loop: false, triggerFrame: 0 },
-    special2: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.special2, loop: false, triggerFrame: 0 },
-    special3: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.special3, loop: false, triggerFrame: 0 },
-    hit: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.hit, loop: false },
-    death: { src: base, cols: 1, rows: 1, frames: 1, fps: STATE_ANIMATION_FPS.death, loop: false },
+    idle: { src: './sprites/curupira/curupira_idle.png', cols: 4, rows: 1, frames: 4, fps: STATE_ANIMATION_FPS.idle, loop: true },
+    walk: { src: './sprites/curupira/curupira_run.png', cols: 4, rows: 1, frames: 4, fps: STATE_ANIMATION_FPS.walk, loop: true },
+    run: { src: './sprites/curupira/curupira_run.png', cols: 4, rows: 1, frames: 4, fps: STATE_ANIMATION_FPS.run, loop: true },
+    jump: { src: './sprites/curupira/curupira_special3.png', cols: 4, rows: 1, startFrame: 1, frames: 2, fps: STATE_ANIMATION_FPS.jump, loop: false },
+    attack: { src: './sprites/curupira/curupira_attack.png', cols: 4, rows: 1, frames: 4, fps: STATE_ANIMATION_FPS.attack, loop: false, triggerFrame: 2 },
+    heavy: { src: './sprites/curupira/curupira_special1.png', cols: 4, rows: 1, frames: 4, fps: STATE_ANIMATION_FPS.heavy, loop: false, triggerFrame: 2 },
+    block: { src: './sprites/curupira/curupira_idle.png', cols: 4, rows: 1, startFrame: 0, frames: 2, fps: STATE_ANIMATION_FPS.block, loop: false },
+    dash: { src: './sprites/curupira/curupira_run.png', cols: 4, rows: 1, startFrame: 0, frames: 3, fps: STATE_ANIMATION_FPS.dash, loop: false },
+    special1: { src: './sprites/curupira/curupira_special1.png', cols: 4, rows: 1, frames: 4, fps: STATE_ANIMATION_FPS.special1, loop: false, triggerFrame: 2 },
+    special2: { src: './sprites/curupira/curupira_special2.png', cols: 4, rows: 1, frames: 4, fps: STATE_ANIMATION_FPS.special2, loop: false, triggerFrame: 2 },
+    special3: { src: './sprites/curupira/curupira_special3.png', cols: 4, rows: 1, frames: 4, fps: STATE_ANIMATION_FPS.special3, loop: false, triggerFrame: 2 },
+    hit: { src: './sprites/curupira/curupira_hit_death.png', cols: 4, rows: 1, startFrame: 0, frames: 2, fps: STATE_ANIMATION_FPS.hit, loop: false },
+    death: { src: './sprites/curupira/curupira_hit_death.png', cols: 4, rows: 1, startFrame: 0, frames: 4, fps: STATE_ANIMATION_FPS.death, loop: false },
   };
 }
 

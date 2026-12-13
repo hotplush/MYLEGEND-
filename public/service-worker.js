@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mylegend-pwa-v7';
+const CACHE_NAME = 'mylegend-pwa-v8';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -43,6 +43,12 @@ const PRECACHE_ASSETS = [
   './sprites/musg/musg_vfx_sludge.png',
   './sprites/curupira/curupira_portrait.png',
   './sprites/curupira/curupira_idle.png',
+  './sprites/curupira/curupira_run.png',
+  './sprites/curupira/curupira_attack.png',
+  './sprites/curupira/curupira_special1.png',
+  './sprites/curupira/curupira_special2.png',
+  './sprites/curupira/curupira_special3.png',
+  './sprites/curupira/curupira_hit_death.png',
   './sprites/curupira/curupira_vfx_spear.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
