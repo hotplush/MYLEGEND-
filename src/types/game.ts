@@ -36,6 +36,9 @@ export type SkillModule =
       piercing?: boolean;
       count?: number;
       beamVfxSrc?: string;
+      vfxCols?: number;
+      vfxRows?: number;
+      vfxFrames?: number;
       onHitStatus?: { effect: StatusEffectType; duration: number; power?: number };
     }
   | {
@@ -44,6 +47,9 @@ export type SkillModule =
       thickness: number;
       duration: number;
       beamVfxSrc?: string;
+      vfxCols?: number;
+      vfxRows?: number;
+      vfxFrames?: number;
       onHitStatus?: { effect: StatusEffectType; duration: number; power?: number };
     }
   | {
@@ -56,6 +62,10 @@ export type SkillModule =
       color: string;
       secondaryColor: string;
       offsetX?: number;
+      vfxSrc?: string;
+      vfxCols?: number;
+      vfxRows?: number;
+      vfxFrames?: number;
     }
   | {
       kind: 'status_effect';
@@ -93,6 +103,8 @@ export type AnimationState =
   | 'run'
   | 'jump'
   | 'attack'
+  | 'heavy'
+  | 'block'
   | 'dash'
   | 'special1'
   | 'special2'
@@ -100,9 +112,20 @@ export type AnimationState =
   | 'hit'
   | 'death';
 
-export type CharacterId = 'lava_knight' | 'neon_crab' | 'crab_drone' | 'obsidian_titan';
+export type CharacterId =
+  | 'lava_knight'
+  | 'neon_crab'
+  | 'soul_reaper'
+  | 'crab_drone'
+  | 'obsidian_titan';
 
-export type ArenaTheme = 'crimson_citadel' | 'crystal_cavern' | 'sunset_abyss';
+export type ArenaTheme =
+  | 'gothic_castle'
+  | 'gothic_jungle'
+  | 'gothic_oasis'
+  | 'crimson_citadel'
+  | 'crystal_cavern'
+  | 'sunset_abyss';
 
 export type VfxKind =
   | 'magma_beam'
@@ -141,8 +164,11 @@ export interface SpecialMoveSpec {
   knockbackY: number;
   hitstunFrames: number;
   vfxKind: VfxKind;
-  /** Mini-ficha VFX opcional (ex: raio 3 linhas crab_beam_vfx.jpg) */
+  /** Mini-ficha VFX opcional (ex: raio 1x3, projétil 4x1 ou hazard 4x1) */
   beamVfxSrc?: string;
+  vfxCols?: number;
+  vfxRows?: number;
+  vfxFrames?: number;
   /** Ponto exato de disparo relativo ao centro do corpo e chão (px lógicos 640x360) */
   muzzleOffsetX?: number;
   muzzleOffsetY?: number;
@@ -158,7 +184,10 @@ export interface SpecialMoveSpec {
 export interface CharacterSpec {
   id: CharacterId;
   name: string;
+  shortCode: string;
   title: string;
+  lore?: string;
+  portraitSrc?: string;
   qualityTag: string;
   playable: boolean;
   sizeTier: CharacterSizeTier;
@@ -292,6 +321,7 @@ export interface GroundHazardZone {
   slowFactor: number;
   color: string;
   secondaryColor: string;
+  vfxSrc?: string;
   tickTimer: number;
 }
 

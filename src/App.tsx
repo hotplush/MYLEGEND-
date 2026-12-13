@@ -19,11 +19,11 @@ export const App: React.FC = () => {
   const [mode, setMode] = useState<GameMode>('horde');
   const [opponentType, setOpponentType] = useState<FightOpponentType>('cpu');
   const [difficulty, setDifficulty] = useState<DifficultyLevel>('normal');
-  const [fightTheme, setFightTheme] = useState<ArenaTheme>('crystal_cavern');
-  const [p1Id, setP1Id] = useState<CharacterId>('neon_crab');
-  const [p2Id, setP2Id] = useState<CharacterId>('lava_knight');
+  const [fightTheme, setFightTheme] = useState<ArenaTheme>('gothic_castle');
+  const [p1Id, setP1Id] = useState<CharacterId>('soul_reaper');
+  const [p2Id, setP2Id] = useState<CharacterId>('neon_crab');
   const [p1Palette, setP1Palette] = useState<PaletteId>('original');
-  const [p2Palette, setP2Palette] = useState<PaletteId>('eclipse');
+  const [p2Palette, setP2Palette] = useState<PaletteId>('original');
   const [crtEnabled, setCrtEnabled] = useState(true);
 
   const cycleTrainingFighter = () => {

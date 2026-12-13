@@ -10,6 +10,44 @@ import type { ArenaTheme, StageHazardConfig } from '../types/game';
  * - Erupções no chão aparecem com telegrafia luminosa antes do pilar de magma.
  */
 export const STAGE_HAZARDS: Record<ArenaTheme, StageHazardConfig> = {
+  gothic_castle: {
+    platforms: [
+      { x: -168, y: -68, width: 96 },
+      { x: 168, y: -68, width: 96 },
+      { x: 0, y: -116, width: 88 },
+    ],
+    crystalPositions: [
+      { x: -248, reward: 'heal' },
+      { x: 248, reward: 'cooldown_reset' },
+    ],
+    eruptionsEnabled: false,
+    eruptionInterval: 8.5,
+  },
+  gothic_jungle: {
+    platforms: [
+      { x: -156, y: -64, width: 96 },
+      { x: 156, y: -64, width: 96 },
+    ],
+    crystalPositions: [
+      { x: -232, reward: 'cooldown_reset' },
+      { x: 232, reward: 'heal' },
+    ],
+    eruptionsEnabled: false,
+    eruptionInterval: 8.5,
+  },
+  gothic_oasis: {
+    platforms: [
+      { x: -164, y: -66, width: 94 },
+      { x: 164, y: -66, width: 94 },
+      { x: 0, y: -112, width: 78 },
+    ],
+    crystalPositions: [
+      { x: -240, reward: 'heal' },
+      { x: 240, reward: 'cooldown_reset' },
+    ],
+    eruptionsEnabled: true,
+    eruptionInterval: 7.4,
+  },
   crimson_citadel: {
     platforms: [
       { x: -165, y: -64, width: 96 },

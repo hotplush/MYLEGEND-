@@ -858,8 +858,12 @@ export class PixelCombatEngine {
     const slowMult = this.getSlowMultiplier(actor);
     const spdMult = (actor.team === 'p1' ? this.p1SpeedBonus : 1.0) * slowMult;
 
-    // 0. Bloqueio / Defesa Ativa (segurar DEF ou S/Baixo)
-    const canBlock = actor.state !== 'dash' && !actor.state.startsWith('special') && actor.state !== 'attack';
+    // 0. Bloqueio / Defesa Ativa (segurar DEF ou S/Baixo — usa animação real `block`!)
+    const canBlock =
+      actor.state !== 'dash' &&
+      !actor.state.startsWith('special') &&
+      actor.state !== 'attack' &&
+      actor.state !== 'heavy';
     if (buf.blockHeld && canBlock) {
       // Descer de plataforma elevada ao apertar Baixo/DEF + Pulo!
       if (buf.jump > 0 && actor.y < 0) {
@@ -873,10 +877,13 @@ export class PixelCombatEngine {
       actor.isBlocking = true;
       actor.vx *= 0.55;
       actor.chargeTime = 0;
-      if (actor.y === 0) this.setActorState(actor, 'idle');
+      if (actor.y === 0) this.setActorState(actor, 'block');
       return;
     }
     actor.isBlocking = false;
+    if (actor.state === 'block') {
+      this.setActorState(actor, actor.y < 0 ? 'jump' : 'idle');
+    }
 
     // 1. DASH cancela ataque ou especial
     if (buf.dash > 0 && actor.dashCooldown <= 0 && actor.state !== 'dash') {
@@ -914,6 +921,7 @@ export class PixelCombatEngine {
 
     const busy =
       actor.state === 'attack' ||
+      actor.state === 'heavy' ||
       actor.state === 'dash' ||
       actor.state.startsWith('special');
 
@@ -1073,7 +1081,7 @@ export class PixelCombatEngine {
     actor.attackCooldown = maxLevel ? 0.38 : 0.3;
     actor.superArmorFrames = maxLevel ? 18 : 10;
     actor.vx = actor.facing * (maxLevel ? 168 : 122);
-    this.setActorState(actor, 'attack', true);
+    this.setActorState(actor, 'heavy', true);
     this.pushAfterimage(actor);
     if (maxLevel) {
       this.zoomPunch = Math.max(this.zoomPunch, 0.036);
@@ -1194,7 +1202,8 @@ export class PixelCombatEngine {
           mod.dps,
           mod.slowFactor ?? 1.0,
           mod.color,
-          mod.secondaryColor
+          mod.secondaryColor,
+          mod.vfxSrc
         );
       } else if (mod.kind === 'summon' && actor.team === 'p1' && this.allies.length < 2) {
         const sx = Math.max(
@@ -1311,7 +1320,11 @@ export class PixelCombatEngine {
     } else if (actor.state === 'run') {
       actor.afterimageCounter += 1;
       if (actor.afterimageCounter % 6 === 0) this.pushAfterimage(actor);
-    } else if (actor.state === 'attack' || actor.state.startsWith('special')) {
+    } else if (
+      actor.state === 'attack' ||
+      actor.state === 'heavy' ||
+      actor.state.startsWith('special')
+    ) {
       actor.vx *= 0.88;
     }
 
@@ -1329,19 +1342,26 @@ export class PixelCombatEngine {
     const stepSec = 1 / Math.max(1, fps);
     while (actor.frameTimer >= stepSec) {
       actor.frameTimer -= stepSec;
-      if (actor.frameIndex + 1 < totalFrames) {
+      if (actor.state === 'block' && actor.isBlocking) {
+        // Segura a postura de guarda (Q0-Q1); se houve parry recente (Q2-Q3), avança o clarão!
+        if (actor.frameIndex >= 2) {
+          actor.frameIndex = Math.min(totalFrames - 1, actor.frameIndex + 1);
+        } else {
+          actor.frameIndex = Math.min(1, totalFrames - 1);
+        }
+      } else if (actor.frameIndex + 1 < totalFrames) {
         actor.frameIndex += 1;
       } else if (loop) {
         actor.frameIndex = 0;
       } else if (actor.state === 'death') {
         actor.deathHoldTimer -= stepSec;
-      } else if (actor.state !== 'jump' && actor.state !== 'hit') {
+      } else if (actor.state !== 'jump' && actor.state !== 'hit' && actor.state !== 'block') {
         this.setActorState(actor, actor.y < 0 ? 'jump' : 'idle');
       }
     }
 
     if (!actor.stateTriggerFired && actor.frameIndex >= triggerFrame) {
-      if (actor.state === 'attack') {
+      if (actor.state === 'attack' || actor.state === 'heavy') {
         actor.stateTriggerFired = true;
         this.executeMeleeAttack(actor);
       } else if (
@@ -1480,6 +1500,11 @@ export class PixelCombatEngine {
       target.parryWindowFrames = 0;
       target.invulnFrames = 14;
       target.energy = Math.min(target.maxEnergy, target.energy + 26);
+      this.setActorState(target, 'block', true);
+      target.frameIndex = Math.min(
+        2,
+        Math.max(0, (spriteNormalizer.getCharacter(target.characterId)?.sheets.block.frames.length ?? 1) - 1)
+      );
       this.hitstopFrames = 5;
       this.slowMoTimer = Math.max(this.slowMoTimer, 0.14);
       this.vfx.spawnHitspark(target.x, target.y - 34, target.facing, '#54FFE8', '#FFD966', true);
@@ -1901,7 +1926,17 @@ export class PixelCombatEngine {
 
     // Plataformas elevadas atravessáveis por baixo (STAGE_HAZARDS)
     const platAccent =
-      theme === 'crystal_cavern' ? '#54FFE8' : theme === 'sunset_abyss' ? '#FF7B24' : '#FFD166';
+      theme === 'gothic_castle'
+        ? '#C77DFF'
+        : theme === 'gothic_jungle'
+          ? '#54FFE8'
+          : theme === 'gothic_oasis'
+            ? '#E8C47A'
+            : theme === 'crystal_cavern'
+              ? '#54FFE8'
+              : theme === 'sunset_abyss'
+                ? '#FF7B24'
+                : '#FFD166';
     this.vfx.renderPlatforms(ctx, camInt, hazardCfg.platforms, platAccent);
 
     if (this.superFlashFrames > 0) {

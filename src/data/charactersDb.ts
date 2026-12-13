@@ -17,6 +17,8 @@ export const STATE_ANIMATION_FPS: Record<AnimationState, number> = {
   run: 14,
   jump: 10,
   attack: 18,
+  heavy: 14,
+  block: 12,
   dash: 16,
   special1: 16,
   special2: 16,
@@ -46,6 +48,8 @@ function buildSingleAssetSheets(
     run: { src: baseSpriteSrc, cols: 1, rows: 1, frames: 6, fps: STATE_ANIMATION_FPS.run, loop: true },
     jump: { src: baseSpriteSrc, cols: 1, rows: 1, frames: 4, fps: STATE_ANIMATION_FPS.jump, loop: false },
     attack: { src: baseSpriteSrc, cols: 1, rows: 1, frames: 6, fps: STATE_ANIMATION_FPS.attack, loop: false, triggerFrame: 2 },
+    heavy: { src: baseSpriteSrc, cols: 1, rows: 1, frames: 6, fps: STATE_ANIMATION_FPS.heavy, loop: false, triggerFrame: 3 },
+    block: { src: baseSpriteSrc, cols: 1, rows: 1, frames: 2, fps: STATE_ANIMATION_FPS.block, loop: false },
     dash: { src: baseSpriteSrc, cols: 1, rows: 1, frames: 4, fps: STATE_ANIMATION_FPS.dash, loop: false },
     special1: { src: baseSpriteSrc, cols: 1, rows: 1, frames: 6, fps: STATE_ANIMATION_FPS.special1, loop: false, triggerFrame: 3 },
     special2: { src: baseSpriteSrc, cols: 1, rows: 1, frames: 6, fps: STATE_ANIMATION_FPS.special2, loop: false, triggerFrame: 2 },
@@ -64,10 +68,6 @@ function buildSingleAssetSheets(
 
 /**
  * Fichas REAIS do Caranguejo Neon Rosa (`public/sprites/crab/*.jpg`)
- * Processadas automaticamente pelo `SpriteNormalizer`:
- * - Chroma-Key inteligente em (0,0) (#00FF00) com limpeza de halo JPEG
- * - Grade multi-linha (ex: special3 em 4x2 = 8 quadros!)
- * - Auto-Scale pelo tronco central + Ancoragem Bottom-Center no chão
  */
 function buildRealCrabSheets(): Record<AnimationState, SpriteSheetSpec> {
   return {
@@ -76,6 +76,8 @@ function buildRealCrabSheets(): Record<AnimationState, SpriteSheetSpec> {
     run: { src: './sprites/crab/crab_idle.jpg', cols: 6, rows: 1, frames: 6, fps: STATE_ANIMATION_FPS.run, loop: true },
     jump: { src: './sprites/crab/crab_special2.jpg', cols: 6, rows: 1, startFrame: 0, frames: 3, fps: STATE_ANIMATION_FPS.jump, loop: false },
     attack: { src: './sprites/crab/crab_attack.jpg', cols: 4, rows: 1, frames: 4, fps: STATE_ANIMATION_FPS.attack, loop: false, triggerFrame: 2 },
+    heavy: { src: './sprites/crab/crab_special2.jpg', cols: 6, rows: 1, frames: 6, fps: STATE_ANIMATION_FPS.heavy, loop: false, triggerFrame: 3 },
+    block: { src: './sprites/crab/crab_idle.jpg', cols: 6, rows: 1, startFrame: 0, frames: 2, fps: STATE_ANIMATION_FPS.block, loop: false },
     dash: { src: './sprites/crab/crab_dash.jpg', cols: 6, rows: 1, startFrame: 0, frames: 4, fps: STATE_ANIMATION_FPS.dash, loop: false },
     special1: { src: './sprites/crab/crab_special1.jpg', cols: 6, rows: 1, frames: 6, fps: STATE_ANIMATION_FPS.special1, loop: false, triggerFrame: 2 },
     special2: { src: './sprites/crab/crab_special2.jpg', cols: 6, rows: 1, frames: 6, fps: STATE_ANIMATION_FPS.special2, loop: false, triggerFrame: 3 },
@@ -86,24 +88,188 @@ function buildRealCrabSheets(): Record<AnimationState, SpriteSheetSpec> {
 }
 
 /**
+ * Fichas REAIS COMPLETAS do Ceifador Espectral (`public/sprites/reaper/*.png`)
+ * 13 estados dedicados em PNG transparente sem halo + 3 VFX reais separados!
+ */
+function buildRealReaperSheets(): Record<AnimationState, SpriteSheetSpec> {
+  return {
+    idle: { src: './sprites/reaper/reaper_idle.png', cols: 6, rows: 1, frames: 6, fps: STATE_ANIMATION_FPS.idle, loop: true },
+    walk: { src: './sprites/reaper/reaper_walk.png', cols: 6, rows: 1, frames: 6, fps: STATE_ANIMATION_FPS.walk, loop: true },
+    run: { src: './sprites/reaper/reaper_run.png', cols: 6, rows: 1, frames: 6, fps: STATE_ANIMATION_FPS.run, loop: true },
+    jump: { src: './sprites/reaper/reaper_jump.png', cols: 4, rows: 1, frames: 4, fps: STATE_ANIMATION_FPS.jump, loop: false },
+    attack: { src: './sprites/reaper/reaper_attack.png', cols: 6, rows: 1, frames: 6, fps: STATE_ANIMATION_FPS.attack, loop: false, triggerFrame: 2 },
+    heavy: { src: './sprites/reaper/reaper_heavy.png', cols: 6, rows: 1, frames: 6, fps: STATE_ANIMATION_FPS.heavy, loop: false, triggerFrame: 3 },
+    block: { src: './sprites/reaper/reaper_block.png', cols: 4, rows: 1, frames: 4, fps: STATE_ANIMATION_FPS.block, loop: false },
+    dash: { src: './sprites/reaper/reaper_dash.png', cols: 4, rows: 1, frames: 4, fps: STATE_ANIMATION_FPS.dash, loop: false },
+    special1: { src: './sprites/reaper/reaper_special1.png', cols: 6, rows: 1, frames: 6, fps: STATE_ANIMATION_FPS.special1, loop: false, triggerFrame: 3 },
+    special2: { src: './sprites/reaper/reaper_special2.png', cols: 6, rows: 1, frames: 6, fps: STATE_ANIMATION_FPS.special2, loop: false, triggerFrame: 3 },
+    special3: { src: './sprites/reaper/reaper_special3.png', cols: 4, rows: 2, frames: 8, fps: STATE_ANIMATION_FPS.special3, loop: false, triggerFrame: 4 },
+    hit: { src: './sprites/reaper/reaper_hit_death.png', cols: 6, rows: 1, startFrame: 0, frames: 2, fps: STATE_ANIMATION_FPS.hit, loop: false },
+    death: { src: './sprites/reaper/reaper_hit_death.png', cols: 6, rows: 1, startFrame: 0, frames: 6, fps: STATE_ANIMATION_FPS.death, loop: false },
+  };
+}
+
+/**
  * ============================================================================
  * CHARACTERS_DB — REGISTRO DECLARATIVO DE PERSONAGENS, MONSTROS E CHEFES
  * ============================================================================
- * Para adicionar novos heróis/monstros:
- * 1. Registre o novo ID em `CharacterId` (`src/types/game.ts`).
- * 2. Adicione o objeto abaixo informando `sizeTier` ('hero' = 72px, 'boss' = 88px, 'minion' = 52px)
- *    e suas sprite sheets em `sheets` (`cols x rows`, `frames`, `startFrame`, `fps`, `triggerFrame`).
- * 3. O `SpriteNormalizer` faz Chroma-Key automático, Auto-Scale e ancoragem Bottom-Center!
  */
 export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
+  /**
+   * CEIFADOR ESPECTRAL — NOVO LUTADOR COMPLETO COM 13 FICHAS + 3 PODERES VFX REAIS!
+   */
+  soul_reaper: {
+    id: 'soul_reaper',
+    name: 'CEIFADOR ESPECTRAL',
+    shortCode: 'CEIFADOR',
+    title: 'LORDE DAS FOICES CIANO',
+    lore: 'Demônio blindado de obsidiana com foices dorsais e núcleo de fogo espectral. Controla a arena com cortes astrais e garras do submundo.',
+    portraitSrc: './sprites/reaper/reaper_portrait.png',
+    qualityTag: 'LENDA · 13 FICHAS',
+    playable: true,
+    sizeTier: 'hero',
+    targetHeight: 78,
+    aiProfile: 'bruiser',
+    primaryColor: '#2EE8E8',
+    secondaryColor: '#B8FFFF',
+    afterimageColor: '#00E5FF',
+    baseHp: 1040,
+    walkSpeed: 84,
+    runSpeed: 182,
+    jumpVelocity: -308,
+    dashSpeed: 405,
+    dashDuration: 0.17,
+    dashCooldown: 0.72,
+    attackDamage: 72,
+    attackRange: 66,
+    attackKnockback: 104,
+    statsDisplay: { atk: 90, spd: 86, rng: 94, spc: 98 },
+    sheets: buildRealReaperSheets(),
+    specials: [
+      {
+        id: 'special1',
+        keyHint: 'K',
+        name: 'CORTE DA ALMA',
+        shortLabel: 'FOICE',
+        description: 'Dispara meia-lua espectral perfurante que rasga inimigos e aplica Lentidão (SLOW).',
+        cooldown: 2.9,
+        energyCost: 18,
+        damage: 126,
+        knockbackX: 150,
+        knockbackY: -65,
+        hitstunFrames: 15,
+        vfxKind: 'crescent_wave',
+        beamVfxSrc: './sprites/reaper/reaper_vfx_sp1.png',
+        vfxCols: 4,
+        vfxRows: 1,
+        vfxFrames: 4,
+        muzzleOffsetX: 28,
+        muzzleOffsetY: -34,
+        primaryColor: '#2EE8E8',
+        secondaryColor: '#E0FFFF',
+        lungeSpeed: 95,
+        modules: [
+          {
+            kind: 'projectile',
+            trajectory: 'straight',
+            speed: 315,
+            piercing: true,
+            beamVfxSrc: './sprites/reaper/reaper_vfx_sp1.png',
+            vfxCols: 4,
+            vfxRows: 1,
+            vfxFrames: 4,
+            onHitStatus: { effect: 'slow', duration: 2.4, power: 0.56 },
+          },
+        ],
+      },
+      {
+        id: 'special2',
+        keyHint: 'L',
+        name: 'GARRA DO SUBMUNDO',
+        shortLabel: 'GARRA',
+        description: 'Invoca garra abissal rúnica do chão com dano contínuo, lança alvos ao ar e ativa Dreno (LIFESTEAL)!',
+        cooldown: 4.5,
+        energyCost: 26,
+        damage: 148,
+        knockbackX: 145,
+        knockbackY: -165,
+        hitstunFrames: 18,
+        vfxKind: 'abyssal_slam',
+        muzzleOffsetX: 52,
+        muzzleOffsetY: -8,
+        primaryColor: '#19D4E6',
+        secondaryColor: '#B8FFFF',
+        armorBreak: true,
+        modules: [
+          { kind: 'melee_launcher', range: 108, knockup: -175, armorBreak: true },
+          { kind: 'status_effect', effect: 'lifesteal', target: 'self', duration: 4.2, power: 0.28 },
+          {
+            kind: 'ground_hazard',
+            hazardKind: 'thorns',
+            radius: 56,
+            duration: 3.2,
+            dps: 32,
+            slowFactor: 0.65,
+            color: '#19D4E6',
+            secondaryColor: '#C8FFFF',
+            offsetX: 56,
+            vfxSrc: './sprites/reaper/reaper_vfx_sp2.png',
+            vfxCols: 4,
+            vfxRows: 1,
+            vfxFrames: 4,
+          },
+        ],
+      },
+      {
+        id: 'special3',
+        keyHint: 'U',
+        name: 'JUÍZO ESPECTRAL',
+        shortLabel: 'ULT',
+        description: 'Abre o núcleo de diamante e dispara feixe colossal de fogo espectral com quebra-guarda e STUN!',
+        cooldown: 7.6,
+        energyCost: 46,
+        damage: 224,
+        knockbackX: 225,
+        knockbackY: -110,
+        hitstunFrames: 22,
+        vfxKind: 'plasma_beam',
+        beamVfxSrc: './sprites/reaper/reaper_vfx_sp3.png',
+        vfxCols: 1,
+        vfxRows: 3,
+        vfxFrames: 3,
+        muzzleOffsetX: 24,
+        muzzleOffsetY: -36,
+        primaryColor: '#00E5FF',
+        secondaryColor: '#FFFFFF',
+        armorBreak: true,
+        modules: [
+          { kind: 'status_effect', effect: 'superArmor', target: 'self', duration: 1.0 },
+          {
+            kind: 'beam',
+            length: 460,
+            thickness: 38,
+            duration: 0.5,
+            beamVfxSrc: './sprites/reaper/reaper_vfx_sp3.png',
+            vfxCols: 1,
+            vfxRows: 3,
+            vfxFrames: 3,
+            onHitStatus: { effect: 'stun', duration: 0.65 },
+          },
+        ],
+      },
+    ],
+  },
+
   /**
    * CARANGUEJO NEON ROSA — ATUALIZADO COM TODAS AS FICHAS MULTI-QUADRO REAIS + RAIO 3-LINHAS!
    */
   neon_crab: {
     id: 'neon_crab',
     name: 'CARANGUEJO NEON',
+    shortCode: 'CRAB',
     title: 'BESTA ABISSAL PLASMA-ROSA',
-    qualityTag: 'MONSTRO · 8 FICHAS REAIS',
+    lore: 'Crustáceo bioluminescente de pressão extrema. Velocidade fulminante, ondas de plasma teleguiadas e enxame de crias.',
+    qualityTag: 'MONSTRO · 8 FICHAS',
     playable: true,
     sizeTier: 'hero',
     targetHeight: 62, // Proporção de caranguejo robusto (largo e compacto a 62px lógicos)
@@ -215,7 +381,9 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
   lava_knight: {
     id: 'lava_knight',
     name: 'CAVALEIRO DE LAVA',
+    shortCode: 'LAVA',
     title: 'SENTINELA DA FORJA OBSIDIANA',
+    lore: 'Guerreiro de armadura cinza forjada em magma vivo. Golpes pesados com Super-Armadura, poças vulcânicas e explosão 360°.',
     qualityTag: 'HERÓI · 32-BIT',
     playable: true,
     sizeTier: 'hero',
@@ -346,6 +514,7 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
   crab_drone: {
     id: 'crab_drone',
     name: 'CRIA ABISSAL',
+    shortCode: 'CRIA',
     title: 'ENXAME DA CAVERNA',
     qualityTag: 'MINION · 46PX',
     playable: false,
@@ -426,6 +595,7 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
   obsidian_titan: {
     id: 'obsidian_titan',
     name: 'TITÃ OBSIDIANO',
+    shortCode: 'TITÃ',
     title: 'GUARDIÃO CHEFE DA CIDADELA',
     qualityTag: 'CHEFE · 88PX',
     playable: false,

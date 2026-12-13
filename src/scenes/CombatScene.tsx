@@ -249,6 +249,8 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
 
       <ArcadeHud
         snapshot={snapshot}
+        p1Palette={p1Palette}
+        p2Palette={p2Palette}
         isPaused={paused}
         onTogglePause={togglePause}
         onMoveP1={(dir) => engineRef.current?.setMoveX('p1', dir)}
@@ -265,21 +267,12 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       {/* PAUSE MENU INSTANTÂNEO (Resume padrão + Áudio + Háptico + Acessibilidade + Bateria) */}
       {paused && !snapshot.outcome && (
         <div className="outcome-backdrop">
-          <div className="arcane-panel pause-modal">
-            <h2
-              className="font-arcade"
-              style={{
-                fontSize: 'clamp(14px, 2.4vw, 18px)',
-                color: '#ffd966',
-                textShadow: '3px 3px 0px #000',
-              }}
-            >
-              JOGO PAUSADO
-            </h2>
+          <div className="goth-window goth-modal pause-modal">
+            <h2 className="font-arcade goth-modal-title">JOGO PAUSADO</h2>
 
             <button
               type="button"
-              className="arcane-bar-btn is-primary"
+              className="goth-btn is-confirm-gold"
               style={{ marginTop: '10px' }}
               onClick={() => {
                 soundEngine.playUiConfirm();
@@ -292,28 +285,28 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
             <div className="pause-settings-grid">
               <button
                 type="button"
-                className={`arcane-mini-btn ${bgmOn ? 'is-selected' : ''}`}
+                className={`goth-mini-pill ${bgmOn ? 'is-active' : ''}`}
                 onClick={() => setBgmOn(soundEngine.toggleBgm())}
               >
                 BGM: {bgmOn ? 'ON' : 'OFF'}
               </button>
               <button
                 type="button"
-                className={`arcane-mini-btn ${!sfxMuted ? 'is-selected' : ''}`}
+                className={`goth-mini-pill ${!sfxMuted ? 'is-active' : ''}`}
                 onClick={() => setSfxMuted(soundEngine.toggleMute())}
               >
                 SFX: {sfxMuted ? 'OFF' : 'ON'}
               </button>
               <button
                 type="button"
-                className={`arcane-mini-btn ${hapticsOn ? 'is-selected' : ''}`}
+                className={`goth-mini-pill ${hapticsOn ? 'is-active' : ''}`}
                 onClick={() => setHapticsOn(soundEngine.toggleHaptics())}
               >
                 VIBRA: {hapticsOn ? 'ON' : 'OFF'}
               </button>
               <button
                 type="button"
-                className={`arcane-mini-btn ${shakeOn ? 'is-selected' : ''}`}
+                className={`goth-mini-pill ${shakeOn ? 'is-active' : ''}`}
                 onClick={() => {
                   soundEngine.playUiClick();
                   setShakeOn((prev) => {
@@ -327,7 +320,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
               </button>
               <button
                 type="button"
-                className={`arcane-mini-btn ${lowFxOn ? 'is-selected' : ''}`}
+                className={`goth-mini-pill ${lowFxOn ? 'is-active' : ''}`}
                 style={{ gridColumn: 'span 2' }}
                 onClick={() => {
                   soundEngine.playUiClick();
@@ -342,11 +335,10 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
               </button>
             </div>
 
-            <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', marginTop: '10px' }}>
+            <div className="goth-modal-actions">
               <button
                 type="button"
-                className="arcane-bar-btn"
-                style={{ padding: '7px 10px' }}
+                className="goth-btn is-obsidian"
                 onClick={() => {
                   soundEngine.playUiClick();
                   engineRef.current?.setPaused(false);
@@ -357,8 +349,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
               </button>
               <button
                 type="button"
-                className="arcane-bar-btn"
-                style={{ padding: '7px 10px' }}
+                className="goth-btn is-obsidian"
                 onClick={() => {
                   soundEngine.playUiClick();
                   engineRef.current?.setPaused(false);
@@ -374,39 +365,26 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
 
       {snapshot.outcome && (
         <div className="outcome-backdrop">
-          <div className="arcane-panel">
+          <div className="goth-window goth-modal">
             <h2
-              className="font-arcade"
+              className="font-arcade goth-modal-title"
               style={{
-                fontSize: 'clamp(15px, 2.8vw, 22px)',
-                color: snapshot.outcome.victory ? '#ffd166' : '#ff3b66',
-                textShadow: '3px 3px 0px #000',
+                color: snapshot.outcome.victory ? '#E8C47A' : '#FF3864',
               }}
             >
               {snapshot.outcome.headline}
             </h2>
-            <p className="font-pixel" style={{ fontSize: '14px', color: '#efe6ff', marginTop: '6px' }}>
-              {snapshot.outcome.detail}
-            </p>
+            <p className="font-pixel goth-modal-sub">{snapshot.outcome.detail}</p>
             <div
-              className="font-arcade"
-              style={{ fontSize: '10px', color: '#70fff0', marginTop: '8px' }}
+              className="font-arcade tabular-nums"
+              style={{ fontSize: '9.5px', color: '#54FFE8', marginTop: '8px' }}
             >
               RANK: {snapshot.outcome.rank} · SCORE: {snapshot.outcome.score}
             </div>
-            <div
-              style={{
-                display: 'flex',
-                gap: '8px',
-                justifyContent: 'center',
-                marginTop: '14px',
-                flexWrap: 'wrap',
-              }}
-            >
+            <div className="goth-modal-actions">
               <button
                 type="button"
-                className="arcane-bar-btn is-primary"
-                style={{ width: 'auto', padding: '7px 14px' }}
+                className="goth-btn is-confirm-gold"
                 onClick={() => {
                   soundEngine.playUiConfirm();
                   setRematchId((n) => n + 1);
@@ -416,8 +394,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
               </button>
               <button
                 type="button"
-                className="arcane-bar-btn"
-                style={{ width: 'auto', padding: '7px 14px' }}
+                className="goth-btn is-amethyst"
                 onClick={() => {
                   soundEngine.playUiClick();
                   onExitToSelect();
@@ -427,8 +404,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
               </button>
               <button
                 type="button"
-                className="arcane-bar-btn"
-                style={{ width: 'auto', padding: '7px 14px' }}
+                className="goth-btn is-obsidian"
                 onClick={() => {
                   soundEngine.playUiClick();
                   onExitToTitle();

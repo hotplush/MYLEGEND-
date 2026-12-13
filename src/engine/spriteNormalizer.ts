@@ -17,6 +17,8 @@ const ALL_STATES: AnimationState[] = [
   'run',
   'jump',
   'attack',
+  'heavy',
+  'block',
   'dash',
   'special1',
   'special2',
@@ -102,13 +104,19 @@ function applySmartChromaKey(img: HTMLImageElement): HTMLCanvasElement {
         }
       }
     } else {
+      const minRb = Math.min(r, b);
+      const magentaExcess = minRb - g;
       const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
-      if (dist <= 92) {
+      if (dist <= 105 || (magentaExcess > 44 && minRb > 90)) {
         data[i + 3] = 0;
-      } else if (dist <= 128) {
-        data[i] = Math.round((r + g) * 0.5);
-        data[i + 2] = Math.round((b + g) * 0.5);
-        data[i + 3] = dist < 108 ? 0 : 255;
+      } else if (magentaExcess > 18 && minRb > 55) {
+        if (magentaExcess > 30) {
+          data[i + 3] = 0;
+        } else {
+          data[i] = Math.min(r, g + 14);
+          data[i + 2] = Math.min(b, g + 20);
+          data[i + 3] = 255;
+        }
       }
     }
   }
@@ -367,6 +375,17 @@ function synthesizeSingleAssetFrames(
           ox = Math.round(sw * 9);
           rot = -0.1 + sw * 0.28;
           sx = 1 + sw * 0.09;
+        } else if (state === 'heavy') {
+          const sw = Math.sin(t * Math.PI);
+          ox = Math.round((t < 0.35 ? -5 : 13) * sw);
+          rot = t < 0.35 ? -0.18 : 0.32 * sw;
+          sx = 1 + sw * 0.14;
+          sy = 1 - sw * 0.06;
+        } else if (state === 'block') {
+          ox = -2;
+          rot = -0.07;
+          sy = 0.94;
+          sx = 1.04;
         } else if (state === 'dash') {
           ox = 4;
           rot = 0.22;
@@ -391,11 +410,11 @@ function synthesizeSingleAssetFrames(
         const lfy = Math.round(baseSlice.footY * scaleMultiplier);
         ctx.drawImage(baseSlice.canvas, -lfx, -lfy, drawW, drawH);
 
-        if (state === 'attack' && i >= 2 && i <= 4) {
-          ctx.fillStyle = accentColor;
+        if ((state === 'attack' || state === 'heavy') && i >= 2 && i <= 4) {
+          ctx.fillStyle = state === 'heavy' ? '#FFD966' : accentColor;
           const ax2 = Math.round(w * 0.32);
           const ay2 = -Math.round(h * 0.62) + (i - 2) * 10;
-          ctx.fillRect(ax2, ay2, 10, 3);
+          ctx.fillRect(ax2, ay2, state === 'heavy' ? 14 : 10, state === 'heavy' ? 5 : 3);
           ctx.fillRect(ax2 + 6, ay2 + 3, 6, 3);
           ctx.fillStyle = '#FFFFFF';
           ctx.fillRect(ax2 + 2, ay2, 6, 2);
@@ -462,8 +481,8 @@ class SpriteNormalizerPipeline {
   }
 
   /**
-   * Processa mini-ficha de Raio/Feixe VFX (ex: crab_beam_vfx.jpg em grade 1x3) com Chroma-Key
-   * e corte exato nas 3 faixas horizontais de plasma!
+   * Processa mini-ficha VFX (raios 1x3, projéteis 4x1 ou hazards de chão 4x1) com Chroma-Key,
+   * fatiamento inteligente por vale transparente e preservação de proporção!
    */
   public async normalizeBeamVfx(
     src: string,
@@ -476,24 +495,42 @@ class SpriteNormalizerPipeline {
 
     const img = await this.loadImage(src);
     const cleaned = applySmartChromaKey(img);
-    const cellW = Math.max(1, Math.floor(cleaned.width / cols));
-    const cellH = Math.max(1, Math.floor(cleaned.height / rows));
+    const safeCols = Math.max(1, cols);
+    const safeRows = Math.max(1, rows);
+    const rowH = Math.max(1, Math.floor(cleaned.height / safeRows));
+    const isHorizontalBeamStrip = safeRows > safeCols;
+    const rowBounds = Array.from({ length: safeRows }, (_, r) =>
+      computeSmartColBounds(cleaned, safeCols, r, rowH)
+    );
     const out: HTMLCanvasElement[] = [];
 
-    for (let i = 0; i < Math.min(frames, cols * rows); i++) {
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      const [rawCell, rCtx] = makePixelCanvas(cellW, cellH);
-      rCtx.drawImage(cleaned, col * cellW, row * cellH, cellW, cellH, 0, 0, cellW, cellH);
+    for (let i = 0; i < Math.min(frames, safeCols * safeRows); i++) {
+      const col = i % safeCols;
+      const row = Math.floor(i / safeCols);
+      const [x0, x1] = rowBounds[row][col];
+      const cellW = Math.max(1, x1 - x0);
+      const [rawCell, rCtx] = makePixelCanvas(cellW, rowH);
+      rCtx.drawImage(cleaned, x0, row * rowH, cellW, rowH, 0, 0, cellW, rowH);
 
-      // Recorta bordas verticais vazias para alinhar o eixo central do raio
-      const metrics = analyzeSlice(rawCell);
-      const targetW = 240;
-      const targetH = 38;
-      const [quant, qCtx] = makePixelCanvas(targetW, targetH);
-      qCtx.imageSmoothingEnabled = false;
-      qCtx.drawImage(metrics.canvas, 0, 0, metrics.width, metrics.height, 0, 0, targetW, targetH);
-      out.push(quant);
+      if (isHorizontalBeamStrip) {
+        const metrics = analyzeSlice(rawCell);
+        const targetW = 240;
+        const targetH = 38;
+        const [quant, qCtx] = makePixelCanvas(targetW, targetH);
+        qCtx.imageSmoothingEnabled = false;
+        qCtx.drawImage(metrics.canvas, 0, 0, metrics.width, metrics.height, 0, 0, targetW, targetH);
+        out.push(quant);
+      } else {
+        // Projéteis 4x1 ou Hazards 4x1: preserva proporção exata da célula em resolução 32-bit
+        const maxDim = 92;
+        const sc = Math.min(maxDim / cellW, maxDim / rowH, 1);
+        const tw = Math.max(16, Math.round(cellW * sc));
+        const th = Math.max(16, Math.round(rowH * sc));
+        const [quant, qCtx] = makePixelCanvas(tw, th);
+        qCtx.imageSmoothingEnabled = false;
+        qCtx.drawImage(rawCell, 0, 0, cellW, rowH, 0, 0, tw, th);
+        out.push(quant);
+      }
     }
 
     this.beamVfxCache.set(src, out);
@@ -519,12 +556,40 @@ class SpriteNormalizerPipeline {
       })
     );
 
-    // Pré-carrega mini-fichas BeamVFX configuradas nas skills do personagem
-    await Promise.all(
-      spec.specials
-        .filter((sp) => Boolean(sp.beamVfxSrc))
-        .map((sp) => this.normalizeBeamVfx(sp.beamVfxSrc!, 1, 3, 3))
-    );
+    // Pré-carrega mini-fichas VFX (raios 1x3, projéteis 4x1 e hazards de chão 4x1)
+    const vfxJobs: Array<{ src: string; cols: number; rows: number; frames: number }> = [];
+    for (const sp of spec.specials) {
+      if (sp.beamVfxSrc) {
+        const isBeam = sp.vfxKind === 'plasma_beam' || sp.vfxKind === 'magma_beam';
+        vfxJobs.push({
+          src: sp.beamVfxSrc,
+          cols: sp.vfxCols ?? (isBeam ? 1 : 4),
+          rows: sp.vfxRows ?? (isBeam ? 3 : 1),
+          frames: sp.vfxFrames ?? (isBeam ? 3 : 4),
+        });
+      }
+      if (sp.modules) {
+        for (const mod of sp.modules) {
+          if ((mod.kind === 'projectile' || mod.kind === 'beam') && mod.beamVfxSrc) {
+            const isBeam = mod.kind === 'beam';
+            vfxJobs.push({
+              src: mod.beamVfxSrc,
+              cols: mod.vfxCols ?? (isBeam ? 1 : 4),
+              rows: mod.vfxRows ?? (isBeam ? 3 : 1),
+              frames: mod.vfxFrames ?? (isBeam ? 3 : 4),
+            });
+          } else if (mod.kind === 'ground_hazard' && mod.vfxSrc) {
+            vfxJobs.push({
+              src: mod.vfxSrc,
+              cols: mod.vfxCols ?? 4,
+              rows: mod.vfxRows ?? 1,
+              frames: mod.vfxFrames ?? 4,
+            });
+          }
+        }
+      }
+    }
+    await Promise.all(vfxJobs.map((j) => this.normalizeBeamVfx(j.src, j.cols, j.rows, j.frames)));
 
     const idleSpec = spec.sheets.idle;
     const idleSlices = this.sliceSheet(loadedImgs.get(idleSpec.src)!, idleSpec);

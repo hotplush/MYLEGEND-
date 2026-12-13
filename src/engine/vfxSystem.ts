@@ -86,7 +86,8 @@ export class PixelVfxSystem {
     dps: number,
     slowFactor: number,
     color: string,
-    secondaryColor: string
+    secondaryColor: string,
+    vfxSrc?: string
   ): void {
     this.hazards.push({
       id: this.nextId++,
@@ -101,6 +102,7 @@ export class PixelVfxSystem {
       slowFactor,
       color,
       secondaryColor,
+      vfxSrc,
       tickTimer: 0.15,
     });
     if (this.hazards.length > 6) this.hazards.shift();
@@ -692,12 +694,15 @@ export class PixelVfxSystem {
     ctx.imageSmoothingEnabled = false;
     const toScreenX = (wx: number) => Math.round(wx - cameraX + LOGICAL_WIDTH * 0.5);
 
-    // 0A. Ground Hazard Zones (Poças de Lava / Espinhos / Névoa)
+    // 0A. Ground Hazard Zones (suporta sprite-sheet 4x1 real como a Garra do Submundo!)
     for (const h of this.hazards) {
       const sx = toScreenX(h.x);
-      const fade = Math.min(1, h.duration / 0.6);
+      const fade = Math.min(1, h.duration / 0.55);
+      const customHazardFrames = h.vfxSrc ? spriteNormalizer.getBeamVfx(h.vfxSrc) : null;
+
       ctx.save();
-      ctx.globalAlpha = 0.85 * fade;
+      ctx.imageSmoothingEnabled = false;
+      ctx.globalAlpha = 0.9 * fade;
       ctx.fillStyle = '#000000';
       ctx.fillRect(sx - h.radius - 1, GROUND_Y - 3, h.radius * 2 + 2, 8);
       ctx.fillStyle = h.color;
@@ -710,6 +715,31 @@ export class PixelVfxSystem {
         Math.round(h.radius * 1.2),
         2
       );
+
+      if (customHazardFrames && customHazardFrames.length > 0) {
+        const elapsed = h.maxDuration - h.duration;
+        const n = customHazardFrames.length;
+        let fIdx = 0;
+        if (h.duration <= 0.35 && n >= 4) {
+          fIdx = n - 1; // Quadro final de dissipação
+        } else if (elapsed < 0.24) {
+          fIdx = Math.min(n - 2, Math.floor(elapsed * 12)); // Erupção rápida do chão!
+        } else {
+          const midCount = Math.max(1, n - 2);
+          fIdx = 1 + (Math.floor(elapsed * 8) % midCount); // Pulso ameaçador ativo
+        }
+        const frame = customHazardFrames[Math.min(n - 1, Math.max(0, fIdx))];
+        const drawH = Math.max(66, Math.round(h.radius * 1.35));
+        const drawW = Math.round((frame.width / Math.max(1, frame.height)) * drawH);
+        ctx.globalAlpha = fade;
+        ctx.drawImage(
+          frame,
+          Math.round(sx - drawW * 0.5),
+          Math.round(GROUND_Y - drawH + 8),
+          drawW,
+          drawH
+        );
+      }
       ctx.restore();
     }
 
@@ -844,7 +874,7 @@ export class PixelVfxSystem {
       }
     }
 
-    // 3. Projectiles (suporta mini-fichas reais do Google Flow via beamVfxSrc!)
+    // 3. Projectiles (suporta mini-fichas reais do Google Flow via beamVfxSrc preservando proporção!)
     for (const p of this.projectiles) {
       const sx = toScreenX(p.x);
       const sy = Math.round(GROUND_Y + p.y);
@@ -854,8 +884,8 @@ export class PixelVfxSystem {
       if (customFrames && customFrames.length > 0) {
         const elapsed = p.maxLife - p.life;
         const frame = customFrames[Math.floor(elapsed * 16) % customFrames.length];
-        const drawW = Math.max(p.width + 14, 40);
-        const drawH = Math.max(p.height + 10, 40);
+        const drawH = Math.max(p.height + 12, 54);
+        const drawW = Math.max(28, Math.round((frame.width / Math.max(1, frame.height)) * drawH));
         ctx.save();
         ctx.imageSmoothingEnabled = false;
         ctx.translate(sx, sy);

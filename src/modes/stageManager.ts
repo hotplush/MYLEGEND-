@@ -9,9 +9,9 @@ import type { CharacterId, HordeUpgradeChoice, StageConfig } from '../types/game
 export const STAGES: StageConfig[] = [
   {
     id: 1,
-    name: 'FASE 1: CIDADELA CREPUSCULAR',
-    subtitle: 'MERCADO SOB A LUA DOURADA',
-    arenaTheme: 'crimson_citadel',
+    name: 'FASE 1: SANTUÁRIO DA SELVA',
+    subtitle: 'RUÍNAS GÓTICAS & CRISTAIS CIANO',
+    arenaTheme: 'gothic_jungle',
     clearHealRatio: 0.3,
     waves: [
       {
@@ -36,9 +36,9 @@ export const STAGES: StageConfig[] = [
   },
   {
     id: 2,
-    name: 'FASE 2: CAVERNA DE CRISTAIS',
-    subtitle: 'PROFUNDAS ÁGUAS CIANO',
-    arenaTheme: 'crystal_cavern',
+    name: 'FASE 2: OÁSIS DA CIDADELA',
+    subtitle: 'CASCATAS DOURADAS DO CREPÚSCULO',
+    arenaTheme: 'gothic_oasis',
     clearHealRatio: 0.35,
     waves: [
       {
@@ -49,16 +49,16 @@ export const STAGES: StageConfig[] = [
         ],
       },
       {
-        spawnInterval: 0.92,
+        spawnInterval: 0.95,
         enemies: [
-          { characterId: 'crab_drone', count: 5, side: 'both' },
-          { characterId: 'lava_knight', count: 1, side: 'left' },
+          { characterId: 'crab_drone', count: 4, side: 'both' },
+          { characterId: 'soul_reaper', count: 1, side: 'right' },
         ],
       },
       {
         spawnInterval: 1.08,
         enemies: [
-          { characterId: 'neon_crab', count: 2, side: 'left' },
+          { characterId: 'lava_knight', count: 1, side: 'left' },
           { characterId: 'obsidian_titan', count: 1, side: 'right', isBoss: true },
         ],
       },
@@ -66,30 +66,31 @@ export const STAGES: StageConfig[] = [
   },
   {
     id: 3,
-    name: 'FASE 3: ABISMO DO CREPÚSCULO',
-    subtitle: 'FORJA VULCÂNICA FINAL',
-    arenaTheme: 'sunset_abyss',
+    name: 'FASE 3: CASTELO DO CREPÚSCULO',
+    subtitle: 'CATEDRAL ARCANO-GÓTICA FINAL',
+    arenaTheme: 'gothic_castle',
     clearHealRatio: 0.4,
     waves: [
       {
         spawnInterval: 0.92,
         enemies: [
           { characterId: 'crab_drone', count: 4, side: 'both' },
-          { characterId: 'lava_knight', count: 2, side: 'both' },
+          { characterId: 'lava_knight', count: 1, side: 'left' },
+          { characterId: 'soul_reaper', count: 1, side: 'right' },
         ],
       },
       {
-        spawnInterval: 0.85,
+        spawnInterval: 0.88,
         enemies: [
-          { characterId: 'neon_crab', count: 3, side: 'both' },
-          { characterId: 'lava_knight', count: 2, side: 'both' },
+          { characterId: 'neon_crab', count: 2, side: 'both' },
+          { characterId: 'soul_reaper', count: 2, side: 'both' },
         ],
       },
       {
         spawnInterval: 1.0,
         enemies: [
-          { characterId: 'crab_drone', count: 3, side: 'both' },
-          { characterId: 'obsidian_titan', count: 2, side: 'both', isBoss: true },
+          { characterId: 'soul_reaper', count: 1, side: 'left', isBoss: true },
+          { characterId: 'obsidian_titan', count: 1, side: 'right', isBoss: true },
         ],
       },
     ],

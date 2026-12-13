@@ -86,6 +86,72 @@ const BIOMES: Record<ArenaTheme, BiomePalette> = {
     fgRock: '#07040C',
     sporeColors: ['#FF7B24', '#FFD65C', '#FF3864', '#A46BFF'],
   },
+  /**
+   * CASTELO DO CREPÚSCULO — Catedral Gótica-Futurista sob a Lua Cheia (32-bit Pixel Art)
+   */
+  gothic_castle: {
+    skyBands: ['#110B24', '#1E133B', '#311D59', '#4A2B75', '#683E8F', '#8D5CAD', '#B488CC'],
+    celestialCore: '#F8F2FF',
+    celestialHalo: '#C77DFF',
+    farSil: '#23163D',
+    midSil: '#170E2B',
+    nearSil: '#0F091C',
+    accent1: '#C77DFF',
+    accent2: '#54FFE8',
+    floorTop: '#282038',
+    floorMid: '#1B1529',
+    floorDark: '#0E0A17',
+    floorReflect: '#B86BFF',
+    rimLine: '#E8C47A',
+    fgRock: '#0A0714',
+    sporeColors: ['#D896FF', '#54FFE8', '#E8C47A', '#FFFFFF'],
+  },
+  /**
+   * SANTUÁRIO DA SELVA GÓTICA — Ruínas de Catedral, Cachoeiras & Cristais Ciano
+   */
+  gothic_jungle: {
+    skyBands: ['#102A2E', '#1A4448', '#2A6664', '#4B8E7F', '#7CB89B', '#B2DEC0', '#DDF7E3'],
+    celestialCore: '#FFFBE0',
+    celestialHalo: '#7AF2DC',
+    farSil: '#1E403B',
+    midSil: '#142E2A',
+    nearSil: '#0B1D1A',
+    accent1: '#54FFE8',
+    accent2: '#9EF08A',
+    floorTop: '#363E38',
+    floorMid: '#242B26',
+    floorDark: '#131815',
+    floorReflect: '#4AE8D8',
+    rimLine: '#92F7E8',
+    fgRock: '#091512',
+    sporeColors: ['#54FFE8', '#C4FF9E', '#FFE680', '#FFFFFF'],
+  },
+  /**
+   * OÁSIS DA CIDADELA DOURADA — Castelo no Deserto ao Pôr do Sol & Quedas Turquesa
+   */
+  gothic_oasis: {
+    skyBands: ['#2A163D', '#522452', '#873A58', '#BD584D', '#E38348', '#F7B563', '#FFE099'],
+    celestialCore: '#FFF7D6',
+    celestialHalo: '#FFBF66',
+    farSil: '#4B2840',
+    midSil: '#331B2E',
+    nearSil: '#1F111E',
+    accent1: '#E8C47A',
+    accent2: '#4DE8FF',
+    floorTop: '#4A362B',
+    floorMid: '#30221C',
+    floorDark: '#1B120F',
+    floorReflect: '#F5B864',
+    rimLine: '#FFE099',
+    fgRock: '#120A0A',
+    sporeColors: ['#FFE082', '#FF944D', '#54FFE8', '#D896FF'],
+  },
+};
+
+const PAINTED_ARENA_SRCS: Partial<Record<ArenaTheme, string>> = {
+  gothic_castle: './backgrounds/gothic_castle.jpg',
+  gothic_jungle: './backgrounds/gothic_jungle.jpg',
+  gothic_oasis: './backgrounds/gothic_oasis.jpg',
 };
 
 interface AmbientPixelSpore {
@@ -107,16 +173,13 @@ export interface PixelShadowSpec {
 
 /**
  * Renderizador 32-Bit Pixel Art (640x360) com PARALAXE PROFUNDO DE 7 CAMADAS:
- * 0. Céu Crepuscular/Abissal com dithering + Lua/Sol Gigante
- * 1. Silhuetas Distantes (0.08x) — Cúpulas/Torres ou Paredões de Caverna
- * 2. Arquitetura & Cristais Médios (0.24x) — Mercados/Aglomerados Cristalinos
- * 3. Plano Médio Detalhado (0.50x) — Tendas, Lanternas, Arcos e Pilares
- * 4. Piso da Arena com Reflexo & Rim Light (1.00x)
- * 5. [Lutadores + BeamVFX]
- * 6. FOREGROUND PARALLAX (1.34x) — Estalactites de teto, rochas e correntes passando à frente!
- * 7. Partículas volumétricas pixeladas (esporos, faíscas e brasas)
+ * - Suporta cenários 32-Bit ilustrados (`gothic_castle`, `gothic_jungle`, `gothic_oasis`) com
+ *   panning paralaxe multi-eixo, contraste de leitura dos lutadores, reflexo de piso e foreground 1.34x
+ * - E preserva os 3 biomas procedurais originais (`crimson_citadel`, `crystal_cavern`, `sunset_abyss`)!
  */
 export class PixelArenaRenderer {
+  private static backdropImages = new Map<ArenaTheme, HTMLImageElement>();
+
   private currentTheme: ArenaTheme | null = null;
   private skyLayer: HTMLCanvasElement | null = null;
   private farLayer: HTMLCanvasElement | null = null;
@@ -128,7 +191,21 @@ export class PixelArenaRenderer {
   private stars: Array<{ x: number; y: number; phase: number; bright: boolean }> = [];
   private animTime = 0;
 
+  private static ensureBackdropLoaded(theme: ArenaTheme): HTMLImageElement | null {
+    const src = PAINTED_ARENA_SRCS[theme];
+    if (!src) return null;
+    const existing = PixelArenaRenderer.backdropImages.get(theme);
+    if (existing) return existing.complete && existing.naturalWidth > 0 ? existing : null;
+    const img = new Image();
+    img.src = src;
+    PixelArenaRenderer.backdropImages.set(theme, img);
+    return null;
+  }
+
   constructor() {
+    (Object.keys(PAINTED_ARENA_SRCS) as ArenaTheme[]).forEach((t) => {
+      PixelArenaRenderer.ensureBackdropLoaded(t);
+    });
     let seed = 88123;
     const rand = () => {
       seed = (seed * 16807) % 2147483647;
@@ -410,7 +487,20 @@ export class PixelArenaRenderer {
     const [canvas, ctx] = this.makeCanvas(w, LOGICAL_HEIGHT);
     ctx.fillStyle = pal.fgRock;
 
-    if (theme === 'crimson_citadel') {
+    if (theme === 'gothic_castle' || theme === 'gothic_jungle' || theme === 'gothic_oasis') {
+      // Silhuetas baixas sutis de primeiro plano (1.34x) na borda inferior sem cobrir céu ou arquitetura!
+      [140, 460, 820, 1180].forEach((fx, i) => {
+        const bw = 38 + (i % 2) * 18;
+        ctx.fillStyle = pal.fgRock;
+        ctx.fillRect(fx - Math.round(bw * 0.5), LOGICAL_HEIGHT - 10, bw, 10);
+        ctx.fillRect(fx - Math.round(bw * 0.3), LOGICAL_HEIGHT - 15, Math.round(bw * 0.6), 5);
+        // Pequeno cristal ou folha de destaque no plano frontal
+        ctx.fillStyle = i % 2 === 0 ? pal.accent1 : pal.accent2;
+        ctx.globalAlpha = 0.55;
+        ctx.fillRect(fx - 2, LOGICAL_HEIGHT - 17, 4, 4);
+        ctx.globalAlpha = 1;
+      });
+    } else if (theme === 'crimson_citadel') {
       // Vigas superiores de madeira/pedra e correntes penduradas nas bordas da tela
       [160, 560, 980, 1240].forEach((fx) => {
         ctx.fillRect(fx - 12, 0, 24, 34);
@@ -454,6 +544,57 @@ export class PixelArenaRenderer {
     this.animTime += dt;
     ctx.imageSmoothingEnabled = false;
     const pal = BIOMES[theme];
+    const paintedImg = PixelArenaRenderer.ensureBackdropLoaded(theme);
+
+    if (paintedImg) {
+      // Renderização 32-Bit da arena ilustrada (800x450) com paralaxe suave X/Y + recorte nítido!
+      const drawW = 768;
+      const drawH = 432;
+      const slackX = drawW - LOGICAL_WIDTH; // 128px de margem lateral para paralaxe
+      const panX = Math.max(-slackX * 0.5, Math.min(slackX * 0.5, -cameraX * 0.28));
+      const panY = Math.max(-18, Math.min(18, -cameraY * 0.14));
+      // Alinha a calçada de pedra (82% da imagem) exatamente em GROUND_Y = 296
+      const bx = Math.round((LOGICAL_WIDTH - drawW) * 0.5 + panX);
+      const by = Math.round(GROUND_Y - drawH * 0.805 + panY);
+      ctx.drawImage(paintedImg, bx, by, drawW, drawH);
+
+      // Leve vinheta atmosférica para silhuetas dos lutadores saltarem com contraste 100% legível
+      ctx.fillStyle = 'rgba(10, 7, 22, 0.18)';
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, GROUND_Y);
+
+      // Brilho sutil de color-cycling na linha do piso + marcadores de distância 1:1
+      const cyclePulse = Math.sin(this.animTime * 3.5) > 0;
+      ctx.fillStyle = cyclePulse ? pal.rimLine : pal.accent1;
+      ctx.globalAlpha = 0.24;
+      ctx.fillRect(0, GROUND_Y, LOGICAL_WIDTH, 2);
+      ctx.globalAlpha = 1;
+
+      const tileStep = 80;
+      const scroll = Math.round(((-cameraX) % tileStep + tileStep) % tileStep);
+      for (let x = -tileStep + scroll; x < LOGICAL_WIDTH + tileStep; x += tileStep) {
+        ctx.fillStyle = pal.accent2;
+        ctx.globalAlpha = 0.22;
+        ctx.fillRect(Math.round(x), GROUND_Y + 3, 4, 2);
+        ctx.globalAlpha = 1;
+      }
+
+      // Sombras dinâmicas inteiras sob os pés dos lutadores
+      for (const sh of shadows) {
+        const sx = Math.round(sh.x - cameraX + LOGICAL_WIDTH * 0.5);
+        const airScale = Math.max(0.45, 1 - Math.abs(sh.y) / 140);
+        const sw = Math.max(12, Math.round(sh.width * airScale));
+        const shH = Math.max(4, Math.round(6 * airScale));
+
+        ctx.fillStyle = 'rgba(6, 4, 14, 0.72)';
+        ctx.fillRect(sx - Math.round(sw * 0.5), GROUND_Y + 2, sw, shH);
+        ctx.fillRect(sx - Math.round(sw * 0.36), GROUND_Y + 1, Math.round(sw * 0.72), shH + 2);
+        ctx.fillStyle = sh.accentColor;
+        ctx.globalAlpha = 0.34;
+        ctx.fillRect(sx - Math.round(sw * 0.38), GROUND_Y + 3, Math.round(sw * 0.76), 2);
+        ctx.globalAlpha = 1;
+      }
+      return;
+    }
 
     // Camada 0: Céu + Astro (Ultra-Background)
     if (this.skyLayer) ctx.drawImage(this.skyLayer, 0, 0);

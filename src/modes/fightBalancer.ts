@@ -21,6 +21,7 @@ export const FIGHT_BALANCE_RULES = {
   characterDamageFactor: {
     lava_knight: 0.96,
     neon_crab: 1.04,
+    soul_reaper: 0.98,
     crab_drone: 1.35,
     obsidian_titan: 0.78,
   } as Record<CharacterId, number>,
