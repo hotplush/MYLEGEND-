@@ -11,6 +11,7 @@ import type {
 import { PLAYABLE_CHARACTERS } from './data/charactersDb';
 import { TitleScene } from './scenes/TitleScene';
 import { SelectScene } from './scenes/SelectScene';
+import { VsScene } from './scenes/VsScene';
 import { CombatScene } from './scenes/CombatScene';
 import { soundEngine } from './audio/soundEngine';
 
@@ -74,8 +75,21 @@ export const App: React.FC = () => {
               setOpponentType(oppType);
               setDifficulty(diff);
               setFightTheme(theme);
-              setScene('combat');
+              setScene('vs');
             }}
+          />
+        )}
+
+        {scene === 'vs' && (
+          <VsScene
+            mode={mode}
+            opponentType={opponentType}
+            fightTheme={fightTheme}
+            p1Id={p1Id}
+            p2Id={p2Id}
+            p1Palette={p1Palette}
+            p2Palette={p2Palette}
+            onComplete={() => setScene('combat')}
           />
         )}
 

@@ -1,8 +1,12 @@
-const CACHE_NAME = 'mylegend-pwa-v8';
+const CACHE_NAME = 'mylegend-pwa-v9';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
+  './vs/tile_musg.jpg',
+  './vs/tile_soul_reaper.jpg',
+  './vs/clash_neon_crab_vs_soul_reaper.jpg',
+  './vs/clash_musg_vs_soul_reaper.jpg',
   './backgrounds/gothic_castle.jpg',
   './backgrounds/gothic_jungle.jpg',
   './backgrounds/gothic_oasis.jpg',

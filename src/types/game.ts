@@ -1,4 +1,4 @@
-export type GameScene = 'title' | 'select' | 'combat';
+export type GameScene = 'title' | 'select' | 'vs' | 'combat';
 
 export type GameMode = 'horde' | 'fight' | 'training';
 
