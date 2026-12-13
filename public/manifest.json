@@ -1,6 +1,6 @@
 {
-  "name": "MYLEGEND — Arena Fighter",
-  "short_name": "MYLEGEND",
+  "name": "ESOTERIC BATTLE — Arena Fighter",
+  "short_name": "ESOTERIC BATTLE",
   "description": "Combate 2D Alienígena-Medieval em 60 FPS com interface Y2K Chrome / Dorfic 3D.",
   "start_url": "./index.html",
   "scope": "./",

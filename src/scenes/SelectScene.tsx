@@ -560,7 +560,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
               <span className="font-arcade goth-roster-pack-title">
                 {activePackObj
                   ? `${activePackObj.title} · ${activePackObj.subtitle}`
-                  : 'ELENCO MYLEGEND · LOTES TEMÁTICOS'}
+                  : 'ELENCO ESOTERIC BATTLE · LOTES TEMÁTICOS'}
               </span>
               <span className="font-pixel goth-roster-count tabular-nums">
                 {PLAYABLE_CHARACTERS.length}/15

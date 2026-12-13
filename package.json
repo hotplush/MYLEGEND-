@@ -3,7 +3,7 @@
   "private": true,
   "version": "2.0.0",
   "type": "module",
-  "description": "MYLEGEND — 2D Alien-Medieval Arena Fighter with Y2K Hardware / Dorfic 3D Interface & Android Capacitor/PWA Deploy",
+  "description": "ESOTERIC BATTLE — 2D Gothic-Futuristic 32-Bit Pixel Art Action Fighter with Capacitor Android & PWA Deploy",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5173",
     "build": "tsc && vite build",

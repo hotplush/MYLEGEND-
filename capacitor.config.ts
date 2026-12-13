@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.hotplush.mylegend',
-  appName: 'MYLEGEND',
+  appName: 'ESOTERIC BATTLE',
   webDir: 'dist',
   backgroundColor: '#070616',
   server: {

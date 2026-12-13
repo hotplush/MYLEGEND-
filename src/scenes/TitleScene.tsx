@@ -113,7 +113,7 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
       <div className="title-overlay">
         <div className="title-hero-stack">
           <GothicBannerCrest
-            title="MYLEGEND"
+            title="ESOTERIC BATTLE"
             subtitle="GOTHIC ARENA · 32-BIT · 60 FPS"
             size="hero"
           />
