@@ -178,6 +178,8 @@ const PAINTED_ARENA_SRCS: Partial<Record<ArenaTheme, string>> = {
   enchanted_igapo: './backgrounds/enchanted_igapo.jpg',
 };
 
+const MAX_AMBIENT_SPORES = 42;
+
 interface AmbientPixelSpore {
   x: number;
   y: number;
@@ -186,7 +188,7 @@ interface AmbientPixelSpore {
   size: number;
   phase: number;
   color: string;
-  kind: 'ember' | 'firefly' | 'dust';
+  kind: 'ember' | 'firefly' | 'dust' | 'arcane';
 }
 
 export interface PixelShadowSpec {
@@ -271,13 +273,15 @@ export class PixelArenaRenderer {
     this.foregroundLayer = this.bakeForegroundParallax(theme, pal);
 
     const sporeKind: AmbientPixelSpore['kind'] =
-      theme === 'gothic_jungle' || theme === 'crystal_cavern' || theme === 'enchanted_igapo'
-        ? 'firefly'
-        : theme === 'gothic_oasis'
-          ? 'dust'
-          : 'ember';
+      theme === 'gothic_castle' || theme === 'crystal_cavern'
+        ? 'arcane'
+        : theme === 'gothic_jungle' || theme === 'enchanted_igapo'
+          ? 'firefly'
+          : theme === 'gothic_oasis'
+            ? 'dust'
+            : 'ember';
 
-    this.spores = Array.from({ length: 42 }, (_, i) => ({
+    this.spores = Array.from({ length: MAX_AMBIENT_SPORES }, (_, i) => ({
       x: Math.floor(Math.random() * LOGICAL_WIDTH),
       y: Math.floor(Math.random() * (GROUND_Y + 14)),
       vx:
@@ -285,13 +289,17 @@ export class PixelArenaRenderer {
           ? 24 + Math.random() * 22
           : sporeKind === 'firefly'
             ? (Math.random() - 0.5) * 14
-            : (Math.random() - 0.5) * 18,
+            : sporeKind === 'arcane'
+              ? (Math.random() - 0.5) * 12
+              : (Math.random() - 0.5) * 18,
       vy:
         sporeKind === 'dust'
           ? -(2 + Math.random() * 6)
           : sporeKind === 'firefly'
             ? -(4 + Math.random() * 8)
-            : -(14 + Math.random() * 22),
+            : sporeKind === 'arcane'
+              ? -(8 + Math.random() * 14)
+              : -(14 + Math.random() * 22),
       size: sporeKind === 'ember' && i % 3 === 0 ? 2 : i % 4 === 0 ? 2 : 1,
       phase: Math.random() * Math.PI * 2,
       color: pal.sporeColors[i % pal.sporeColors.length],
@@ -825,7 +833,9 @@ export class PixelArenaRenderer {
     ctx.save();
     for (let i = 0; i < this.spores.length; i += step) {
       const p = this.spores[i];
-      p.phase += dt * (p.kind === 'ember' ? 4.2 : p.kind === 'firefly' ? 2.6 : 1.8);
+      p.phase +=
+        dt *
+        (p.kind === 'ember' ? 4.2 : p.kind === 'firefly' ? 2.6 : p.kind === 'arcane' ? 3.1 : 1.8);
 
       if (p.kind === 'ember') {
         p.x += (p.vx + Math.sin(p.phase) * 14) * dt;
@@ -833,6 +843,10 @@ export class PixelArenaRenderer {
       } else if (p.kind === 'firefly') {
         p.x += (p.vx + Math.sin(p.phase) * 18) * dt;
         p.y += (p.vy + Math.cos(p.phase * 1.3) * 8) * dt;
+      } else if (p.kind === 'arcane') {
+        // Faíscas arcanas e esporos cristalinos com deriva orbital suave
+        p.x += (p.vx + Math.sin(p.phase * 1.15) * 12) * dt;
+        p.y += (p.vy + Math.cos(p.phase * 0.9) * 5) * dt;
       } else {
         // Poeira dourada diagonal no Oásis Crepuscular
         p.x += p.vx * dt;
@@ -858,6 +872,10 @@ export class PixelArenaRenderer {
       if (p.kind === 'firefly' && !lowFx && pulse > 0.78) {
         ctx.globalAlpha = 0.25;
         ctx.fillRect(px - 1, py - 1, p.size + 2, p.size + 2);
+      } else if (p.kind === 'arcane' && !lowFx && pulse > 0.72) {
+        ctx.globalAlpha = 0.34;
+        ctx.fillRect(px - 1, py, p.size + 2, 1);
+        ctx.fillRect(px, py - 1, 1, p.size + 2);
       }
     }
     ctx.restore();

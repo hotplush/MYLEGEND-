@@ -29,7 +29,6 @@ import {
   drawFloatingPlatform,
   drawGroundShockwave,
   drawHazardMist,
-  withAlpha,
 } from './energyVfx';
 import { paletteCanvasFilter, tintForPalette } from './paletteTint';
 
@@ -66,6 +65,37 @@ export class PixelVfxSystem {
   public lootDrops: PixelLootDrop[] = [];
   private nextId = 1;
   private lightTime = 0;
+  private glowSpriteCache = new Map<string, HTMLCanvasElement>();
+  private readonly maxGlowCache = 32;
+
+  private getGlowSprite(color: string): HTMLCanvasElement {
+    const cached = this.glowSpriteCache.get(color);
+    if (cached) {
+      this.glowSpriteCache.delete(color);
+      this.glowSpriteCache.set(color, cached);
+      return cached;
+    }
+
+    const size = 64;
+    const half = size / 2;
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const gctx = c.getContext('2d')!;
+    const grad = gctx.createRadialGradient(half, half, 1, half, half, half);
+    grad.addColorStop(0, color);
+    grad.addColorStop(0.42, color);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    gctx.fillStyle = grad;
+    gctx.fillRect(0, 0, size, size);
+
+    if (this.glowSpriteCache.size >= this.maxGlowCache) {
+      const oldestKey = this.glowSpriteCache.keys().next().value;
+      if (oldestKey !== undefined) this.glowSpriteCache.delete(oldestKey);
+    }
+    this.glowSpriteCache.set(color, c);
+    return c;
+  }
 
   public clear(): void {
     this.beams = [];
@@ -1086,14 +1116,10 @@ export class PixelVfxSystem {
     ) => {
       if (sx < -radius * 2 || sx > LOGICAL_WIDTH + radius * 2) return;
       const r = Math.max(8, Math.round(radius * pulse));
-      const grad = ctx.createRadialGradient(sx, sy, 1, sx, sy, r);
-      grad.addColorStop(0, color);
-      grad.addColorStop(0.45, color);
-      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      const sprite = this.getGlowSprite(color);
 
       ctx.globalAlpha = Math.min(0.62, intensity);
-      ctx.fillStyle = grad;
-      ctx.fillRect(sx - r, sy - r, r * 2, r * 2);
+      ctx.drawImage(sprite, Math.round(sx - r), Math.round(sy - r), r * 2, r * 2);
 
       if (floorReflect) {
         const distToFloor = Math.max(0, GROUND_Y - sy);
@@ -1101,9 +1127,9 @@ export class PixelVfxSystem {
         const rw = Math.max(14, Math.round(r * 1.15 * floorFade));
         ctx.globalAlpha = Math.min(0.42, intensity * 0.65 * floorFade);
         ctx.fillStyle = color;
-        ctx.fillRect(sx - Math.round(rw * 0.5), GROUND_Y + 2, rw, 2);
+        ctx.fillRect(Math.round(sx - rw * 0.5), GROUND_Y + 2, rw, 2);
         ctx.globalAlpha = Math.min(0.24, intensity * 0.36 * floorFade);
-        ctx.fillRect(sx - Math.round(rw * 0.72), GROUND_Y + 4, Math.round(rw * 1.44), 3);
+        ctx.fillRect(Math.round(sx - rw * 0.72), GROUND_Y + 4, Math.round(rw * 1.44), 3);
       }
     };
 
@@ -1111,7 +1137,7 @@ export class PixelVfxSystem {
     ctx.imageSmoothingEnabled = false;
     ctx.globalCompositeOperation = 'lighter';
 
-    // 1. Fontes dinâmicas dos lutadores (Lava Knight, Soul Reaper, Parry, Charge, Overdrive)
+    // 1. Fontes dinâmicas dos lutadores (Lava Knight, Soul Reaper, Neon Crab, Curupira, Musg, Parry, Charge, Overdrive)
     for (const l of extraLights) {
       const sx = toScreenX(l.x);
       const sy = Math.round(GROUND_Y + l.y);
@@ -1125,7 +1151,7 @@ export class PixelVfxSystem {
       drawLightHalo(sx, sy, Math.max(22, p.width), p.primaryColor, 0.38, true);
     }
 
-    // 3. Beams / Explosões de energia
+    // 3. Beams / Explosões de energia (sem alocação de gradientes por frame)
     for (const b of this.beams) {
       const progress = b.timer / Math.max(0.01, b.duration);
       const sx = toScreenX(b.x);
@@ -1137,16 +1163,18 @@ export class PixelVfxSystem {
         const len = Math.round(b.length * Math.min(1, progress * 5.5));
         const xStart = b.facing === 1 ? sx : sx - len;
         if (len > 4) {
-          const gl = ctx.createLinearGradient(0, sy - b.thickness, 0, sy + b.thickness);
-          gl.addColorStop(0, withAlpha(b.primaryColor, 0));
-          gl.addColorStop(0.5, withAlpha(b.primaryColor, 0.3 * fade));
-          gl.addColorStop(1, withAlpha(b.primaryColor, 0));
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = gl;
-          ctx.beginPath();
-          ctx.ellipse(xStart + len / 2, sy, len / 2 + b.thickness * 0.5, b.thickness, 0, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.fillStyle = b.primaryColor;
+          ctx.globalAlpha = 0.2 * fade;
+          ctx.fillRect(xStart, Math.round(sy - b.thickness), len, Math.round(b.thickness * 2));
+          ctx.globalAlpha = 0.32 * fade;
+          ctx.fillRect(
+            xStart,
+            Math.round(sy - b.thickness * 0.45),
+            len,
+            Math.max(2, Math.round(b.thickness * 0.9))
+          );
         }
+        drawLightHalo(sx, sy, Math.round(b.thickness * 1.9), b.primaryColor, 0.38 * fade, false);
         ctx.fillStyle = b.primaryColor;
         // Reflexo contínuo no piso sob o raio
         ctx.globalAlpha = 0.2 * fade;
@@ -1178,6 +1206,19 @@ export class PixelVfxSystem {
         const dropColor = d.kind === 'health_heart' ? '#FF3A6E' : '#FFD447';
         drawLightHalo(toScreenX(d.x), sy, 18, dropColor, 0.28, true);
       }
+    }
+
+    // 6. Clarões aditivos breves em impactos, Parry (ciano) e Guard Crush (carmesim)
+    for (const hs of this.hitsparks) {
+      if (hs.frame > 1) continue;
+      const sx = toScreenX(hs.x);
+      const sy = Math.round(GROUND_Y + hs.y);
+      const kind = hs.kind ?? (hs.heavy ? 'heavy' : 'light');
+      const flashColor =
+        kind === 'parry' ? '#54FFE8' : kind === 'guard_crush' ? '#FF3A6E' : hs.color;
+      const rad = kind === 'parry' || kind === 'guard_crush' ? 32 : hs.heavy ? 24 : 15;
+      const intensity = hs.frame === 0 ? 0.48 : 0.26;
+      drawLightHalo(sx, sy, rad, flashColor, intensity, kind === 'parry' || kind === 'guard_crush');
     }
 
     ctx.restore();

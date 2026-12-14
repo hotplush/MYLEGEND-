@@ -45,8 +45,13 @@ interface CombatSceneProps {
 }
 
 const SCALE_CYCLE: TouchScalePreset[] = ['sm', 'md', 'lg'];
-const SCALE_LABELS: Record<TouchScalePreset, string> = { sm: 'P', md: 'M', lg: 'G' };
+const SCALE_LABELS: Record<TouchScalePreset, string> = {
+  sm: 'PEQUENO',
+  md: 'MÉDIO',
+  lg: 'GRANDE',
+};
 const OPACITY_STEPS = [0.3, 0.55, 0.8, 1.0];
+const DEADZONE_STEPS = [0.15, 0.22, 0.3, 0.38];
 const VOLUME_STEPS = [0, 0.25, 0.5, 0.78, 1.0];
 const VIS_CYCLE: TouchDisplayMode[] = ['auto', 'show', 'hide'];
 const VIS_LABELS: Record<TouchDisplayMode, string> = {
@@ -654,6 +659,14 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     inputManager.updateSettings({ touchVisibility: next });
   };
 
+  const cycleGamepadDeadzone = () => {
+    soundEngine.playUiClick();
+    const cur = controlSettings.gamepadDeadzone ?? 0.22;
+    const curIdx = DEADZONE_STEPS.findIndex((v) => Math.abs(v - cur) < 0.04);
+    const next = DEADZONE_STEPS[(curIdx + 1 + DEADZONE_STEPS.length) % DEADZONE_STEPS.length];
+    inputManager.setDeadzone(next);
+  };
+
   const toggleFullscreen = () => {
     soundEngine.playUiClick();
     try {
@@ -678,6 +691,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
   const spHints: [string, string, string] = [hints.sp1, hints.sp2, hints.sp3];
   const activeFighterSpec = CHARACTERS_DB[snapshot.p1.characterId];
   const opacityPct = Math.round(controlSettings.touchOpacity * 100);
+  const deadzonePct = Math.round((controlSettings.gamepadDeadzone ?? 0.22) * 100);
   const bgmVolPct = Math.round(bgmVol * 100);
   const sfxVolPct = Math.round(sfxVol * 100);
 
@@ -835,7 +849,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                     </button>
                   </div>
 
-                  <div className="pause-section-title font-arcade">CONTROLES &amp; GUIA</div>
+                  <div className="pause-section-title font-arcade">CONTROLES &amp; TELA</div>
                   <div className="pause-settings-grid">
                     <button
                       type="button"
@@ -864,6 +878,13 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                       onClick={cycleTouchVisibility}
                     >
                       TOUCH: {VIS_LABELS[controlSettings.touchVisibility]}
+                    </button>
+                    <button
+                      type="button"
+                      className="goth-mini-pill is-active tabular-nums"
+                      onClick={cycleGamepadDeadzone}
+                    >
+                      DEADZONE: {deadzonePct}%
                     </button>
                     <button
                       type="button"

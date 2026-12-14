@@ -124,8 +124,16 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode, onOpenGall
       if (e.code === 'ArrowUp' || e.code === 'KeyW') {
         e.preventDefault();
         soundEngine.playUiClick();
-        setFocusIdx((i) => (i - 1 + MENU_ENTRIES.length) % MENU_ENTRIES.length);
+        setFocusIdx((i) => (i - 2 + MENU_ENTRIES.length) % MENU_ENTRIES.length);
       } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        e.preventDefault();
+        soundEngine.playUiClick();
+        setFocusIdx((i) => (i + 2) % MENU_ENTRIES.length);
+      } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+        e.preventDefault();
+        soundEngine.playUiClick();
+        setFocusIdx((i) => (i - 1 + MENU_ENTRIES.length) % MENU_ENTRIES.length);
+      } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
         e.preventDefault();
         soundEngine.playUiClick();
         setFocusIdx((i) => (i + 1) % MENU_ENTRIES.length);
@@ -139,8 +147,14 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode, onOpenGall
       soundEngine.startMenuBgm();
       if (act === 'up') {
         soundEngine.playUiClick();
-        setFocusIdx((i) => (i - 1 + MENU_ENTRIES.length) % MENU_ENTRIES.length);
+        setFocusIdx((i) => (i - 2 + MENU_ENTRIES.length) % MENU_ENTRIES.length);
       } else if (act === 'down') {
+        soundEngine.playUiClick();
+        setFocusIdx((i) => (i + 2) % MENU_ENTRIES.length);
+      } else if (act === 'left') {
+        soundEngine.playUiClick();
+        setFocusIdx((i) => (i - 1 + MENU_ENTRIES.length) % MENU_ENTRIES.length);
+      } else if (act === 'right') {
         soundEngine.playUiClick();
         setFocusIdx((i) => (i + 1) % MENU_ENTRIES.length);
       } else if (act === 'confirm' || act === 'pause') {

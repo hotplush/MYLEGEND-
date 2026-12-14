@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type {
   CombatSnapshot,
   ControlSettings,
@@ -173,6 +173,72 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
       : controlSettings.touchVisibility === 'hide'
         ? false
         : activeDevice === 'touch';
+
+  const upgradeActive = snapshot.mode === 'horde' && snapshot.horde.pendingUpgrade && !isPaused;
+  const upgradeCount = snapshot.horde.upgradeChoices.length;
+  const [upgradeFocusIdx, setUpgradeFocusIdx] = useState(0);
+  const upgradeFocusRef = useRef(0);
+  upgradeFocusRef.current = upgradeFocusIdx;
+  const upgradeChoicesRef = useRef(snapshot.horde.upgradeChoices);
+  upgradeChoicesRef.current = snapshot.horde.upgradeChoices;
+  const onChooseUpgradeRef = useRef(onChooseUpgrade);
+  onChooseUpgradeRef.current = onChooseUpgrade;
+
+  useEffect(() => {
+    if (!upgradeActive) {
+      setUpgradeFocusIdx(0);
+      return;
+    }
+
+    const moveFocus = (delta: number) => {
+      const len = upgradeChoicesRef.current.length;
+      if (len === 0) return;
+      soundEngine.playUiClick();
+      setUpgradeFocusIdx((prev) => (prev + delta + len) % len);
+    };
+
+    const confirmIdx = (idx: number) => {
+      const choices = upgradeChoicesRef.current;
+      const target = choices[idx] ?? choices[0];
+      if (!target) return;
+      soundEngine.playUiConfirm();
+      onChooseUpgradeRef.current(target.id);
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+        e.preventDefault();
+        moveFocus(-1);
+      } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+        e.preventDefault();
+        moveFocus(1);
+      } else if (e.code === 'Digit1' && upgradeChoicesRef.current[0]) {
+        e.preventDefault();
+        confirmIdx(0);
+      } else if (e.code === 'Digit2' && upgradeChoicesRef.current[1]) {
+        e.preventDefault();
+        confirmIdx(1);
+      } else if (e.code === 'Digit3' && upgradeChoicesRef.current[2]) {
+        e.preventDefault();
+        confirmIdx(2);
+      } else if (e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        confirmIdx(upgradeFocusRef.current);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    const unsubGamepad = inputManager.subscribeMenuGamepad((action) => {
+      if (action === 'left') moveFocus(-1);
+      else if (action === 'right') moveFocus(1);
+      else if (action === 'confirm') confirmIdx(upgradeFocusRef.current);
+    });
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      unsubGamepad();
+    };
+  }, [upgradeActive, upgradeCount]);
   const touchScaleMult =
     controlSettings.touchScale === 'sm' ? 0.82 : controlSettings.touchScale === 'lg' ? 1.16 : 1;
 
@@ -455,12 +521,13 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
               RESPIRO TÁTICO ANTES DO PRÓXIMO BIOMA DE GRIMM MARÃ
             </div>
             <div className="gm-upgrade-cards-grid">
-              {snapshot.horde.upgradeChoices.map((up) => (
+              {snapshot.horde.upgradeChoices.map((up, idx) => (
                 <button
                   key={up.id}
                   type="button"
-                  className="gm-upgrade-card-btn"
+                  className={`gm-upgrade-card-btn ${idx === upgradeFocusIdx ? 'is-nav-focused' : ''}`}
                   style={{ '--card-accent': up.accent } as React.CSSProperties}
+                  onMouseEnter={() => setUpgradeFocusIdx(idx)}
                   onClick={() => {
                     soundEngine.playUiConfirm();
                     onChooseUpgrade(up.id);
@@ -655,6 +722,9 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
         <div className="hud-compact-bar" aria-label="Atalhos e Recargas">
           <span className="hud-device-pill font-arcade">
             {activeDevice === 'gamepad' ? '🎮 PAD' : '⌨ PC'}
+          </span>
+          <span className="hud-compact-chip font-arcade">
+            [{hints.attack}] ATK
           </span>
           <span className={`hud-compact-chip font-arcade ${snapshot.p1.dashCd > 0.08 ? 'is-cd' : ''}`}>
             [{hints.dash}] DASH {snapshot.p1.dashCd > 0.08 ? snapshot.p1.dashCd.toFixed(1) : 'OK'}

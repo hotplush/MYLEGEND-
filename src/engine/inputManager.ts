@@ -93,7 +93,7 @@ function loadInitialDevice(): InputDeviceType {
 class UnifiedInputManager {
   private activeDevice: InputDeviceType = loadInitialDevice();
   private settings: ControlSettings = { ...saveManager.getSave().preferences.controlSettings };
-  private deadzone = 0.22;
+  private deadzone = this.settings.gamepadDeadzone ?? 0.22;
   private gamepadMap: GamepadButtonMap = { ...saveManager.getSave().preferences.gamepadMap };
 
   private deviceListeners = new Set<(dev: InputDeviceType) => void>();
@@ -165,6 +165,7 @@ class UnifiedInputManager {
 
   public updateSettings(patch: Partial<ControlSettings>): ControlSettings {
     this.settings = saveManager.updateControlSettings(patch);
+    this.deadzone = this.settings.gamepadDeadzone ?? this.deadzone;
     for (const cb of this.settingsListeners) {
       cb(this.settings);
     }
@@ -179,7 +180,9 @@ class UnifiedInputManager {
   }
 
   public setDeadzone(value: number): void {
-    this.deadzone = Math.max(0.08, Math.min(0.6, value));
+    const clean = Math.round(Math.max(0.1, Math.min(0.45, value)) * 100) / 100;
+    this.deadzone = clean;
+    this.updateSettings({ gamepadDeadzone: clean });
   }
 
   public getDeadzone(): number {
@@ -228,8 +231,8 @@ class UnifiedInputManager {
       };
     }
     return {
-      attack: 'J/HOLD',
-      charge: 'SOLTE',
+      attack: 'J',
+      charge: 'SEGURE J',
       dash: 'SHFT',
       block: 'S',
       throwKey: 'H',

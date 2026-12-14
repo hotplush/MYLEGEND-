@@ -145,6 +145,9 @@ export class PixelCombatEngine {
   private ctx: CanvasRenderingContext2D;
   private fxScratchCanvas: HTMLCanvasElement;
   private fxScratchCtx: CanvasRenderingContext2D;
+  private fxTintCanvas: HTMLCanvasElement;
+  private fxTintCtx: CanvasRenderingContext2D;
+  private vignetteCanvas: HTMLCanvasElement;
   private config: PixelCombatConfig;
 
   private arena = new PixelArenaRenderer();
@@ -242,12 +245,20 @@ export class PixelCombatEngine {
     ctx.imageSmoothingEnabled = false;
     this.ctx = ctx;
 
-    // Buffer offscreen reutilizado (zero alocação por frame / zero memory leak) para pós-processamento Ultimate/K.O.
+    // Buffers offscreen reutilizados (zero alocação por frame / zero memory leak) para pós-processamento Ultimate/K.O.
     this.fxScratchCanvas = document.createElement('canvas');
     this.fxScratchCanvas.width = LOGICAL_WIDTH;
     this.fxScratchCanvas.height = LOGICAL_HEIGHT;
     this.fxScratchCtx = this.fxScratchCanvas.getContext('2d')!;
     this.fxScratchCtx.imageSmoothingEnabled = false;
+
+    this.fxTintCanvas = document.createElement('canvas');
+    this.fxTintCanvas.width = LOGICAL_WIDTH;
+    this.fxTintCanvas.height = LOGICAL_HEIGHT;
+    this.fxTintCtx = this.fxTintCanvas.getContext('2d')!;
+    this.fxTintCtx.imageSmoothingEnabled = false;
+
+    this.vignetteCanvas = this.buildVignetteCanvas();
 
     this.config = config;
     this.stageManager = new StageManager(
@@ -1983,11 +1994,15 @@ export class PixelCombatEngine {
       }
     }
 
-    // Rastro dourado/âmbar durante carregamento do Golpe Carregado com Super Armor (J segurado)
-    if (actor.chargeTime >= CHARGE_START_SEC && actor.state !== 'death') {
+    // Rastro dourado/âmbar durante carregamento ou janela ativa de Super Armor (Golpe Carregado)
+    if (
+      (actor.chargeTime >= CHARGE_START_SEC || actor.superArmorFrames > 0) &&
+      actor.state !== 'death'
+    ) {
       actor.afterimageCounter += 1;
-      if (actor.afterimageCounter % 5 === 0) {
-        this.pushAfterimage(actor, actor.chargeTime >= CHARGE_MAX_SEC ? '#FFD966' : '#FFB830');
+      const armorPulse = actor.chargeTime >= CHARGE_MAX_SEC || actor.superArmorFrames > 0;
+      if (actor.afterimageCounter % (armorPulse ? 3 : 5) === 0) {
+        this.pushAfterimage(actor, armorPulse ? '#FFD966' : '#FFB830');
       }
     }
 
@@ -2469,7 +2484,7 @@ export class PixelCombatEngine {
 
   private decayAfterimages(dt: number): void {
     for (let i = this.afterimages.length - 1; i >= 0; i--) {
-      this.afterimages[i].alpha -= dt * 4.2;
+      this.afterimages[i].alpha -= dt * 4.8;
       if (this.afterimages[i].alpha <= 0) this.afterimages.splice(i, 1);
     }
   }
@@ -2863,6 +2878,24 @@ export class PixelCombatEngine {
           intensity: 0.2,
           floorReflect: true,
         });
+      } else if (a.characterId === 'curupira') {
+        extraLights.push({
+          x: a.x,
+          y: a.y - 32,
+          radius: 28,
+          color: '#FF6A1A',
+          intensity: 0.22,
+          floorReflect: true,
+        });
+      } else if (a.characterId === 'musg') {
+        extraLights.push({
+          x: a.x,
+          y: a.y - 32,
+          radius: 28,
+          color: '#48FF78',
+          intensity: 0.2,
+          floorReflect: true,
+        });
       }
 
       if (a.parryWindowFrames > 0 || (a.parryCounterFrames ?? 0) > 0) {
@@ -2959,9 +2992,29 @@ export class PixelCombatEngine {
     }
   }
 
+  private buildVignetteCanvas(): HTMLCanvasElement {
+    const c = document.createElement('canvas');
+    c.width = LOGICAL_WIDTH;
+    c.height = LOGICAL_HEIGHT;
+    const vctx = c.getContext('2d')!;
+    const vig = vctx.createRadialGradient(
+      LOGICAL_WIDTH * 0.5,
+      LOGICAL_HEIGHT * 0.5,
+      LOGICAL_HEIGHT * 0.28,
+      LOGICAL_WIDTH * 0.5,
+      LOGICAL_HEIGHT * 0.5,
+      LOGICAL_WIDTH * 0.62
+    );
+    vig.addColorStop(0, 'rgba(6, 3, 14, 0)');
+    vig.addColorStop(1, 'rgba(6, 3, 14, 0.58)');
+    vctx.fillStyle = vig;
+    vctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    return c;
+  }
+
   /**
-   * Pós-processamento rápido e sem alocação (buffer reutilizado) para Ultimates e K.O. slow-motion:
-   * leve deslocamento cromático ±2px + vinheta radial dramática nas bordas.
+   * Pós-processamento rápido e sem alocação (buffers pré-alocados) para Ultimates e K.O. slow-motion:
+   * separação cromática carmesim/ciano (±2..3px preservando luminância) + vinheta radial pré-rasterizada.
    */
   private renderCinemaJuicePass(ctx: CanvasRenderingContext2D): void {
     this.fxScratchCtx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
@@ -2971,25 +3024,31 @@ export class PixelCombatEngine {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.16;
-    ctx.drawImage(this.fxScratchCanvas, shift, 0);
-    ctx.drawImage(this.fxScratchCanvas, -shift, 0);
+    ctx.globalAlpha = 0.2;
 
-    // Vinheta escura radial cinematográfica
+    // Canal carmesim (+shift px) via multiply no buffer reutilizado
+    this.fxTintCtx.globalCompositeOperation = 'source-over';
+    this.fxTintCtx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    this.fxTintCtx.drawImage(this.fxScratchCanvas, 0, 0);
+    this.fxTintCtx.globalCompositeOperation = 'multiply';
+    this.fxTintCtx.fillStyle = '#FF2A5E';
+    this.fxTintCtx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    ctx.drawImage(this.fxTintCanvas, shift, 0);
+
+    // Canal ciano (-shift px) via multiply no buffer reutilizado
+    this.fxTintCtx.globalCompositeOperation = 'source-over';
+    this.fxTintCtx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    this.fxTintCtx.drawImage(this.fxScratchCanvas, 0, 0);
+    this.fxTintCtx.globalCompositeOperation = 'multiply';
+    this.fxTintCtx.fillStyle = '#2AF0FF';
+    this.fxTintCtx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    ctx.drawImage(this.fxTintCanvas, -shift, 0);
+    this.fxTintCtx.globalCompositeOperation = 'source-over';
+
+    // Vinheta escura radial pré-rasterizada (zero createRadialGradient por frame)
     ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
-    const vig = ctx.createRadialGradient(
-      LOGICAL_WIDTH * 0.5,
-      LOGICAL_HEIGHT * 0.5,
-      LOGICAL_HEIGHT * 0.28,
-      LOGICAL_WIDTH * 0.5,
-      LOGICAL_HEIGHT * 0.5,
-      LOGICAL_WIDTH * 0.62
-    );
-    vig.addColorStop(0, 'rgba(6, 3, 14, 0)');
-    vig.addColorStop(1, 'rgba(6, 3, 14, 0.54)');
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    ctx.globalAlpha = this.koFlashFrames > 0 ? 1 : 0.88;
+    ctx.drawImage(this.vignetteCanvas, 0, 0);
     ctx.restore();
   }
 

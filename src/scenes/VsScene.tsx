@@ -6,6 +6,7 @@ import { FIGHTER_MEDIA, shouldMirrorFighterMedia } from '../data/fighterMedia';
 import { spriteNormalizer } from '../engine/spriteNormalizer';
 import { PixelPortrait } from '../components/pixel-ui/PixelPortrait';
 import { GothicBannerCrest, GothicGem } from '../components/pixel-ui/GothicChrome';
+import { inputManager } from '../engine/inputManager';
 import { soundEngine } from '../audio/soundEngine';
 
 interface VsSceneProps {
@@ -72,9 +73,16 @@ export const VsScene: React.FC<VsSceneProps> = ({
       }
     };
     window.addEventListener('keydown', onKey);
+    const unsubPad = inputManager.subscribeMenuGamepad((act) => {
+      if (act === 'confirm' || act === 'pause' || act === 'back') {
+        soundEngine.playUiConfirm();
+        onComplete();
+      }
+    });
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener('keydown', onKey);
+      unsubPad();
     };
   }, [onComplete, p1Id]);
 

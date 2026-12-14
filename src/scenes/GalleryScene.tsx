@@ -6,6 +6,7 @@ import { CHARACTERS_DB } from '../data/charactersDb';
 import { CLASH_ARTWORK_PAIRS } from '../data/fighterMedia';
 import { PixelArenaRenderer } from '../renderer/pixelArenaRenderer';
 import { saveManager } from '../engine/saveManager';
+import { inputManager } from '../engine/inputManager';
 import { PixelPortrait } from '../components/pixel-ui/PixelPortrait';
 import {
   GothicBannerCrest,
@@ -20,6 +21,7 @@ interface GallerySceneProps {
 }
 
 type GalleryTab = 'trophies' | 'epilogues' | 'clashes' | 'biomes';
+const GALLERY_TABS: GalleryTab[] = ['trophies', 'epilogues', 'clashes', 'biomes'];
 
 const BIOMES_SHOWCASE: Array<{
   theme: ArenaTheme;
@@ -92,15 +94,42 @@ export const GalleryScene: React.FC<GallerySceneProps> = ({ onBack }) => {
   }, []);
 
   useEffect(() => {
+    const stepTab = (delta: number) => {
+      soundEngine.playUiClick();
+      setTab((cur) => {
+        const idx = GALLERY_TABS.indexOf(cur);
+        return GALLERY_TABS[(idx + delta + GALLERY_TABS.length) % GALLERY_TABS.length];
+      });
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Escape' || e.code === 'Backspace') {
         e.preventDefault();
         soundEngine.playUiClick();
         onBack();
+      } else if (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'KeyQ') {
+        e.preventDefault();
+        stepTab(-1);
+      } else if (e.code === 'ArrowRight' || e.code === 'KeyD' || e.code === 'KeyE') {
+        e.preventDefault();
+        stepTab(1);
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    const unsubPad = inputManager.subscribeMenuGamepad((act) => {
+      if (act === 'back') {
+        soundEngine.playUiClick();
+        onBack();
+      } else if (act === 'left' || act === 'tabPrev') {
+        stepTab(-1);
+      } else if (act === 'right' || act === 'tabNext') {
+        stepTab(1);
+      }
+    });
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      unsubPad();
+    };
   }, [onBack]);
 
   const unlockedSet = new Set(saveData.unlockedAchievements);

@@ -20,6 +20,7 @@ export interface ControlSettings {
   touchOpacity: number;
   flipTouchSides: boolean;
   touchVisibility: TouchDisplayMode;
+  gamepadDeadzone?: number;
 }
 
 export type FightOpponentType = 'cpu' | 'p2';

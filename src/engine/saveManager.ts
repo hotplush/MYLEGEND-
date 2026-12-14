@@ -32,6 +32,7 @@ export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
   touchOpacity: 0.9,
   flipTouchSides: false,
   touchVisibility: 'auto',
+  gamepadDeadzone: 0.22,
 };
 
 export const DEFAULT_GAMEPAD_MAP: SavedGamepadMap = {
@@ -69,6 +70,10 @@ function sanitizeControlSettings(raw: unknown): ControlSettings {
       obj.touchVisibility === 'hide'
         ? obj.touchVisibility
         : DEFAULT_CONTROL_SETTINGS.touchVisibility,
+    gamepadDeadzone:
+      typeof obj.gamepadDeadzone === 'number' && Number.isFinite(obj.gamepadDeadzone)
+        ? Math.round(clamp(obj.gamepadDeadzone, 0.1, 0.45) * 100) / 100
+        : DEFAULT_CONTROL_SETTINGS.gamepadDeadzone,
   };
 }
 

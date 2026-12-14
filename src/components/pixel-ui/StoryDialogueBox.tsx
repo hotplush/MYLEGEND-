@@ -7,6 +7,7 @@ import { PixelArenaRenderer } from '../../renderer/pixelArenaRenderer';
 import { PixelPortrait } from './PixelPortrait';
 import { GothicBannerCrest, GothicDivider, GothicGem, GothicHexButton, GothicPanel } from './GothicChrome';
 import { soundEngine } from '../../audio/soundEngine';
+import { inputManager } from '../../engine/inputManager';
 
 interface StoryDialogueBoxProps {
   routeTagline: string;
@@ -84,20 +85,36 @@ export const StoryDialogueBox: React.FC<StoryDialogueBoxProps> = ({
     }
   };
 
+  const advanceRef = useRef(advanceDialogue);
+  advanceRef.current = advanceDialogue;
+  const completeRef = useRef(onComplete);
+  completeRef.current = onComplete;
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Enter' || e.code === 'Space') {
         e.preventDefault();
-        advanceDialogue();
+        advanceRef.current();
       } else if (e.code === 'Escape') {
         e.preventDefault();
         soundEngine.playUiClick();
-        onComplete();
+        completeRef.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  });
+    const unsubGamepad = inputManager.subscribeMenuGamepad((action) => {
+      if (action === 'confirm') {
+        advanceRef.current();
+      } else if (action === 'back' || action === 'pause') {
+        soundEngine.playUiClick();
+        completeRef.current();
+      }
+    });
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      unsubGamepad();
+    };
+  }, []);
 
   return (
     <div className="gm-story-screen" onClick={advanceDialogue} role="dialog" aria-label={stageTitle}>
@@ -195,6 +212,70 @@ export const ArcadeEpilogueOverlay: React.FC<ArcadeEpilogueOverlayProps> = ({
   const route = getArcadeRoute(fighterId);
   const spec = CHARACTERS_DB[fighterId];
   const bgUrl = BIOME_BG_MAP[route.epilogue.biome];
+  const [focusIdx, setFocusIdx] = useState<0 | 1>(0);
+  const focusRef = useRef<0 | 1>(0);
+  focusRef.current = focusIdx;
+  const openGalleryRef = useRef(onOpenGallery);
+  openGalleryRef.current = onOpenGallery;
+  const backRef = useRef(onBackToTitle);
+  backRef.current = onBackToTitle;
+
+  useEffect(() => {
+    const toggleFocus = () => {
+      soundEngine.playUiClick();
+      setFocusIdx((prev) => (prev === 0 ? 1 : 0));
+    };
+
+    const confirmFocused = () => {
+      if (focusRef.current === 0) {
+        soundEngine.playUiConfirm();
+        openGalleryRef.current();
+      } else {
+        soundEngine.playUiClick();
+        backRef.current();
+      }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.code === 'ArrowLeft' ||
+        e.code === 'ArrowRight' ||
+        e.code === 'ArrowUp' ||
+        e.code === 'ArrowDown' ||
+        e.code === 'KeyA' ||
+        e.code === 'KeyD' ||
+        e.code === 'KeyW' ||
+        e.code === 'KeyS'
+      ) {
+        e.preventDefault();
+        toggleFocus();
+      } else if (e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        confirmFocused();
+      } else if (e.code === 'Escape') {
+        e.preventDefault();
+        soundEngine.playUiClick();
+        backRef.current();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    const unsubGamepad = inputManager.subscribeMenuGamepad((action) => {
+      if (action === 'left' || action === 'right' || action === 'up' || action === 'down') {
+        toggleFocus();
+      } else if (action === 'confirm') {
+        confirmFocused();
+      } else if (action === 'back' || action === 'pause') {
+        soundEngine.playUiClick();
+        backRef.current();
+      }
+    });
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      unsubGamepad();
+    };
+  }, []);
 
   return (
     <div className="gm-epilogue-screen" role="dialog" aria-label={route.epilogue.title}>
@@ -252,6 +333,7 @@ export const ArcadeEpilogueOverlay: React.FC<ArcadeEpilogueOverlayProps> = ({
             <GothicHexButton
               variant="amethyst"
               size="md"
+              className={focusIdx === 0 ? 'is-nav-focused' : ''}
               onClick={() => {
                 soundEngine.playUiConfirm();
                 onOpenGallery();
@@ -262,6 +344,7 @@ export const ArcadeEpilogueOverlay: React.FC<ArcadeEpilogueOverlayProps> = ({
             <GothicHexButton
               variant="gold"
               size="md"
+              className={focusIdx === 1 ? 'is-nav-focused' : ''}
               onClick={() => {
                 soundEngine.playUiClick();
                 onBackToTitle();
