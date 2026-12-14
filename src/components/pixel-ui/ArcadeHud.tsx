@@ -27,7 +27,9 @@ interface ArcadeHudProps {
   isPaused: boolean;
   onTogglePause: () => void;
   onMoveP1: (dir: number) => void;
-  onActionP1: (action: 'jump' | 'attack' | 'dash' | 'special1' | 'special2' | 'special3') => void;
+  onActionP1: (
+    action: 'jump' | 'attack' | 'dash' | 'throw' | 'special1' | 'special2' | 'special3'
+  ) => void;
   onAttackHoldP1: (held: boolean) => void;
   onBlockHoldP1: (held: boolean) => void;
   onChooseUpgrade: (id: HordeUpgradeId) => void;
@@ -85,7 +87,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
         <div className="hud-critical-vignette" aria-hidden="true" />
       )}
 
-      {/* TOP BAR: Placas Esculpidas Gothic-Futuristic (Retrato Chifrado + Barras com Lança de Cristal) */}
+      {/* TOP BAR: Placas Esculpidas Gothic-Futuristic (Retrato Chifrado + Guarda + Gemas de Round + Barras) */}
       <div className="hud-top">
         <div className="hud-meter-block">
           <GothicCombatHudPlate
@@ -97,6 +99,11 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             maxHp={snapshot.p1.maxHp}
             energy={snapshot.p1.energy}
             maxEnergy={snapshot.p1.maxEnergy}
+            guardGauge={snapshot.p1.guardGauge}
+            guardMax={snapshot.p1.guardMax}
+            guardCrushed={snapshot.p1.guardCrushed}
+            roundWins={snapshot.fight?.p1Wins ?? 0}
+            roundsToWin={snapshot.mode === 'fight' ? 2 : 0}
             overdriveReady={snapshot.p1.overdriveReady}
           />
           {snapshot.p1.comboCount > 1 && (
@@ -133,8 +140,9 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             </>
           ) : (
             <>
-              <div className="hud-center-title">
-                FIGHT 1x1 ({snapshot.opponentType === 'p2' ? 'P2' : 'CPU'})
+              <div className="hud-center-title tabular-nums">
+                ROUND {snapshot.fight?.roundNumber ?? 1} · Bo3 (
+                {snapshot.opponentType === 'p2' ? '2P' : 'CPU'})
               </div>
               <div className="hud-center-num tabular-nums">
                 {mins}:{secs}
@@ -167,6 +175,11 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
               maxHp={snapshot.p2.maxHp}
               energy={snapshot.p2.energy}
               maxEnergy={snapshot.p2.maxEnergy}
+              guardGauge={snapshot.p2.guardGauge}
+              guardMax={snapshot.p2.guardMax}
+              guardCrushed={snapshot.p2.guardCrushed}
+              roundWins={snapshot.fight?.p2Wins ?? 0}
+              roundsToWin={snapshot.mode === 'fight' ? 2 : 0}
               overdriveReady={snapshot.p2.energy >= snapshot.p2.maxEnergy}
               reversed
             />
@@ -223,7 +236,27 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
         </div>
       )}
 
-      {/* Wave Banner Esculpido */}
+      {/* BANNER ANIMADO DE ROUNDS MELHOR DE 3 (FIGHT 1x1: ROUND 1 — FIGHT! / K.O.! / FINAL ROUND / VICTORY) */}
+      {snapshot.mode === 'fight' &&
+        snapshot.fight &&
+        snapshot.fight.bannerTitle &&
+        !snapshot.outcome &&
+        !isPaused && (
+          <div
+            key={`${snapshot.fight.roundNumber}-${snapshot.fight.bannerTitle}`}
+            className={`hud-banner-wrap hud-fight-round-banner ${
+              snapshot.fight.phase === 'round_ko' ? 'is-ko' : 'is-round'
+            }`}
+          >
+            <GothicBannerCrest
+              title={snapshot.fight.bannerTitle}
+              subtitle={snapshot.fight.bannerSubtitle}
+              size="hero"
+            />
+          </div>
+        )}
+
+      {/* Wave Banner Esculpido (Modo Horda) */}
       {snapshot.mode === 'horde' &&
         snapshot.horde.bannerTimer > 0 &&
         !snapshot.horde.pendingUpgrade &&
@@ -309,7 +342,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           <button
             type="button"
             className="px-pad-btn is-crystal-dir"
-            aria-label="Pular"
+            aria-label="Pular ou Air Tech"
             onPointerDown={(e) => {
               e.preventDefault();
               onActionP1('jump');
@@ -355,6 +388,19 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             <span className="px-skill-key tabular-nums">
               {snapshot.p1.dashCd > 0.08 ? snapshot.p1.dashCd.toFixed(1) : hints.dash}
             </span>
+          </button>
+
+          <button
+            type="button"
+            className="px-skill-btn is-throw"
+            aria-label="Agarrão (Quebra Defesa)"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              onActionP1('throw');
+            }}
+          >
+            <span className="px-skill-label">AGAR</span>
+            <span className="px-skill-key">{hints.throwKey}</span>
           </button>
 
           {p1Spec.specials.map((sp, i) => {
@@ -433,7 +479,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             );
           })}
           <span className="hud-compact-chip font-arcade">
-            [{hints.attack}] ATK · [{hints.block}] PARRY
+            [{hints.throwKey}] AGAR · [{hints.block}] PARRY
           </span>
         </div>
       )}

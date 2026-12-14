@@ -2711,12 +2711,118 @@ button:focus:not(:focus-visible) {
   }
 }
 
+@keyframes roundBannerPop {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.72);
+  }
+  28% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+  }
+}
+
+/* Micro-barra de Guarda integrada ao escudo chifrado (PixelStatusBars) */
+.goth-shield-guard-wrap {
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: -4px;
+  height: clamp(5px, 1.1cqh, 8px);
+  background: #090612;
+  border: 1.5px solid var(--goth-gold-mid);
+  box-shadow: 0 2px 0 #070410;
+  overflow: hidden;
+  z-index: 6;
+}
+
+.goth-shield-guard-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #27c8ff 0%, #7cf9ff 55%, #f5d887 100%);
+  transition: width 90ms linear;
+}
+
+.goth-shield-guard-wrap.is-low {
+  border-color: #ff9b26;
+}
+
+.goth-shield-guard-wrap.is-low .goth-shield-guard-fill {
+  background: linear-gradient(90deg, #ff5e00 0%, #ffd166 100%);
+}
+
+.goth-shield-guard-wrap.is-crushed {
+  border-color: #ff3864;
+  box-shadow: 0 0 10px rgba(255, 56, 100, 0.9);
+  animation: sparkBlink 0.25s steps(2, end) infinite;
+}
+
+.goth-shield-avatar.is-guard-crushed {
+  filter: drop-shadow(0 0 12px rgba(255, 56, 100, 0.95));
+}
+
+/* Gemas Cristalinas de Vitórias de Round (Fight 1x1 Melhor de 3) */
+.goth-round-gems {
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(3px, 0.4cqw, 6px);
+  margin: 0 auto 0 6px;
+}
+
+.goth-combat-plate.is-rev .goth-round-gems {
+  margin: 0 6px 0 auto;
+}
+
+.goth-round-gem-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px;
+  border: 1px solid rgba(201, 151, 75, 0.45);
+  background: rgba(12, 8, 24, 0.9);
+  transition: transform 180ms ease-out, filter 180ms ease-out, opacity 180ms ease-out;
+}
+
+.goth-round-gem-slot.is-empty {
+  opacity: 0.28;
+  filter: grayscale(1);
+}
+
+.goth-round-gem-slot.is-won {
+  opacity: 1;
+  border-color: var(--goth-gold-hi);
+  filter: drop-shadow(0 0 8px rgba(255, 224, 130, 0.92));
+  transform: scale(1.1);
+}
+
+/* Banner Animado de Transição de Rounds (ROUND 1 — FIGHT! / K.O.! / FINAL ROUND) */
+.hud-fight-round-banner {
+  top: 32%;
+  z-index: 22;
+  animation: roundBannerPop 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hud-fight-round-banner.is-ko {
+  filter: drop-shadow(0 0 20px rgba(255, 56, 100, 0.95));
+}
+
+/* Botão Tátil de Agarrão (Throw) */
+.px-skill-btn.is-throw {
+  background: linear-gradient(180deg, #992252 0%, #59102d 100%);
+  border-color: #ff6ba6;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hud-critical-vignette,
   .goth-overdrive-pill,
   .vs-clash-bg,
   .vs-card.is-left,
-  .vs-card.is-right {
+  .vs-card.is-right,
+  .hud-fight-round-banner,
+  .goth-shield-guard-wrap.is-crushed {
     animation: none;
   }
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import type { CharacterId, PaletteId } from '../../types/game';
 import { PixelPortrait } from './PixelPortrait';
-import { GothicPixelIcon } from './GothicChrome';
+import { GothicGem, GothicPixelIcon } from './GothicChrome';
 
 interface GothicCombatHudPlateProps {
   characterId: CharacterId;
@@ -12,6 +12,11 @@ interface GothicCombatHudPlateProps {
   maxHp: number;
   energy: number;
   maxEnergy: number;
+  guardGauge?: number;
+  guardMax?: number;
+  guardCrushed?: boolean;
+  roundWins?: number;
+  roundsToWin?: number;
   overdriveReady?: boolean;
   reversed?: boolean;
 }
@@ -21,7 +26,8 @@ const SEGMENTS = 10;
 /**
  * Placa de HUD Gótica-Futurista (Réplica fiel de `RESOURCE BARS & GAUGES` — Row 2 esquerda
  * do MASTER_VISUAL_IDENTITY):
- * - Escudo de retrato com chifres de ferro/ouro + 4 pontas de cristal ametista + faixa de nome
+ * - Escudo de retrato com chifres de ferro/ouro + 4 pontas de cristal ametista + micro-barra de Guarda
+ * - Indicadores de vitórias de round em gemas cristalinas (Fight 1x1 Melhor de 3)
  * - Barras duplas de ferro/bronze com medalhões de Coração & Raio + LANÇA DE CRISTAL AMETISTA na ponta!
  */
 export const GothicCombatHudPlate: React.FC<GothicCombatHudPlateProps> = ({
@@ -33,12 +39,19 @@ export const GothicCombatHudPlate: React.FC<GothicCombatHudPlateProps> = ({
   maxHp,
   energy,
   maxEnergy,
+  guardGauge = 100,
+  guardMax = 100,
+  guardCrushed = false,
+  roundWins = 0,
+  roundsToWin = 0,
   overdriveReady = false,
   reversed = false,
 }) => {
   const hpRatio = Math.max(0, Math.min(1, hp / Math.max(1, maxHp)));
   const trailRatio = Math.max(hpRatio, Math.min(1, trailHp / Math.max(1, maxHp)));
   const enRatio = Math.max(0, Math.min(1, energy / Math.max(1, maxEnergy)));
+  const guardPct = Math.max(0, Math.min(100, Math.round((guardGauge / Math.max(1, guardMax)) * 100)));
+  const guardLow = !guardCrushed && guardPct <= 35;
   const hpSegs = Math.ceil(hpRatio * SEGMENTS);
   const trailSegs = Math.ceil(trailRatio * SEGMENTS);
   const enSegs = Math.floor(enRatio * SEGMENTS);
@@ -46,8 +59,12 @@ export const GothicCombatHudPlate: React.FC<GothicCombatHudPlateProps> = ({
 
   return (
     <div className={`goth-combat-plate ${reversed ? 'is-rev' : ''}`}>
-      {/* ESCUDO HEROICO DE RETRATO COM CHIFRES METÁLICOS + CRISTAIS AMETISTA */}
-      <div className={`goth-shield-avatar ${isCritical ? 'is-critical' : ''}`}>
+      {/* ESCUDO HEROICO DE RETRATO COM CHIFRES METÁLICOS + CRISTAIS AMETISTA + MICRO-BARRA DE GUARDA */}
+      <div
+        className={`goth-shield-avatar ${isCritical ? 'is-critical' : ''} ${
+          guardCrushed ? 'is-guard-crushed' : ''
+        }`}
+      >
         <svg viewBox="0 0 88 94" className="goth-shield-frame-svg" aria-hidden="true">
           {/* Asas/chifres de ferro sombreado */}
           <polygon points="8,20 22,8 30,22 14,32" fill="#2A263D" stroke="#0C0816" strokeWidth="2.5" />
@@ -58,13 +75,13 @@ export const GothicCombatHudPlate: React.FC<GothicCombatHudPlateProps> = ({
           <polygon
             points="44,8 72,22 76,54 58,76 30,76 12,54 16,22"
             fill="#141024"
-            stroke="#C9974B"
+            stroke={guardCrushed ? '#FF3864' : '#C9974B'}
             strokeWidth="4"
           />
           <polygon
             points="44,12 68,24 71,52 56,72 32,72 17,52 20,24"
             fill="none"
-            stroke="#F3CE84"
+            stroke={guardCrushed ? '#FF9EB5' : '#F3CE84'}
             strokeWidth="1.5"
           />
           {/* Coroa de cristal ametista no topo */}
@@ -95,13 +112,40 @@ export const GothicCombatHudPlate: React.FC<GothicCombatHudPlateProps> = ({
           />
         </div>
 
-        <span className="goth-shield-tag font-arcade">{reversed ? 'P2' : 'P1'}</span>
+        <span className="goth-shield-tag font-arcade">
+          {guardCrushed ? 'CRUSH!' : reversed ? 'P2' : 'P1'}
+        </span>
+
+        {/* Micro-barra de Guarda integrada ao escudo chifrado */}
+        <div
+          className={`goth-shield-guard-wrap ${guardCrushed ? 'is-crushed' : guardLow ? 'is-low' : ''}`}
+          aria-label={`Guarda ${guardPct}%`}
+          title={`Barra de Guarda: ${guardPct}%`}
+        >
+          <div className="goth-shield-guard-fill" style={{ width: `${guardPct}%` }} />
+        </div>
       </div>
 
       {/* CHASSI DE BARRAS DUPLAS EM FERRO/BRONZE + LANÇA DE CRISTAL AMETISTA */}
       <div className="goth-bars-chassis">
         <div className="goth-bars-head">
           <span className="goth-bars-name font-arcade">{label}</span>
+          {roundsToWin > 0 && (
+            <div className="goth-round-gems" aria-label={`Vitórias de round: ${roundWins} de ${roundsToWin}`}>
+              {Array.from({ length: roundsToWin }).map((_, idx) => {
+                const won = idx < roundWins;
+                return (
+                  <span
+                    key={idx}
+                    className={`goth-round-gem-slot ${won ? 'is-won' : 'is-empty'}`}
+                    title={won ? 'Round Vencido' : 'Round Pendente'}
+                  >
+                    <GothicGem color={won ? (reversed ? 'cyan' : 'gold') : 'amethyst'} size={13} />
+                  </span>
+                );
+              })}
+            </div>
+          )}
           <span className="goth-bars-hpnum font-arcade tabular-nums">
             {hp}/{maxHp}
           </span>

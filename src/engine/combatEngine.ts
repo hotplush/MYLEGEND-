@@ -7,6 +7,7 @@ import type {
   ComboRank,
   DifficultyLevel,
   FightOpponentType,
+  FightRoundPhase,
   FighterActor,
   GameMode,
   HordeUpgradeId,
@@ -49,6 +50,15 @@ const CHARGE_RELEASE_MIN_SEC = 0.34;
 const CHARGE_MAX_SEC = 0.85;
 const PARRY_WINDOW_FRAMES = 10;
 
+// Contramedidas Táticas Competitivas (Guarda, Agarrão, Throw Tech & Air Tech)
+const GUARD_MAX = 100;
+const GUARD_CRUSH_STUN_FRAMES = 45;
+const THROW_STARTUP_FRAMES = 5;
+const THROW_TECH_WINDOW_FRAMES = 7;
+const THROW_WHIFF_FRAMES = 18;
+const THROW_RANGE = 56;
+const AIR_TECH_INVULN_FRAMES = 10;
+
 const DIFFICULTY_TUNING: Record<
   DifficultyLevel,
   { enemyHpMult: number; enemyDmgMult: number; aiThinkScale: number }
@@ -65,7 +75,9 @@ interface BufferedInput {
   attackHeld: boolean;
   attackReleasePending: boolean;
   blockHeld: boolean;
+  blockJustPressed: number;
   dash: number;
+  throwBtn: number;
   special1: number;
   special2: number;
   special3: number;
@@ -79,7 +91,9 @@ function createBufferedInput(): BufferedInput {
     attackHeld: false,
     attackReleasePending: false,
     blockHeld: false,
+    blockJustPressed: 0,
     dash: 0,
+    throwBtn: 0,
     special1: 0,
     special2: 0,
     special3: 0,
@@ -114,7 +128,8 @@ function computeComboRank(combo: number): ComboRank {
  * ============================================================================
  * - SKILL_MODULES (Melee Launcher, Projétil Reto/Arco/Teleguiado, Beam, Ground Hazard,
  *   Status Effects burn/slow/stun/superArmor/lifesteal, Summon)
- * - Block & Parry (Defesa Ativa com janela de 10 frames de contra-ataque!)
+ * - Block, Parry (10f), Guard Gauge + Guard Crush (45f), Throw/Throw Tech (7f) & Air Tech (10f i-frames)
+ * - Sistema Competitivo Melhor de 3 Rounds no Fight 1x1 com banners pixel-art animados
  * - AI_PROFILES modulares (rushdown, zoner, bruiser, boss_multiphase 60%/30%)
  * - STAGE_HAZARDS (plataformas atravessáveis, cristais destrutíveis, erupções, câmera 1v1)
  * - TEST_ARENA (Modo Sandbox / Treino Rápido com telemetria e reset instantâneo)
@@ -147,6 +162,16 @@ export class PixelCombatEngine {
   private padWasMoving: [boolean, boolean] = [false, false];
   private padWasAttackHeld: [boolean, boolean] = [false, false];
   private padWasBlockHeld: [boolean, boolean] = [false, false];
+
+  // Sistema Competitivo Melhor de 3 Rounds (exclusivo do modo Fight 1x1)
+  private fightRoundNumber = 1;
+  private p1RoundWins = 0;
+  private p2RoundWins = 0;
+  private fightRoundPhase: FightRoundPhase = 'fighting';
+  private fightPhaseTimer = 0;
+  private fightBannerTitle = '';
+  private fightBannerSubtitle = '';
+  private fightGoAnnounced = false;
 
   // Câmera dinâmica (horizontal, vertical e zoom suave 1v1), Hitstop, Cinema & Slow-Mo
   private cameraX = 0;
@@ -239,6 +264,7 @@ export class PixelCombatEngine {
       this.enemies.push(
         this.createActor('p2', config.p2Id, 'p2', 115, -1, false, resolvedP2Pal)
       );
+      this.startFightRound(1, true);
     } else if (config.mode === 'training') {
       const dummy = this.createActor('dummy', config.p2Id, 'p2', 115, -1, false, 'eclipse');
       dummy.isTrainingDummy = true;
@@ -332,6 +358,18 @@ export class PixelCombatEngine {
       parryWindowFrames: 0,
       parryCounterFrames: 0,
       blockCooldown: 0,
+      consecutiveBlockTime: 0,
+      guardGauge: GUARD_MAX,
+      guardMax: GUARD_MAX,
+      guardCrushFrames: 0,
+      guardRegenDelay: 0,
+      throwStartupFrames: 0,
+      throwTechWindowFrames: 0,
+      throwWhiffFrames: 0,
+      throwCooldown: 0,
+      airTechReady: false,
+      airTechCooldown: 0,
+      airTechSpinFrames: 0,
       dropThroughTimer: 0,
       statuses: [],
       chargeTime: 0,
@@ -477,34 +515,135 @@ export class PixelCombatEngine {
 
   /**
    * Defesa Ativa & Parry: segurar DEF protege (75% menos dano); ativar nos 10 frames antes do golpe faz PARRY!
+   * Pressionar DEF no ar após o hitstun inicial aciona Air Tech!
    */
   public setBlockHold(player: 'p1' | 'p2', held: boolean): void {
     const target = player === 'p1' ? this.p1Input : this.p2Input;
     const actor = player === 'p1' ? this.p1 : this.enemies[0];
-    if (held && !target.blockHeld && !this.paused && actor && actor.blockCooldown <= 0) {
-      actor.parryWindowFrames = PARRY_WINDOW_FRAMES;
-      actor.blockCooldown = 0.25;
-      actor.chargeTime = 0;
+    if (held && !target.blockHeld && !this.paused) {
+      target.blockJustPressed = INPUT_BUFFER_SEC;
+      if (actor && actor.blockCooldown <= 0 && actor.guardCrushFrames <= 0) {
+        actor.parryWindowFrames = PARRY_WINDOW_FRAMES;
+        actor.blockCooldown = 0.25;
+        actor.chargeTime = 0;
+      }
     }
     target.blockHeld = held;
   }
 
   public triggerAction(
     player: 'p1' | 'p2',
-    action: 'jump' | 'attack' | 'dash' | 'special1' | 'special2' | 'special3'
+    action: 'jump' | 'attack' | 'dash' | 'throw' | 'special1' | 'special2' | 'special3'
   ): void {
     if (this.paused) return;
     const target = player === 'p1' ? this.p1Input : this.p2Input;
-    target[action] = INPUT_BUFFER_SEC;
+    if (action === 'throw') {
+      target.throwBtn = INPUT_BUFFER_SEC;
+    } else {
+      target[action] = INPUT_BUFFER_SEC;
+    }
   }
 
   private decayBuffer(buf: BufferedInput, dt: number): void {
     buf.jump = Math.max(0, buf.jump - dt);
     buf.attack = Math.max(0, buf.attack - dt);
     buf.dash = Math.max(0, buf.dash - dt);
+    buf.throwBtn = Math.max(0, buf.throwBtn - dt);
+    buf.blockJustPressed = Math.max(0, buf.blockJustPressed - dt);
     buf.special1 = Math.max(0, buf.special1 - dt);
     buf.special2 = Math.max(0, buf.special2 - dt);
     buf.special3 = Math.max(0, buf.special3 - dt);
+  }
+
+  private resetActorForRound(actor: FighterActor, x: number, facing: 1 | -1): void {
+    actor.x = x;
+    actor.y = 0;
+    actor.vx = 0;
+    actor.vy = 0;
+    actor.facing = facing;
+    actor.hp = actor.maxHp;
+    actor.trailHp = actor.maxHp;
+    actor.energy = actor.team === 'p1' ? 35 : 25;
+    actor.guardGauge = actor.guardMax;
+    actor.guardCrushFrames = 0;
+    actor.guardRegenDelay = 0;
+    actor.consecutiveBlockTime = 0;
+    actor.isBlocking = false;
+    actor.parryWindowFrames = 0;
+    actor.parryCounterFrames = 0;
+    actor.blockCooldown = 0;
+    actor.hitstunFrames = 0;
+    actor.hitFlashFrames = 0;
+    actor.invulnFrames = 0;
+    actor.superArmorFrames = 0;
+    actor.hitstunChainCount = 0;
+    actor.hitstunChainResetTimer = 0;
+    actor.attackCooldown = 0;
+    actor.dashCooldown = 0;
+    actor.dashTimer = 0;
+    actor.specialCooldowns = [0, 0, 0];
+    actor.throwStartupFrames = 0;
+    actor.throwTechWindowFrames = 0;
+    actor.throwWhiffFrames = 0;
+    actor.throwCooldown = 0;
+    actor.airTechReady = false;
+    actor.airTechCooldown = 0;
+    actor.airTechSpinFrames = 0;
+    actor.chargeTime = 0;
+    actor.chargeReleaseLevel = 0;
+    actor.chargePulseTimer = 0;
+    actor.chargeMaxNotified = false;
+    actor.comboStep = 0;
+    actor.comboResetTimer = 0;
+    actor.deathHoldTimer = 0.75;
+    actor.statuses = [];
+    this.setActorState(actor, 'idle', true);
+  }
+
+  /**
+   * Inicia um round competitivo no modo Fight 1x1 (Melhor de 3):
+   * reseta posições, HP, barra de guarda e exibe banner animado bloqueando inputs até o `FIGHT!`.
+   */
+  private startFightRound(roundNum: number, initial = false): void {
+    this.fightRoundNumber = roundNum;
+    this.fightRoundPhase = 'intro';
+    this.fightPhaseTimer = 1.68;
+    this.fightGoAnnounced = false;
+    const isFinal = this.p1RoundWins === 1 && this.p2RoundWins === 1;
+    this.fightBannerTitle = isFinal ? 'FINAL ROUND' : `ROUND ${roundNum}`;
+    this.fightBannerSubtitle = isFinal
+      ? 'DECISIVO · QUEM VENCER LEVA!'
+      : `MELHOR DE 3 · PLACAR ${this.p1RoundWins} - ${this.p2RoundWins}`;
+
+    this.p1Combo = 0;
+    this.p1ComboTimer = 0;
+    this.p2Combo = 0;
+    this.p2ComboTimer = 0;
+    this.slowMoTimer = 0;
+    this.hitstopFrames = 0;
+    this.koFlashFrames = 0;
+    this.superFlashFrames = 0;
+    this.screenSmokeTimer = 0;
+    this.afterimages = [];
+    this.allies = [];
+    this.vfx.clear();
+
+    this.p1Input = createBufferedInput();
+    this.p2Input = createBufferedInput();
+
+    this.resetActorForRound(this.p1, -115, 1);
+    if (this.enemies[0]) {
+      this.resetActorForRound(this.enemies[0], 115, -1);
+    }
+    this.cameraX = 0;
+    this.cameraY = 0;
+    this.cameraZoom = 1.0;
+
+    if (!initial) {
+      this.setupStageHazards(this.getActiveTheme());
+      soundEngine.playWaveClear();
+      this.emitSnapshot();
+    }
   }
 
   private setActorState(actor: FighterActor, next: AnimationState, forceReset = false): void {
@@ -596,6 +735,7 @@ export class PixelCombatEngine {
 
     if (pad.jumpPressed) this.triggerAction(player, 'jump');
     if (pad.dashPressed) this.triggerAction(player, 'dash');
+    if (pad.throwPressed) this.triggerAction(player, 'throw');
     if (pad.special1Pressed) this.triggerAction(player, 'special1');
     if (pad.special2Pressed) this.triggerAction(player, 'special2');
     if (pad.special3Pressed) this.triggerAction(player, 'special3');
@@ -658,6 +798,75 @@ export class PixelCombatEngine {
           '#FFD166',
           2
         );
+      }
+    }
+
+    // Transição de Rounds Melhor de 3 no Modo Fight 1x1 (bloqueio temporário de inputs!)
+    if (this.config.mode === 'fight' && !this.outcome) {
+      if (this.fightRoundPhase === 'intro') {
+        this.fightPhaseTimer = Math.max(0, this.fightPhaseTimer - rawDt);
+        this.updateActorAnimationOnly(this.p1, rawDt);
+        for (const e of this.enemies) this.updateActorAnimationOnly(e, rawDt);
+        this.decayBuffer(this.p1Input, rawDt);
+        this.decayBuffer(this.p2Input, rawDt);
+
+        if (!this.fightGoAnnounced && this.fightPhaseTimer <= 0.56) {
+          this.fightGoAnnounced = true;
+          const isFinal = this.p1RoundWins === 1 && this.p2RoundWins === 1;
+          this.fightBannerTitle = isFinal ? 'FINAL ROUND — FIGHT!' : `ROUND ${this.fightRoundNumber} — FIGHT!`;
+          this.fightBannerSubtitle = 'COMBATE LIBERADO!';
+          soundEngine.playUiConfirm();
+          this.emitSnapshot();
+        }
+        if (this.fightPhaseTimer <= 0) {
+          this.fightRoundPhase = 'fighting';
+          this.fightBannerTitle = '';
+          this.fightBannerSubtitle = '';
+          this.emitSnapshot();
+        } else {
+          this.hudEmitAccum += rawDt;
+          if (this.hudEmitAccum >= 0.05) {
+            this.hudEmitAccum = 0;
+            this.emitSnapshot();
+          }
+          return;
+        }
+      } else if (this.fightRoundPhase === 'round_ko') {
+        this.fightPhaseTimer = Math.max(0, this.fightPhaseTimer - rawDt);
+        this.updateActorAnimationOnly(this.p1, dt);
+        for (const e of this.enemies) this.updateActorAnimationOnly(e, dt);
+        this.decayAfterimages(dt);
+        this.vfx.update(dt, ARENA_HALF_WIDTH, this.p1, () => [], () => {}, () => {});
+
+        if (this.fightPhaseTimer <= 0) {
+          if (this.p1RoundWins >= 2 || this.p2RoundWins >= 2) {
+            const p1Champion = this.p1RoundWins >= 2;
+            this.fightRoundPhase = 'match_over';
+            this.fightBannerTitle = p1Champion ? 'VICTORY!' : 'DEFEAT';
+            this.fightBannerSubtitle = `PLACAR FINAL · ${this.p1RoundWins} - ${this.p2RoundWins}`;
+            const finalRank = computeComboRank(this.p1MaxCombo);
+            this.outcome = {
+              victory: p1Champion,
+              headline: p1Champion ? 'VICTORY · CAMPEÃO!' : 'DERROTA · K.O.',
+              detail: p1Champion
+                ? `${CHARACTERS_DB[this.config.p1Id].name} VENCEU POR ${this.p1RoundWins}-${this.p2RoundWins} (${Math.round(this.matchSeconds)}s)`
+                : `${CHARACTERS_DB[this.config.p2Id].name} VENCEU POR ${this.p2RoundWins}-${this.p1RoundWins}`,
+              rank: finalRank,
+              score: this.p1Score + (p1Champion ? 2500 : 0),
+            };
+            this.emitSnapshot();
+          } else {
+            this.startFightRound(this.fightRoundNumber + 1);
+          }
+          return;
+        }
+
+        this.hudEmitAccum += rawDt;
+        if (this.hudEmitAccum >= 0.05) {
+          this.hudEmitAccum = 0;
+          this.emitSnapshot();
+        }
+        return;
       }
     }
 
@@ -912,6 +1121,8 @@ export class PixelCombatEngine {
       incomingThreat,
       onStartDash: (a, dir) => this.startDash(a, dir),
       onStartAttack: (a) => this.startBasicAttack(a),
+      onStartThrow: (a) => this.startThrow(a),
+      onAirTech: (a) => this.performAirTech(a, -a.facing),
       onStartSpecial: (a, idx) => this.tryStartSpecial(a, idx),
       onSetState: (a, st) => this.setActorState(a, st),
       onBossPhaseChange: (boss, newPhase) => {
@@ -928,13 +1139,207 @@ export class PixelCombatEngine {
     });
   }
 
+  /**
+   * Inicia um Agarrão (Throw) de curto alcance com startup rápido (5f) e janela de Throw Tech (7f).
+   */
+  private startThrow(actor: FighterActor): void {
+    if (
+      actor.state === 'death' ||
+      actor.y < -4 ||
+      actor.throwCooldown > 0 ||
+      actor.throwStartupFrames > 0 ||
+      actor.throwWhiffFrames > 0 ||
+      actor.guardCrushFrames > 0
+    ) {
+      return;
+    }
+
+    actor.isBlocking = false;
+    actor.chargeTime = 0;
+    actor.throwStartupFrames = THROW_STARTUP_FRAMES;
+    actor.throwTechWindowFrames = THROW_TECH_WINDOW_FRAMES;
+    actor.throwCooldown = 0.58;
+    actor.vx = actor.facing * 92;
+    this.setActorState(actor, 'attack', true);
+    soundEngine.playDash(this.getSpatialPan(actor.x));
+  }
+
+  /**
+   * Resolve o Agarrão no fim do startup:
+   * - Se ambos apertarem Throw dentro da janela de 7 frames -> THROW TECH (empurrão neutro sem dano!)
+   * - Se conectar no alcance curto -> ignora/quebra Defesa Ativa, dano fixo moderado + knockdown!
+   * - Se errar -> recuperação de Whiff vulnerável (18 frames)!
+   */
+  private resolveThrowAttempt(attacker: FighterActor): void {
+    const targets = attacker.team === 'p1' ? this.enemies : [this.p1, ...this.allies];
+    let grabbed: FighterActor | null = null;
+    let bestDist = Number.MAX_SAFE_INTEGER;
+
+    for (const t of targets) {
+      if (t.state === 'death' || t.invulnFrames > 0 || Math.abs(t.y) > 20) continue;
+      const dx = (t.x - attacker.x) * attacker.facing;
+      if (dx >= -14 && dx <= THROW_RANGE && Math.abs(dx) < bestDist) {
+        bestDist = Math.abs(dx);
+        grabbed = t;
+      }
+    }
+
+    if (!grabbed) {
+      // WHIFF: errou o agarrão, entra em recuperação vulnerável!
+      attacker.throwWhiffFrames = THROW_WHIFF_FRAMES;
+      attacker.vx = attacker.facing * 24;
+      this.vfx.spawnDamageNumber(attacker.x, attacker.y - 54, 'WHIFF!', '#9B94B8');
+      return;
+    }
+
+    // 1. THROW TECH (ambos pressionaram Agarrão na janela de 7 frames!)
+    if (grabbed.throwTechWindowFrames > 0 || grabbed.throwStartupFrames > 0) {
+      attacker.throwTechWindowFrames = 0;
+      attacker.throwStartupFrames = 0;
+      grabbed.throwTechWindowFrames = 0;
+      grabbed.throwStartupFrames = 0;
+
+      const pushDir: 1 | -1 = grabbed.x >= attacker.x ? 1 : -1;
+      attacker.vx = -pushDir * 165;
+      grabbed.vx = pushDir * 165;
+      attacker.invulnFrames = 8;
+      grabbed.invulnFrames = 8;
+      this.setActorState(attacker, 'idle', true);
+      this.setActorState(grabbed, 'idle', true);
+
+      const midX = Math.round((attacker.x + grabbed.x) * 0.5);
+      const midY = Math.round(attacker.y - 34);
+      this.hitstopFrames = 5;
+      this.triggerScreenShake(5, 2);
+      this.vfx.spawnHitspark(midX, midY, pushDir, '#54FFE8', '#FFFFFF', true);
+      this.vfx.spawnDirectionalSparks(midX, midY, pushDir, '#54FFE8', '#FFFFFF', 10);
+      this.vfx.spawnDirectionalSparks(midX, midY, (-pushDir) as 1 | -1, '#54FFE8', '#FFFFFF', 10);
+      this.vfx.spawnDamageNumber(midX, midY - 38, 'THROW TECH!', '#54FFE8');
+      soundEngine.playParry(this.getSpatialPan(midX));
+      inputManager.rumble('parry', 0);
+      return;
+    }
+
+    // 2. AGARRÃO CONECTADO! Ignora e quebra a Defesa Ativa + dano fixo moderado + Knockdown!
+    grabbed.isBlocking = false;
+    grabbed.parryWindowFrames = 0;
+    grabbed.consecutiveBlockTime = 0;
+
+    const throwDmg = this.config.mode === 'fight' ? 95 : Math.round(115 * this.p1DamageBonus);
+    const dir = attacker.facing;
+    grabbed.hp = grabbed.isTrainingDummy
+      ? Math.max(1, grabbed.hp - throwDmg)
+      : Math.max(0, grabbed.hp - throwDmg);
+    if (grabbed.isTrainingDummy) {
+      grabbed.dummyRegenTimer = 2.2;
+      this.trainingLastHit = throwDmg;
+      this.trainingComboDamage += throwDmg;
+      this.trainingTotalDamage += throwDmg;
+    }
+
+    grabbed.hitFlashFrames = 2;
+    grabbed.chargeTime = 0;
+    grabbed.chargeMaxNotified = false;
+    grabbed.vx = dir * 185;
+    grabbed.vy = -148;
+    grabbed.hitstunFrames = 18;
+    grabbed.airTechReady = true;
+    this.setActorState(grabbed, 'hit', true);
+
+    attacker.energy = Math.min(attacker.maxEnergy, attacker.energy + 16);
+    if (attacker.team === 'p1') {
+      this.p1Combo += 1;
+      this.p1MaxCombo = Math.max(this.p1MaxCombo, this.p1Combo);
+      this.p1ComboTimer = 2.1;
+      this.p1Score += throwDmg * 2;
+    } else {
+      this.p2Combo += 1;
+      this.p2ComboTimer = 2.0;
+    }
+
+    this.hitstopFrames = 5;
+    this.triggerScreenShake(7, 4);
+    this.vfx.spawnHitspark(grabbed.x, grabbed.y - 32, dir, '#FF3864', '#FFD966', true);
+    this.vfx.spawnDirectionalSparks(grabbed.x, grabbed.y - 32, dir, '#FF3864', '#FFD966', 12);
+    this.vfx.spawnGroundDecal(grabbed.x, 'crack', 22, '#FF3864');
+    this.vfx.spawnDamageNumber(grabbed.x, grabbed.y - 68, `AGARRÃO! -${throwDmg}`, '#FF70C2');
+    soundEngine.playHit('lava', true, Math.max(2, this.p1Combo), true, this.getSpatialPan(grabbed.x));
+    inputManager.rumble('heavy', attacker.team === 'p2' ? 1 : 0);
+
+    if (grabbed.hp <= 0 && !grabbed.isTrainingDummy) {
+      this.handleActorDeath(grabbed, dir * 165);
+    }
+  }
+
+  /**
+   * Air Tech / Recuperação Aérea:
+   * Giro rápido no ar com clarão branco e 10 frames de invulnerabilidade, evitando combos aéreos infinitos!
+   */
+  private performAirTech(actor: FighterActor, moveDir: number): void {
+    actor.hitstunFrames = 0;
+    actor.hitstunChainCount = 0;
+    actor.invulnFrames = AIR_TECH_INVULN_FRAMES;
+    actor.airTechSpinFrames = 12;
+    actor.airTechReady = false;
+    actor.airTechCooldown = 0.45;
+    actor.isBlocking = false;
+    actor.chargeTime = 0;
+
+    const dir = moveDir < -0.15 ? -1 : moveDir > 0.15 ? 1 : -actor.facing;
+    actor.vx = dir * 115;
+    actor.vy = -128;
+    this.setActorState(actor, 'jump', true);
+    this.pushAfterimage(actor, '#FFFFFF');
+
+    this.vfx.spawnHitspark(actor.x, actor.y - 28, actor.facing, '#FFFFFF', '#7CF9FF', false);
+    this.vfx.spawnBurst(Math.round(actor.x), Math.round(actor.y - 28), '#FFFFFF', '#7CF9FF', 10);
+    this.vfx.spawnDamageNumber(actor.x, actor.y - 62, 'AIR TECH!', '#FFFFFF');
+    soundEngine.playDash(this.getSpatialPan(actor.x));
+  }
+
+  private hasCloseGroundedOpponent(actor: FighterActor): boolean {
+    const targets = actor.team === 'p1' ? this.enemies : [this.p1, ...this.allies];
+    for (const t of targets) {
+      if (t.state === 'death' || Math.abs(t.y) > 20) continue;
+      const dx = (t.x - actor.x) * actor.facing;
+      if (dx >= -10 && dx <= THROW_RANGE) return true;
+    }
+    return false;
+  }
+
   private applyPlayerControls(
     actor: FighterActor,
     buf: BufferedInput,
     canCoyoteJump: boolean,
     dt: number
   ): void {
-    if (actor.state === 'death' || actor.hitstunFrames > 0 || this.hasStatus(actor, 'stun')) {
+    if (actor.state === 'death') {
+      actor.isBlocking = false;
+      return;
+    }
+
+    // 0A. AIR TECH (Recuperação Aérea): pressionar Pulo ou Defesa no ar após o hitstun inicial!
+    if (
+      actor.y < -8 &&
+      actor.airTechReady &&
+      actor.hitstunFrames <= 2 &&
+      actor.airTechCooldown <= 0 &&
+      actor.guardCrushFrames <= 0 &&
+      (buf.jump > 0 || buf.blockJustPressed > 0)
+    ) {
+      buf.jump = 0;
+      buf.blockJustPressed = 0;
+      this.performAirTech(actor, buf.moveX);
+      return;
+    }
+
+    if (
+      actor.hitstunFrames > 0 ||
+      actor.guardCrushFrames > 0 ||
+      actor.throwStartupFrames > 0 ||
+      actor.throwWhiffFrames > 0 ||
+      this.hasStatus(actor, 'stun')
+    ) {
       actor.isBlocking = false;
       return;
     }
@@ -943,7 +1348,7 @@ export class PixelCombatEngine {
     const slowMult = this.getSlowMultiplier(actor);
     const spdMult = (actor.team === 'p1' ? this.p1SpeedBonus : 1.0) * slowMult;
 
-    // 0. Bloqueio / Defesa Ativa (segurar DEF ou S/Baixo — usa animação real `block`!)
+    // 0B. Bloqueio / Defesa Ativa (segurar DEF ou S/Baixo — usa animação real `block`!)
     const canBlock =
       actor.state !== 'dash' &&
       !actor.state.startsWith('special') &&
@@ -968,6 +1373,13 @@ export class PixelCombatEngine {
     actor.isBlocking = false;
     if (actor.state === 'block') {
       this.setActorState(actor, actor.y < 0 ? 'jump' : 'idle');
+    }
+
+    // 0C. AGARRÃO / THROW dedicado (Tecla H / RT / Botão AGAR) — pode quebrar defesa ou fazer Throw Tech!
+    if (buf.throwBtn > 0 && actor.y === 0 && actor.throwCooldown <= 0) {
+      buf.throwBtn = 0;
+      this.startThrow(actor);
+      return;
     }
 
     // 1. DASH cancela ataque ou especial
@@ -1063,7 +1475,22 @@ export class PixelCombatEngine {
       actor.chargeMaxNotified = false;
     }
 
-    // 4C. Ataque Básico encadeável
+    // 4C. Frente + Ataque em curta distância -> Agarrão clássico de Fighting Game!
+    const pressingForward = buf.moveX * actor.facing > 0.45;
+    if (
+      buf.attack > 0 &&
+      !busy &&
+      actor.y === 0 &&
+      pressingForward &&
+      actor.throwCooldown <= 0 &&
+      this.hasCloseGroundedOpponent(actor)
+    ) {
+      buf.attack = 0;
+      this.startThrow(actor);
+      return;
+    }
+
+    // 4D. Ataque Básico encadeável
     if (
       buf.attack > 0 &&
       actor.attackCooldown <= 0 &&
@@ -1390,6 +1817,8 @@ export class PixelCombatEngine {
     actor.attackCooldown = Math.max(0, actor.attackCooldown - dt);
     actor.dashCooldown = Math.max(0, actor.dashCooldown - dt);
     actor.blockCooldown = Math.max(0, actor.blockCooldown - dt);
+    actor.throwCooldown = Math.max(0, actor.throwCooldown - dt);
+    actor.airTechCooldown = Math.max(0, actor.airTechCooldown - dt);
     actor.dropThroughTimer = Math.max(0, actor.dropThroughTimer - dt);
     actor.comboResetTimer = Math.max(0, actor.comboResetTimer - dt);
     if (actor.hitstunChainResetTimer > 0) {
@@ -1400,10 +1829,51 @@ export class PixelCombatEngine {
       actor.specialCooldowns[i] = Math.max(0, actor.specialCooldowns[i] - dt);
     }
 
+    // Rastreia bloqueio contínuo (para IA punir com Agarrão) + regeneração da Barra de Guarda
+    if (actor.isBlocking && actor.state !== 'death') {
+      actor.consecutiveBlockTime += dt;
+    } else {
+      actor.consecutiveBlockTime = Math.max(0, actor.consecutiveBlockTime - dt * 2.2);
+      if (actor.guardCrushFrames <= 0 && actor.guardGauge < actor.guardMax) {
+        if (actor.guardRegenDelay > 0) {
+          actor.guardRegenDelay = Math.max(0, actor.guardRegenDelay - dt);
+        } else {
+          actor.guardGauge = Math.min(actor.guardMax, actor.guardGauge + 18 * dt);
+        }
+      }
+    }
+
     if (actor.hitFlashFrames > 0) actor.hitFlashFrames -= 1;
     if (actor.invulnFrames > 0) actor.invulnFrames -= 1;
     if (actor.superArmorFrames > 0) actor.superArmorFrames -= 1;
     if (actor.parryWindowFrames > 0) actor.parryWindowFrames -= 1;
+    if (actor.airTechSpinFrames > 0) actor.airTechSpinFrames -= 1;
+    if (actor.throwTechWindowFrames > 0) actor.throwTechWindowFrames -= 1;
+    if (actor.throwWhiffFrames > 0) {
+      actor.throwWhiffFrames -= 1;
+      actor.vx *= 0.82;
+      if (actor.throwWhiffFrames === 0 && actor.state === 'attack') {
+        this.setActorState(actor, actor.y < 0 ? 'jump' : 'idle');
+      }
+    }
+    if (actor.throwStartupFrames > 0) {
+      actor.throwStartupFrames -= 1;
+      actor.stateTriggerFired = true; // Garante que o Agarrão não dispare hitbox melee comum
+      if (actor.throwStartupFrames === 0 && actor.state !== 'death') {
+        this.resolveThrowAttempt(actor);
+      }
+    }
+    if (actor.guardCrushFrames > 0) {
+      actor.guardCrushFrames -= 1;
+      if (actor.guardCrushFrames === 0) {
+        // Regenera integralmente a barra de guarda ao sair do atordoamento de Guard Crush!
+        actor.guardGauge = actor.guardMax;
+        actor.guardRegenDelay = 0;
+        if (actor.state === 'hit') {
+          this.setActorState(actor, actor.y < 0 ? 'jump' : 'idle');
+        }
+      }
+    }
     if (actor.parryCounterFrames && actor.parryCounterFrames > 0) {
       actor.parryCounterFrames -= 1;
       if (actor.parryCounterFrames % 4 === 0) {
@@ -1414,7 +1884,7 @@ export class PixelCombatEngine {
     if (actor.hitstunFrames > 0) {
       actor.hitstunFrames -= 1;
       actor.vx *= 0.85;
-      if (actor.hitstunFrames === 0 && actor.state === 'hit') {
+      if (actor.hitstunFrames === 0 && actor.guardCrushFrames <= 0 && actor.state === 'hit') {
         this.setActorState(actor, actor.y < 0 ? 'jump' : 'idle');
       }
     }
@@ -1539,6 +2009,7 @@ export class PixelCombatEngine {
           ) {
             actor.y = pl.y;
             actor.vy = 0;
+            actor.airTechReady = false;
             if (actor.state === 'jump') this.setActorState(actor, 'idle');
             break;
           }
@@ -1547,6 +2018,7 @@ export class PixelCombatEngine {
       if (actor.y >= 0) {
         actor.y = 0;
         actor.vy = 0;
+        actor.airTechReady = false;
         if (prevY < -6) {
           const isHeavy = CHARACTERS_DB[actor.characterId].sizeTier === 'boss' || actor.characterId === 'lava_knight';
           soundEngine.playLand(isHeavy, this.getSpatialPan(actor.x));
@@ -1633,12 +2105,14 @@ export class PixelCombatEngine {
   ): void {
     if (target.state === 'death' || target.invulnFrames > 0) return;
 
-    // 1. PARRY PERFEITO! (Janela de 10 frames de Defesa Ativa)
+    // 1. PARRY PERFEITO! (Janela de 10 frames de Defesa Ativa — ZERO dreno e restaura +15 de guarda!)
     if (target.parryWindowFrames > 0) {
       target.parryWindowFrames = 0;
       target.parryCounterFrames = 20;
       target.invulnFrames = 14;
       target.energy = Math.min(target.maxEnergy, target.energy + 26);
+      target.guardGauge = Math.min(target.guardMax, target.guardGauge + 15);
+      target.guardRegenDelay = 0;
       this.setActorState(target, 'block', true);
       target.frameIndex = Math.min(
         2,
@@ -1650,7 +2124,7 @@ export class PixelCombatEngine {
       this.vfx.spawnHitspark(target.x, target.y - 34, target.facing, '#54FFE8', '#FFD966', true);
       this.vfx.spawnDirectionalSparks(target.x, target.y - 34, target.facing, '#54FFE8', '#FFFFFF', 10);
       this.vfx.spawnBurst(target.x, target.y - 34, '#54FFE8', '#FFFFFF', 14);
-      this.vfx.spawnDamageNumber(target.x, target.y - 72, 'PARRY!', '#54FFE8');
+      this.vfx.spawnDamageNumber(target.x, target.y - 72, 'PARRY! +15', '#54FFE8');
       soundEngine.playParry(this.getSpatialPan(target.x));
       inputManager.rumble('parry', target.team === 'p2' ? 1 : 0);
       if (attacker && attacker.state !== 'death') {
@@ -1672,18 +2146,49 @@ export class PixelCombatEngine {
       moveClass,
     });
 
-    // 2. BLOQUEIO COMUM (reduz 75% do dano, salvo golpes com armorBreak!)
+    // 2. BLOQUEIO COMUM + BARRA DE GUARDA & GUARD CRUSH (45 frames de atordoamento ao zerar!)
     if (target.isBlocking && !armorBreak) {
       const chip = Math.max(4, Math.round(resolved.damage * 0.25));
+      const guardDrain = Math.max(8, Math.round(resolved.damage * 0.24));
+      target.guardGauge = Math.max(0, target.guardGauge - guardDrain);
+      target.guardRegenDelay = 1.65;
+
+      if (target.guardGauge <= 0) {
+        // GUARD CRUSH! Quebra total com estilhaço visual, 45 frames de atordoamento e recarga após recuperação!
+        target.isBlocking = false;
+        target.consecutiveBlockTime = 0;
+        target.guardCrushFrames = GUARD_CRUSH_STUN_FRAMES;
+        target.hitstunFrames = GUARD_CRUSH_STUN_FRAMES;
+        target.hitFlashFrames = 2;
+        target.vx = resolved.knockbackX * 0.52;
+        this.setActorState(target, 'hit', true);
+        this.hitstopFrames = 6;
+        this.triggerScreenShake(8, 4);
+        const crashDir: 1 | -1 = attacker ? attacker.facing : 1;
+        this.vfx.spawnHitspark(target.x, target.y - 34, crashDir, '#FF3864', '#7CF9FF', true);
+        this.vfx.spawnDirectionalSparks(target.x, target.y - 34, crashDir, '#7CF9FF', '#FF3864', 16);
+        this.vfx.spawnBurst(target.x, target.y - 34, '#FF3864', '#FFFFFF', 16);
+        this.vfx.spawnGroundDecal(target.x, 'crack', 24, '#FF3864');
+        this.vfx.spawnDamageNumber(target.x, target.y - 76, 'GUARD CRUSH!', '#FF3864');
+        soundEngine.playCrystalBreak(this.getSpatialPan(target.x));
+        inputManager.rumble('guardBreak', target.team === 'p2' ? 1 : 0);
+        return;
+      }
+
       target.hp = target.isTrainingDummy ? Math.max(1, target.hp - chip) : Math.max(0, target.hp - chip);
       target.vx = resolved.knockbackX * 0.28;
       this.hitstopFrames = 2;
       this.vfx.spawnBurst(target.x, target.y - 32, '#8CE7FF', '#FFFFFF', 6);
       this.vfx.spawnDamageNumber(target.x, target.y - 62, `DEF -${chip}`, '#8CE7FF');
       soundEngine.playBlock(this.getSpatialPan(target.x));
+      if (target.hp <= 0 && !target.isTrainingDummy) {
+        this.handleActorDeath(target, resolved.knockbackX * 0.5);
+      }
       return;
     } else if (target.isBlocking && armorBreak) {
       target.isBlocking = false;
+      target.guardGauge = Math.max(0, target.guardGauge - 32);
+      target.guardRegenDelay = 1.65;
       this.vfx.spawnDirectionalSparks(target.x, target.y - 34, attacker ? attacker.facing : 1, '#FF3864', '#FFD966', 10);
       this.vfx.spawnDamageNumber(target.x, target.y - 72, 'QUEBRA!', '#FF3864');
       inputManager.rumble('guardBreak', target.team === 'p2' ? 1 : 0);
@@ -1802,39 +2307,7 @@ export class PixelCombatEngine {
     );
 
     if (target.hp <= 0 && !target.isTrainingDummy) {
-      target.chargeTime = 0;
-      target.chargeMaxNotified = false;
-      this.setActorState(target, 'death', true);
-      target.vx = resolved.knockbackX * 0.78;
-      target.vy = -135;
-      target.deathHoldTimer = 0.72;
-
-      const isDramaticKo =
-        this.config.mode === 'fight' || target.isBoss || target.team === 'p1';
-      if (isDramaticKo) {
-        this.slowMoTimer = 0.44;
-        this.hitstopFrames = 6;
-        this.zoomPunch = 0.055;
-        this.koFlashFrames = 2;
-        this.triggerScreenShake(10, 5);
-        this.vfx.spawnGroundDecal(target.x, 'crack', 34, '#FF3864');
-        soundEngine.playKo(target.team === 'p2');
-        inputManager.rumble('ko', 0);
-      }
-
-      if (this.config.mode === 'horde' && target.team === 'p2') {
-        this.stageManager.kills += 1;
-        this.p1Score += target.isBoss ? 2500 : 350;
-        const roll = Math.random();
-        if (target.isBoss) {
-          this.vfx.spawnLootDrop(target.x - 14, 'health_heart');
-          this.vfx.spawnLootDrop(target.x + 14, 'energy_orb');
-        } else if (this.p1.hp < this.p1.maxHp * 0.85 && roll < 0.34) {
-          this.vfx.spawnLootDrop(target.x, 'health_heart');
-        } else if (roll < 0.72) {
-          this.vfx.spawnLootDrop(target.x, 'energy_orb');
-        }
-      }
+      this.handleActorDeath(target, resolved.knockbackX * 0.78);
     } else if (target.superArmorFrames > 0 || this.hasStatus(target, 'superArmor')) {
       this.vfx.spawnDamageNumber(target.x, target.y - 72, 'ARMADURA!', '#FFD966');
     } else if (resolved.hitstunFrames > 0) {
@@ -1843,9 +2316,50 @@ export class PixelCombatEngine {
       target.vx = resolved.knockbackX;
       if (resolved.knockbackY < 0) {
         target.vy = resolved.knockbackY;
+        if (resolved.knockbackY <= -55 || target.y < -6) {
+          target.airTechReady = true;
+        }
       }
       target.hitstunFrames = resolved.hitstunFrames;
       this.setActorState(target, 'hit', true);
+    }
+  }
+
+  private handleActorDeath(target: FighterActor, kbX: number): void {
+    target.chargeTime = 0;
+    target.chargeMaxNotified = false;
+    target.isBlocking = false;
+    target.guardCrushFrames = 0;
+    this.setActorState(target, 'death', true);
+    target.vx = kbX;
+    target.vy = -135;
+    target.deathHoldTimer = 0.72;
+
+    const isDramaticKo =
+      this.config.mode === 'fight' || target.isBoss || target.team === 'p1';
+    if (isDramaticKo) {
+      this.slowMoTimer = 0.44;
+      this.hitstopFrames = 6;
+      this.zoomPunch = 0.055;
+      this.koFlashFrames = 2;
+      this.triggerScreenShake(10, 5);
+      this.vfx.spawnGroundDecal(target.x, 'crack', 34, '#FF3864');
+      soundEngine.playKo(target.team === 'p2');
+      inputManager.rumble('ko', 0);
+    }
+
+    if (this.config.mode === 'horde' && target.team === 'p2') {
+      this.stageManager.kills += 1;
+      this.p1Score += target.isBoss ? 2500 : 350;
+      const roll = Math.random();
+      if (target.isBoss) {
+        this.vfx.spawnLootDrop(target.x - 14, 'health_heart');
+        this.vfx.spawnLootDrop(target.x + 14, 'energy_orb');
+      } else if (this.p1.hp < this.p1.maxHp * 0.85 && roll < 0.34) {
+        this.vfx.spawnLootDrop(target.x, 'health_heart');
+      } else if (roll < 0.72) {
+        this.vfx.spawnLootDrop(target.x, 'energy_orb');
+      }
     }
   }
 
@@ -1923,31 +2437,50 @@ export class PixelCombatEngine {
 
   private checkOutcome(): void {
     if (this.config.mode === 'training') return;
+
+    // MODO FIGHT 1x1: Melhor de 3 Rounds (primeiro a vencer 2 rounds ganha a luta!)
+    if (this.config.mode === 'fight') {
+      if (this.fightRoundPhase !== 'fighting') return;
+      const p2 = this.enemies[0];
+      if (!p2) return;
+      const p1Dead = this.p1.hp <= 0;
+      const p2Dead = p2.hp <= 0;
+      if (!p1Dead && !p2Dead) return;
+
+      this.fightRoundPhase = 'round_ko';
+      this.fightPhaseTimer = 2.05;
+      this.p1Input = createBufferedInput();
+      this.p2Input = createBufferedInput();
+
+      if (p1Dead && p2Dead) {
+        if (this.p1RoundWins < 1) this.p1RoundWins += 1;
+        if (this.p2RoundWins < 1) this.p2RoundWins += 1;
+        this.fightBannerTitle = 'DOUBLE K.O.!';
+        this.fightBannerSubtitle = `EMPATE NO ROUND ${this.fightRoundNumber}`;
+      } else if (p2Dead) {
+        this.p1RoundWins += 1;
+        this.p1Score += 1000;
+        this.fightBannerTitle = 'K.O.!';
+        this.fightBannerSubtitle = `${CHARACTERS_DB[this.config.p1Id].name} VENCEU O ROUND!`;
+      } else {
+        this.p2RoundWins += 1;
+        this.fightBannerTitle = 'K.O.!';
+        this.fightBannerSubtitle = `${CHARACTERS_DB[this.config.p2Id].name} VENCEU O ROUND!`;
+      }
+      this.emitSnapshot();
+      return;
+    }
+
     if (this.slowMoTimer > 0.05) return;
 
     const finalRank = computeComboRank(this.p1MaxCombo);
     if (this.p1.hp <= 0) {
       this.outcome = {
         victory: false,
-        headline: this.config.mode === 'fight' ? 'DERROTA · K.O.' : 'GAME OVER',
-        detail:
-          this.config.mode === 'fight'
-            ? `VENCEDOR: ${CHARACTERS_DB[this.config.p2Id].name}`
-            : `FASE ${this.stageManager.stageIndex + 1} · ONDA ${this.stageManager.waveIndex + 1} · ${this.stageManager.kills} ABATES`,
+        headline: 'GAME OVER',
+        detail: `FASE ${this.stageManager.stageIndex + 1} · ONDA ${this.stageManager.waveIndex + 1} · ${this.stageManager.kills} ABATES`,
         rank: finalRank,
         score: this.p1Score,
-      };
-      this.emitSnapshot();
-      return;
-    }
-
-    if (this.config.mode === 'fight' && this.enemies[0] && this.enemies[0].hp <= 0) {
-      this.outcome = {
-        victory: true,
-        headline: 'VITÓRIA · K.O.!',
-        detail: `CAMPEÃO: ${CHARACTERS_DB[this.config.p1Id].name} (${Math.round(this.matchSeconds)}s)`,
-        rank: finalRank,
-        score: this.p1Score + 2000,
       };
       this.emitSnapshot();
       return;
@@ -1986,6 +2519,9 @@ export class PixelCombatEngine {
         maxHp: this.p1.maxHp,
         energy: Math.round(this.p1.energy),
         maxEnergy: this.p1.maxEnergy,
+        guardGauge: Math.round(this.p1.guardGauge),
+        guardMax: this.p1.guardMax,
+        guardCrushed: this.p1.guardCrushFrames > 0,
         overdriveReady: this.p1.energy >= this.p1.maxEnergy,
         chargeRatio:
           this.p1.chargeTime >= CHARGE_START_SEC
@@ -2018,9 +2554,25 @@ export class PixelCombatEngine {
             maxHp: p2Actor.maxHp,
             energy: Math.round(p2Actor.energy),
             maxEnergy: p2Actor.maxEnergy,
+            guardGauge: Math.round(p2Actor.guardGauge),
+            guardMax: p2Actor.guardMax,
+            guardCrushed: p2Actor.guardCrushFrames > 0,
             comboCount: this.p2Combo,
           }
         : undefined,
+      fight:
+        this.config.mode === 'fight'
+          ? {
+              roundNumber: this.fightRoundNumber,
+              maxRounds: 3,
+              p1Wins: this.p1RoundWins,
+              p2Wins: this.p2RoundWins,
+              phase: this.fightRoundPhase,
+              bannerTitle: this.fightBannerTitle,
+              bannerSubtitle: this.fightBannerSubtitle,
+              bannerTimer: this.fightPhaseTimer,
+            }
+          : undefined,
       horde: {
         stageIndex: this.stageManager.stageIndex,
         stageName: stage.name,
@@ -2374,18 +2926,45 @@ export class PixelCombatEngine {
     ctx.translate(sx, sy);
     ctx.scale(actor.facing, 1);
 
+    // Giro rápido de Air Tech no ar com clarão branco!
+    if (actor.airTechSpinFrames > 0) {
+      const spinProgress = 1 - actor.airTechSpinFrames / 12;
+      const pivotY = -Math.round(frame.height * 0.48);
+      ctx.translate(0, pivotY);
+      ctx.rotate(-spinProgress * Math.PI * 2);
+      ctx.translate(0, -pivotY);
+    }
+
     if (actor.invulnFrames > 0 && actor.invulnFrames % 4 < 2 && actor.hitFlashFrames === 0) {
       ctx.globalAlpha = 0.55;
     }
 
     // Hit-Flash de 2 frames de alto contraste (Frame 1: Branco Puro -> Frame 2: Ciano Elétrico), sincronizado ao hitstop!
     const imgToDraw =
-      actor.hitFlashFrames >= 2
+      actor.airTechSpinFrames >= 9
         ? frame.whiteFlashCanvas
-        : actor.hitFlashFrames === 1
-          ? frame.cyanFlashCanvas
-          : palFrame;
+        : actor.hitFlashFrames >= 2
+          ? frame.whiteFlashCanvas
+          : actor.hitFlashFrames === 1
+            ? frame.cyanFlashCanvas
+            : palFrame;
     ctx.drawImage(imgToDraw, -frame.anchorOffsetX, -frame.anchorOffsetY);
+
+    // Pisca em Carmesim/Âmbar durante atordoamento de GUARD CRUSH!
+    if (actor.guardCrushFrames > 0 && actor.state !== 'death' && actor.hitFlashFrames === 0) {
+      if (Math.floor(this.matchSeconds * 18) % 2 === 0) {
+        const crushTint = spriteNormalizer.getTintedAfterimage(
+          actor.characterId,
+          actor.state,
+          actor.frameIndex,
+          '#FF3864'
+        );
+        if (crushTint) {
+          ctx.globalAlpha = 0.55;
+          ctx.drawImage(crushTint, -frame.anchorOffsetX, -frame.anchorOffsetY);
+        }
+      }
+    }
 
     // 2. Filtro Iluminado estilo Mega Man X direto no sprite ao carregar golpe! (ZERO caixas/barras!)
     if (actor.chargeTime >= CHARGE_START_SEC && actor.state !== 'death' && actor.hitFlashFrames === 0) {

@@ -9,6 +9,8 @@ export interface AiEvalContext {
   incomingThreat: boolean;
   onStartDash: (actor: FighterActor, dir: 1 | -1) => void;
   onStartAttack: (actor: FighterActor) => void;
+  onStartThrow: (actor: FighterActor) => void;
+  onAirTech: (actor: FighterActor) => void;
   onStartSpecial: (actor: FighterActor, idx: 0 | 1 | 2) => boolean;
   onSetState: (actor: FighterActor, state: 'idle' | 'walk' | 'run') => void;
   onBossPhaseChange: (boss: FighterActor, newPhase: 2 | 3) => void;
@@ -23,7 +25,37 @@ export interface AiEvalContext {
  */
 export function evaluateModularAI(ctx: AiEvalContext): void {
   const { actor, target, dt, thinkScale, incomingThreat } = ctx;
-  if (actor.state === 'death' || actor.hitstunFrames > 0) return;
+  if (actor.state === 'death') return;
+
+  // 1. AIR TECH: quando lançado ao ar e o hitstun inicial está terminando, tenta recuperação aérea por perfil!
+  if (
+    actor.y < -10 &&
+    actor.airTechReady &&
+    actor.hitstunFrames <= 2 &&
+    actor.airTechCooldown <= 0 &&
+    actor.guardCrushFrames <= 0
+  ) {
+    const techChance =
+      actor.aiProfile === 'rushdown'
+        ? 0.48
+        : actor.aiProfile === 'zoner'
+          ? 0.42
+          : actor.aiProfile === 'boss_multiphase'
+            ? actor.bossPhase >= 3
+              ? 0.55
+              : 0.35
+            : 0.28;
+    // Consome a tentativa deste lançamento (evita rolar 60x por segundo)
+    actor.airTechReady = false;
+    if (Math.random() < techChance) {
+      ctx.onAirTech(actor);
+      return;
+    }
+  }
+
+  if (actor.hitstunFrames > 0 || actor.guardCrushFrames > 0 || actor.throwWhiffFrames > 0 || actor.throwStartupFrames > 0) {
+    return;
+  }
 
   // Chefe multi-fase verifica transições em 60% e 30% de HP
   if (actor.aiProfile === 'boss_multiphase' && actor.hp > 0) {
@@ -40,7 +72,7 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
     }
   }
 
-  const busy = actor.state === 'attack' || actor.state === 'dash' || actor.state.startsWith('special');
+  const busy = actor.state === 'attack' || actor.state === 'heavy' || actor.state === 'dash' || actor.state.startsWith('special');
   if (busy) return;
 
   const spec = CHARACTERS_DB[actor.characterId];
@@ -126,6 +158,26 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
           : 0.34 + Math.random() * 0.22) *
     thinkScale *
     phaseScale;
+
+  // 2. PUNIÇÃO DE AGARRÃO (THROW) CONTRA JOGADORES EXCESSIVAMENTE DEFENSIVOS!
+  if (dist <= 54 && actor.y === 0 && target.y === 0 && actor.throwCooldown <= 0) {
+    const targetTurtling = target.isBlocking && target.consecutiveBlockTime >= 0.38;
+    const throwChance = targetTurtling
+      ? actor.aiProfile === 'rushdown'
+        ? 0.65
+        : actor.aiProfile === 'bruiser'
+          ? 0.58
+          : actor.aiProfile === 'boss_multiphase'
+            ? 0.52
+            : 0.3
+      : actor.aiProfile === 'rushdown' || actor.aiProfile === 'bruiser'
+        ? 0.14
+        : 0.06;
+    if (Math.random() < throwChance) {
+      ctx.onStartThrow(actor);
+      return;
+    }
+  }
 
   // Reação defensiva / esquiva contra ameaças
   if (incomingThreat && actor.dashCooldown <= 0) {

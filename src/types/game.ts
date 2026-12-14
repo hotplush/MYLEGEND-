@@ -496,6 +496,18 @@ export interface FighterActor {
   parryWindowFrames: number;
   parryCounterFrames?: number;
   blockCooldown: number;
+  consecutiveBlockTime: number;
+  guardGauge: number;
+  guardMax: number;
+  guardCrushFrames: number;
+  guardRegenDelay: number;
+  throwStartupFrames: number;
+  throwTechWindowFrames: number;
+  throwWhiffFrames: number;
+  throwCooldown: number;
+  airTechReady: boolean;
+  airTechCooldown: number;
+  airTechSpinFrames: number;
   dropThroughTimer: number;
   statuses: ActiveStatusEffect[];
   chargeTime: number;
@@ -547,6 +559,19 @@ export interface HordeUpgradeChoice {
   accent: string;
 }
 
+export type FightRoundPhase = 'intro' | 'fighting' | 'round_ko' | 'match_over';
+
+export interface FightRoundSnapshot {
+  roundNumber: number;
+  maxRounds: number;
+  p1Wins: number;
+  p2Wins: number;
+  phase: FightRoundPhase;
+  bannerTitle: string;
+  bannerSubtitle: string;
+  bannerTimer: number;
+}
+
 export interface CombatSnapshot {
   mode: GameMode;
   opponentType: FightOpponentType;
@@ -559,6 +584,9 @@ export interface CombatSnapshot {
     maxHp: number;
     energy: number;
     maxEnergy: number;
+    guardGauge: number;
+    guardMax: number;
+    guardCrushed: boolean;
     overdriveReady: boolean;
     chargeRatio: number;
     blocking: boolean;
@@ -578,8 +606,12 @@ export interface CombatSnapshot {
     maxHp: number;
     energy: number;
     maxEnergy: number;
+    guardGauge: number;
+    guardMax: number;
+    guardCrushed: boolean;
     comboCount: number;
   };
+  fight?: FightRoundSnapshot;
   horde: {
     stageIndex: number;
     stageName: string;

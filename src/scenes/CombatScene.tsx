@@ -69,6 +69,9 @@ function makeInitialSnapshot(
       maxHp: 1000,
       energy: 35,
       maxEnergy: 100,
+      guardGauge: 100,
+      guardMax: 100,
+      guardCrushed: false,
       overdriveReady: false,
       chargeRatio: 0,
       blocking: false,
@@ -92,9 +95,25 @@ function makeInitialSnapshot(
             hp: mode === 'training' ? 9999 : 1000,
             trailHp: mode === 'training' ? 9999 : 1000,
             maxHp: mode === 'training' ? 9999 : 1000,
-            energy: 20,
+            energy: 25,
             maxEnergy: 100,
+            guardGauge: 100,
+            guardMax: 100,
+            guardCrushed: false,
             comboCount: 0,
+          }
+        : undefined,
+    fight:
+      mode === 'fight'
+        ? {
+            roundNumber: 1,
+            maxRounds: 3,
+            p1Wins: 0,
+            p2Wins: 0,
+            phase: 'intro',
+            bannerTitle: 'ROUND 1',
+            bannerSubtitle: 'MELHOR DE 3 · PLACAR 0 - 0',
+            bannerTimer: 1.68,
           }
         : undefined,
     horde: {
@@ -289,6 +308,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         engine.triggerAction('p1', 'dash');
       }
       if (e.code === 'KeyJ') engine.setAttackHold('p1', true);
+      if (e.code === 'KeyH') engine.triggerAction('p1', 'throw');
       if (e.code === 'KeyK') engine.triggerAction('p1', 'special1');
       if (e.code === 'KeyL') engine.triggerAction('p1', 'special2');
       if (e.code === 'KeyU') engine.triggerAction('p1', 'special3');
@@ -299,6 +319,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         if (e.code === 'KeyM' || e.code === 'Numpad0' || e.code === 'ShiftRight') {
           engine.triggerAction('p2', 'dash');
         }
+        if (e.code === 'KeyN' || e.code === 'Numpad5') engine.triggerAction('p2', 'throw');
         if (e.code === 'KeyI' || e.code === 'Numpad1') engine.setAttackHold('p2', true);
         if (e.code === 'KeyO' || e.code === 'Numpad2') engine.triggerAction('p2', 'special1');
         if (e.code === 'KeyP' || e.code === 'Numpad3') engine.triggerAction('p2', 'special2');

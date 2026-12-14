@@ -8,6 +8,7 @@ export interface GamepadButtonMap {
   special3: number[];
   dash: number[];
   block: number[];
+  throwBtn: number[];
   jump: number[];
   pause: number[];
 }
@@ -21,6 +22,7 @@ export interface GamepadCombatFrame {
   attackHeld: boolean;
   dashPressed: boolean;
   blockHeld: boolean;
+  throwPressed: boolean;
   special1Pressed: boolean;
   special2Pressed: boolean;
   special3Pressed: boolean;
@@ -45,6 +47,7 @@ export interface DeviceHints {
   charge: string;
   dash: string;
   block: string;
+  throwKey: string;
   sp1: string;
   sp2: string;
   sp3: string;
@@ -70,6 +73,7 @@ interface PrevPadState {
   jump: boolean;
   attack: boolean;
   dash: boolean;
+  throwBtn: boolean;
   special1: boolean;
   special2: boolean;
   special3: boolean;
@@ -92,7 +96,8 @@ const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
  * - Skill 2: B / Bola (btn 1)
  * - Ultimate: R1 / RB (btn 5)
  * - Dash: L1 / LB (btn 4) ou A / Cruz (btn 0)
- * - Defesa/Parry: L2 / LT (btn 6) ou R2 / RT (btn 7)
+ * - Defesa/Parry: L2 / LT (btn 6)
+ * - Agarrão (Throw): R2 / RT (btn 7) ou Frente + X em curta distância
  * - Pulo: D-Pad Cima (btn 12) ou Analógico Esquerdo para cima
  * - Pause: Start / Options (btn 9)
  */
@@ -102,7 +107,8 @@ const DEFAULT_GAMEPAD_MAP: GamepadButtonMap = {
   special2: [1],
   special3: [5],
   dash: [4, 0],
-  block: [6, 7],
+  block: [6],
+  throwBtn: [7],
   jump: [12],
   pause: [9],
 };
@@ -112,6 +118,7 @@ function makeEmptyPrev(): PrevPadState {
     jump: false,
     attack: false,
     dash: false,
+    throwBtn: false,
     special1: false,
     special2: false,
     special3: false,
@@ -278,13 +285,14 @@ class UnifiedInputManager {
         charge: 'SEGURE X',
         dash: 'LB/A',
         block: 'LT',
+        throwKey: 'RT',
         sp1: 'Y',
         sp2: 'B',
         sp3: 'RB',
         confirm: 'A',
         back: 'B',
         tabSwitch: 'LB/RB',
-        controlsStrip: 'D-PAD/STICK MOVER · CIMA PULO · LT DEF/PARRY · LB/A DASH · X ATK/CARGA · Y/B/RB PODERES',
+        controlsStrip: 'D-PAD/STICK MOVER · LT DEF/PARRY · RT AGARRÃO · LB/A DASH · X ATK · Y/B/RB PODERES',
       };
     }
     if (device === 'touch') {
@@ -293,13 +301,14 @@ class UnifiedInputManager {
         charge: 'SEGURE',
         dash: 'DASH',
         block: 'DEF',
+        throwKey: 'AGAR',
         sp1: 'SP1',
         sp2: 'SP2',
         sp3: 'ULT',
         confirm: 'TOQUE',
         back: 'VOLTAR',
         tabSwitch: 'ABAS',
-        controlsStrip: 'TOQUE PARA MOVER · SEGURE ATK PARA SOCÃO · DEF NO TEMPO EXATO = PARRY!',
+        controlsStrip: 'TOQUE MOVER · DEF NO TEMPO = PARRY · FRENTE+ATK OU AGAR = AGARRÃO · PULO NO AR = AIR TECH!',
       };
     }
     return {
@@ -307,13 +316,14 @@ class UnifiedInputManager {
       charge: 'SOLTE',
       dash: 'SHFT',
       block: 'S',
+      throwKey: 'H',
       sp1: 'K',
       sp2: 'L',
       sp3: 'U',
       confirm: 'ENTER',
       back: 'ESC',
       tabSwitch: 'Q/E',
-      controlsStrip: 'A/D MOVER · W PULO · S DEF/PARRY · SHIFT DASH · J ATK/CARGA · K/L/U PODERES',
+      controlsStrip: 'A/D MOVER · W PULO/AIR TECH · S DEF/PARRY · H AGARRÃO · SHIFT DASH · J ATK · K/L/U PODERES',
     };
   }
 
@@ -364,6 +374,7 @@ class UnifiedInputManager {
         attackHeld: false,
         dashPressed: false,
         blockHeld: false,
+        throwPressed: false,
         special1Pressed: false,
         special2Pressed: false,
         special3Pressed: false,
@@ -388,6 +399,7 @@ class UnifiedInputManager {
     const attackNow = this.isAnyBtnPressed(pad, this.gamepadMap.attack);
     const dashNow = this.isAnyBtnPressed(pad, this.gamepadMap.dash);
     const blockNow = this.isAnyBtnPressed(pad, this.gamepadMap.block);
+    const throwNow = this.isAnyBtnPressed(pad, this.gamepadMap.throwBtn);
     const sp1Now = this.isAnyBtnPressed(pad, this.gamepadMap.special1);
     const sp2Now = this.isAnyBtnPressed(pad, this.gamepadMap.special2);
     const sp3Now = this.isAnyBtnPressed(pad, this.gamepadMap.special3);
@@ -396,6 +408,7 @@ class UnifiedInputManager {
     const jumpPressed = jumpNow && !prev.jump;
     const attackPressed = attackNow && !prev.attack;
     const dashPressed = dashNow && !prev.dash;
+    const throwPressed = throwNow && !prev.throwBtn;
     const special1Pressed = sp1Now && !prev.special1;
     const special2Pressed = sp2Now && !prev.special2;
     const special3Pressed = sp3Now && !prev.special3;
@@ -404,6 +417,7 @@ class UnifiedInputManager {
     prev.jump = jumpNow;
     prev.attack = attackNow;
     prev.dash = dashNow;
+    prev.throwBtn = throwNow;
     prev.special1 = sp1Now;
     prev.special2 = sp2Now;
     prev.special3 = sp3Now;
@@ -415,6 +429,7 @@ class UnifiedInputManager {
       attackNow ||
       dashNow ||
       blockNow ||
+      throwNow ||
       sp1Now ||
       sp2Now ||
       sp3Now ||
@@ -433,6 +448,7 @@ class UnifiedInputManager {
       attackHeld: attackNow,
       dashPressed,
       blockHeld: blockNow,
+      throwPressed,
       special1Pressed,
       special2Pressed,
       special3Pressed,
