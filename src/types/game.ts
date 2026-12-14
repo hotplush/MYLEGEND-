@@ -19,7 +19,7 @@ export type FightOpponentType = 'cpu' | 'p2';
 
 export type DifficultyLevel = 'normal' | 'hard' | 'insane';
 
-export type PaletteId = 'original' | 'eclipse' | 'solar';
+export type PaletteId = 'original' | 'eclipse' | 'solar' | 'astral' | 'nebula';
 
 export type ComboRank = 'D' | 'C' | 'B' | 'A' | 'S' | 'SS';
 
@@ -100,6 +100,14 @@ export type SkillModule =
       dps: number;
     };
 
+export interface ExpansionPackUnlockSpec {
+  label: string;
+  targetFightWins: number;
+  orHordeClear: boolean;
+  rewardSummary: string;
+  unlockedPalettes: PaletteId[];
+}
+
 export interface ExpansionPackSpec {
   id: string;
   code: string;
@@ -112,6 +120,56 @@ export interface ExpansionPackSpec {
   rowTint: string;
   maxSlots: number;
   characterIds: CharacterId[];
+  unlockRequirement?: ExpansionPackUnlockSpec;
+}
+
+export type CombatMilestoneEvent =
+  | 'combo_dash'
+  | 'charged_hit'
+  | 'parry'
+  | 'throw_or_special';
+
+export interface CharacterProgressStats {
+  wins: number;
+  bestCombo: number;
+  matches: number;
+}
+
+export interface SavedGamepadMap {
+  attack: number[];
+  special1: number[];
+  special2: number[];
+  special3: number[];
+  dash: number[];
+  block: number[];
+  throwBtn: number[];
+  jump: number[];
+  pause: number[];
+}
+
+export interface PlayerPreferences {
+  bgmVolume: number;
+  sfxVolume: number;
+  bgmEnabled: boolean;
+  sfxMuted: boolean;
+  hapticsEnabled: boolean;
+  crtEnabled: boolean;
+  controlSettings: ControlSettings;
+  gamepadMap: SavedGamepadMap;
+  tutorialCompleted: boolean;
+}
+
+export interface SaveDataV1 {
+  version: 1;
+  hordeHighScore: number;
+  hordeMaxStage: number;
+  hordeMaxWave: number;
+  hordeCleared: boolean;
+  totalFightWins: number;
+  characterStats: Record<string, CharacterProgressStats>;
+  unlockedPalettes: PaletteId[];
+  lote03Unlocked: boolean;
+  preferences: PlayerPreferences;
 }
 
 export type CharacterSizeTier = 'minion' | 'hero' | 'boss';

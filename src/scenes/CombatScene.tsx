@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   ArenaTheme,
   CharacterId,
+  CombatMilestoneEvent,
   CombatSnapshot,
   ControlSettings,
   DifficultyLevel,
@@ -9,12 +10,14 @@ import type {
   GameMode,
   InputDeviceType,
   PaletteId,
+  SkillModule,
   TouchDisplayMode,
   TouchScalePreset,
 } from '../types/game';
 import { CHARACTERS_DB } from '../data/charactersDb';
 import { PixelCombatEngine } from '../engine/combatEngine';
 import { inputManager } from '../engine/inputManager';
+import { saveManager } from '../engine/saveManager';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../renderer/pixelArenaRenderer';
 import { ArcadeHud } from '../components/pixel-ui/ArcadeHud';
 import {
@@ -42,12 +45,62 @@ interface CombatSceneProps {
 const SCALE_CYCLE: TouchScalePreset[] = ['sm', 'md', 'lg'];
 const SCALE_LABELS: Record<TouchScalePreset, string> = { sm: 'P', md: 'M', lg: 'G' };
 const OPACITY_STEPS = [0.3, 0.55, 0.8, 1.0];
+const VOLUME_STEPS = [0, 0.25, 0.5, 0.78, 1.0];
 const VIS_CYCLE: TouchDisplayMode[] = ['auto', 'show', 'hide'];
 const VIS_LABELS: Record<TouchDisplayMode, string> = {
   auto: 'AUTO',
   show: 'MOSTRAR',
   hide: 'OCULTAR',
 };
+
+const TUTORIAL_MILESTONES: CombatMilestoneEvent[] = [
+  'combo_dash',
+  'charged_hit',
+  'parry',
+  'throw_or_special',
+];
+
+function formatSkillModuleTag(mod: SkillModule): string {
+  switch (mod.kind) {
+    case 'melee_launcher':
+      return mod.armorBreak ? 'LANÇADOR · QUEBRA GUARDA' : 'LANÇADOR AÉREO';
+    case 'projectile':
+      return mod.trajectory === 'homing'
+        ? 'PROJÉTIL TELEGUIADO'
+        : mod.trajectory === 'arc'
+          ? 'PROJÉTIL EM ARCO'
+          : mod.piercing
+            ? 'PROJÉTIL PERFURANTE'
+            : 'PROJÉTIL';
+    case 'beam':
+      return 'FEIXE CONTÍNUO';
+    case 'ground_hazard':
+      return mod.hazardKind === 'lava_pool'
+        ? 'ZONA LAVA'
+        : mod.hazardKind === 'toxic_mist'
+          ? 'NÉVOA TÓXICA'
+          : 'ESPINHOS SOLO';
+    case 'status_effect': {
+      const lbl =
+        mod.effect === 'burn'
+          ? 'QUEIMADURA'
+          : mod.effect === 'slow'
+            ? 'LENTIDÃO'
+            : mod.effect === 'stun'
+              ? 'ATORDOA'
+              : mod.effect === 'superArmor'
+                ? 'SUPER ARMOR'
+                : mod.effect === 'lifesteal'
+                  ? 'ROUBO VIDA'
+                  : 'VENENO';
+      return mod.target === 'self' ? `BUFF: ${lbl}` : `DEBUFF: ${lbl}`;
+    }
+    case 'summon':
+      return 'INVOCAÇÃO';
+    case 'screen_smoke':
+      return 'FUMAÇA DE TELA';
+  }
+}
 
 function makeInitialSnapshot(
   mode: GameMode,
@@ -157,8 +210,14 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
 
   const [rematchId, setRematchId] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [pauseTab, setPauseTab] = useState<'settings' | 'movelist'>('settings');
   const [pauseFocusIdx, setPauseFocusIdx] = useState(0);
   const [outcomeFocusIdx, setOutcomeFocusIdx] = useState(0);
+  const [tutorialStepIndex, setTutorialStepIndex] = useState<number | null>(() =>
+    saveManager.getSave().preferences.tutorialCompleted ? null : 0
+  );
+  const tutorialStepRef = useRef<number | null>(tutorialStepIndex);
+  tutorialStepRef.current = tutorialStepIndex;
 
   const [activeDevice, setActiveDevice] = useState<InputDeviceType>(() =>
     inputManager.getActiveDevice()
@@ -172,6 +231,8 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
 
   const [bgmOn, setBgmOn] = useState(() => soundEngine.isBgmEnabled());
   const [sfxMuted, setSfxMuted] = useState(() => soundEngine.isMuted());
+  const [bgmVol, setBgmVol] = useState(() => soundEngine.getBgmVolume());
+  const [sfxVol, setSfxVol] = useState(() => soundEngine.getSfxVolume());
   const [hapticsOn, setHapticsOn] = useState(() => soundEngine.isHapticsEnabled());
   const [shakeOn, setShakeOn] = useState(true);
   const [lowFxOn, setLowFxOn] = useState(false);
@@ -182,12 +243,47 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
 
   outcomeRef.current = snapshot.outcome;
 
+  const advanceTutorial = useCallback(() => {
+    setTutorialStepIndex((prev) => {
+      if (prev === null) return null;
+      if (prev >= TUTORIAL_MILESTONES.length - 1) {
+        saveManager.markTutorialCompleted(true);
+        return null;
+      }
+      return prev + 1;
+    });
+  }, []);
+
+  const dismissTutorial = useCallback(() => {
+    saveManager.markTutorialCompleted(true);
+    setTutorialStepIndex(null);
+  }, []);
+
+  const handleCombatMilestone = useCallback((event: CombatMilestoneEvent) => {
+    const cur = tutorialStepRef.current;
+    if (cur === null) return;
+    if (TUTORIAL_MILESTONES[cur] === event) {
+      soundEngine.playUiConfirm();
+      setTutorialStepIndex((prev) => {
+        if (prev === null || prev !== cur) return prev;
+        if (prev >= TUTORIAL_MILESTONES.length - 1) {
+          saveManager.markTutorialCompleted(true);
+          return null;
+        }
+        return prev + 1;
+      });
+    }
+  }, []);
+
   const togglePause = useCallback(() => {
     if (outcomeRef.current) return;
     setPaused((prev) => {
       const next = !prev;
       engineRef.current?.setPaused(next);
-      if (next) setPauseFocusIdx(0);
+      if (next) {
+        setPauseFocusIdx(0);
+        setPauseTab('settings');
+      }
       return next;
     });
   }, []);
@@ -237,6 +333,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
   // Loop de combate + teclado
   useEffect(() => {
     setPaused(false);
+    setPauseTab('settings');
     setPauseFocusIdx(0);
     setOutcomeFocusIdx(0);
     const canvas = canvasRef.current;
@@ -256,6 +353,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         soundEngine.playUiClick();
         togglePause();
       },
+      onCombatMilestone: handleCombatMilestone,
     });
     engine.setScreenShakeEnabled(shakeOn);
     engine.setLowFxMode(lowFxOn);
@@ -361,6 +459,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     p2Palette,
     rematchId,
     togglePause,
+    handleCombatMilestone,
   ]);
 
   // Navegação completa via Teclado e Gamepad nos modais de Pause e Vitória/Derrota
@@ -399,7 +498,16 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
 
     const onModalKey = (e: KeyboardEvent) => {
       if (inPause) {
-        if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'ArrowLeft' || e.code === 'KeyA') {
+        if (e.code === 'KeyQ' || e.code === 'KeyE') {
+          e.preventDefault();
+          soundEngine.playUiClick();
+          setPauseTab((t) => (t === 'settings' ? 'movelist' : 'settings'));
+        } else if (
+          e.code === 'ArrowUp' ||
+          e.code === 'KeyW' ||
+          e.code === 'ArrowLeft' ||
+          e.code === 'KeyA'
+        ) {
           e.preventDefault();
           soundEngine.playUiClick();
           setPauseFocusIdx((p) => (p + 2) % 3);
@@ -444,7 +552,10 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     window.addEventListener('keydown', onModalKey);
     const unsubPad = inputManager.subscribeMenuGamepad((act) => {
       if (inPause) {
-        if (act === 'up' || act === 'left') {
+        if (act === 'tabPrev' || act === 'tabNext') {
+          soundEngine.playUiClick();
+          setPauseTab((t) => (t === 'settings' ? 'movelist' : 'settings'));
+        } else if (act === 'up' || act === 'left') {
           soundEngine.playUiClick();
           setPauseFocusIdx((p) => (p + 2) % 3);
         } else if (act === 'down' || act === 'right') {
@@ -500,6 +611,20 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     inputManager.updateSettings({ touchOpacity: next });
   };
 
+  const cycleBgmVolume = () => {
+    soundEngine.playUiClick();
+    const curIdx = VOLUME_STEPS.findIndex((v) => Math.abs(v - bgmVol) < 0.09);
+    const next = VOLUME_STEPS[(curIdx + 1 + VOLUME_STEPS.length) % VOLUME_STEPS.length];
+    setBgmVol(soundEngine.setBgmVolume(next));
+  };
+
+  const cycleSfxVolume = () => {
+    const curIdx = VOLUME_STEPS.findIndex((v) => Math.abs(v - sfxVol) < 0.09);
+    const next = VOLUME_STEPS[(curIdx + 1 + VOLUME_STEPS.length) % VOLUME_STEPS.length];
+    setSfxVol(soundEngine.setSfxVolume(next));
+    soundEngine.playUiClick();
+  };
+
   const toggleFlipSides = () => {
     soundEngine.playUiClick();
     inputManager.updateSettings({ flipTouchSides: !controlSettings.flipTouchSides });
@@ -525,8 +650,19 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     }
   };
 
+  const launchCombatGuide = () => {
+    soundEngine.playUiConfirm();
+    setTutorialStepIndex(0);
+    setPaused(false);
+    engineRef.current?.setPaused(false);
+  };
+
   const hints = inputManager.getHints(activeDevice);
+  const spHints: [string, string, string] = [hints.sp1, hints.sp2, hints.sp3];
+  const activeFighterSpec = CHARACTERS_DB[snapshot.p1.characterId];
   const opacityPct = Math.round(controlSettings.touchOpacity * 100);
+  const bgmVolPct = Math.round(bgmVol * 100);
+  const sfxVolPct = Math.round(sfxVol * 100);
 
   return (
     <>
@@ -544,6 +680,9 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         activeDevice={activeDevice}
         controlSettings={controlSettings}
         isPaused={paused}
+        tutorialStepIndex={tutorialStepIndex}
+        onAdvanceTutorial={advanceTutorial}
+        onDismissTutorial={dismissTutorial}
         onTogglePause={togglePause}
         onMoveP1={(dir) => engineRef.current?.setMoveX('p1', dir)}
         onActionP1={(act) => engineRef.current?.triggerAction('p1', act)}
@@ -556,16 +695,47 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         onCycleTrainingFighter={onCycleTrainingFighter}
       />
 
-      {/* PAUSE MENU ESCULPIDO (Resume + Áudio + Controles & Tela Multiplataforma) */}
+      {/* PAUSE MENU ESCULPIDO (Abas: Geral & Controles | Lista de Golpes Dinâmica + Guia de Combate) */}
       {paused && !snapshot.outcome && (
         <div className="outcome-backdrop">
           <div className="goth-modal-wrap">
             <GothicBannerCrest
               title="JOGO PAUSADO"
-              subtitle={`DISPOSITIVO: ${activeDevice.toUpperCase()} · [${hints.confirm}] OK`}
+              subtitle={`DISPOSITIVO: ${activeDevice.toUpperCase()} · [${hints.tabSwitch}] ABAS`}
               size="header"
             />
             <GothicPanel className="goth-modal pause-modal" cornerSize={26}>
+              <div className="pause-tab-row" role="tablist" aria-label="Abas do Menu de Pause">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={pauseTab === 'settings'}
+                  className={`goth-mini-pill pause-tab-btn ${
+                    pauseTab === 'settings' ? 'is-active' : ''
+                  }`}
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    setPauseTab('settings');
+                  }}
+                >
+                  ⚙ GERAL &amp; CONTROLES
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={pauseTab === 'movelist'}
+                  className={`goth-mini-pill pause-tab-btn ${
+                    pauseTab === 'movelist' ? 'is-active' : ''
+                  }`}
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    setPauseTab('movelist');
+                  }}
+                >
+                  ⚔ LISTA DE GOLPES
+                </button>
+              </div>
+
               <GothicHexButton
                 variant="gold"
                 size="lg"
@@ -578,99 +748,184 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                 ▶ RETOMAR LUTA
               </GothicHexButton>
 
-              <div className="pause-section-title font-arcade">ÁUDIO &amp; DESEMPENHO</div>
-              <div className="pause-settings-grid">
-                <button
-                  type="button"
-                  className={`goth-mini-pill ${bgmOn ? 'is-active' : ''}`}
-                  onClick={() => setBgmOn(soundEngine.toggleBgm())}
-                >
-                  BGM: {bgmOn ? 'ON' : 'OFF'}
-                </button>
-                <button
-                  type="button"
-                  className={`goth-mini-pill ${!sfxMuted ? 'is-active' : ''}`}
-                  onClick={() => setSfxMuted(soundEngine.toggleMute())}
-                >
-                  SFX: {sfxMuted ? 'OFF' : 'ON'}
-                </button>
-                <button
-                  type="button"
-                  className={`goth-mini-pill ${hapticsOn ? 'is-active' : ''}`}
-                  onClick={() => setHapticsOn(soundEngine.toggleHaptics())}
-                >
-                  VIBRA: {hapticsOn ? 'ON' : 'OFF'}
-                </button>
-                <button
-                  type="button"
-                  className={`goth-mini-pill ${shakeOn ? 'is-active' : ''}`}
-                  onClick={() => {
-                    soundEngine.playUiClick();
-                    setShakeOn((prev) => {
-                      const next = !prev;
-                      engineRef.current?.setScreenShakeEnabled(next);
-                      return next;
-                    });
-                  }}
-                >
-                  SHAKE: {shakeOn ? 'ON' : 'OFF'}
-                </button>
-                <button
-                  type="button"
-                  className={`goth-mini-pill ${lowFxOn ? 'is-active' : ''}`}
-                  style={{ gridColumn: 'span 2' }}
-                  onClick={() => {
-                    soundEngine.playUiClick();
-                    setLowFxOn((prev) => {
-                      const next = !prev;
-                      engineRef.current?.setLowFxMode(next);
-                      return next;
-                    });
-                  }}
-                >
-                  MODO LEVE (BATERIA): {lowFxOn ? 'ATIVADO' : 'NORMAL'}
-                </button>
-              </div>
+              {pauseTab === 'settings' ? (
+                <>
+                  <div className="pause-section-title font-arcade">ÁUDIO &amp; DESEMPENHO</div>
+                  <div className="pause-settings-grid">
+                    <button
+                      type="button"
+                      className={`goth-mini-pill ${bgmOn ? 'is-active' : ''}`}
+                      onClick={() => setBgmOn(soundEngine.toggleBgm())}
+                    >
+                      BGM: {bgmOn ? 'ON' : 'OFF'}
+                    </button>
+                    <button
+                      type="button"
+                      className={`goth-mini-pill ${!sfxMuted ? 'is-active' : ''}`}
+                      onClick={() => setSfxMuted(soundEngine.toggleMute())}
+                    >
+                      SFX: {sfxMuted ? 'OFF' : 'ON'}
+                    </button>
+                    <button
+                      type="button"
+                      className="goth-mini-pill is-active tabular-nums"
+                      onClick={cycleBgmVolume}
+                    >
+                      VOL BGM: {bgmVolPct}%
+                    </button>
+                    <button
+                      type="button"
+                      className="goth-mini-pill is-active tabular-nums"
+                      onClick={cycleSfxVolume}
+                    >
+                      VOL SFX: {sfxVolPct}%
+                    </button>
+                    <button
+                      type="button"
+                      className={`goth-mini-pill ${hapticsOn ? 'is-active' : ''}`}
+                      onClick={() => setHapticsOn(soundEngine.toggleHaptics())}
+                    >
+                      VIBRA: {hapticsOn ? 'ON' : 'OFF'}
+                    </button>
+                    <button
+                      type="button"
+                      className={`goth-mini-pill ${shakeOn ? 'is-active' : ''}`}
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        setShakeOn((prev) => {
+                          const next = !prev;
+                          engineRef.current?.setScreenShakeEnabled(next);
+                          return next;
+                        });
+                      }}
+                    >
+                      SHAKE: {shakeOn ? 'ON' : 'OFF'}
+                    </button>
+                    <button
+                      type="button"
+                      className={`goth-mini-pill ${lowFxOn ? 'is-active' : ''}`}
+                      style={{ gridColumn: 'span 2' }}
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        setLowFxOn((prev) => {
+                          const next = !prev;
+                          engineRef.current?.setLowFxMode(next);
+                          return next;
+                        });
+                      }}
+                    >
+                      MODO LEVE (BATERIA): {lowFxOn ? 'ATIVADO' : 'NORMAL'}
+                    </button>
+                  </div>
 
-              <div className="pause-section-title font-arcade">CONTROLES &amp; TELA</div>
-              <div className="pause-settings-grid">
-                <button
-                  type="button"
-                  className="goth-mini-pill is-active"
-                  onClick={cycleTouchScale}
-                >
-                  ESCALA TOUCH: {SCALE_LABELS[controlSettings.touchScale]}
-                </button>
-                <button
-                  type="button"
-                  className="goth-mini-pill is-active"
-                  onClick={cycleTouchOpacity}
-                >
-                  OPACIDADE: {opacityPct}%
-                </button>
-                <button
-                  type="button"
-                  className={`goth-mini-pill ${controlSettings.flipTouchSides ? 'is-active' : ''}`}
-                  onClick={toggleFlipSides}
-                >
-                  LADOS: {controlSettings.flipTouchSides ? 'INVERTIDO' : 'NORMAL'}
-                </button>
-                <button
-                  type="button"
-                  className={`goth-mini-pill ${controlSettings.touchVisibility !== 'hide' ? 'is-active' : ''}`}
-                  onClick={cycleTouchVisibility}
-                >
-                  TOUCH: {VIS_LABELS[controlSettings.touchVisibility]}
-                </button>
-                <button
-                  type="button"
-                  className={`goth-mini-pill ${fullscreenOn ? 'is-active' : ''}`}
-                  style={{ gridColumn: 'span 2' }}
-                  onClick={toggleFullscreen}
-                >
-                  TELA CHEIA: {fullscreenOn ? 'ON' : 'OFF'}
-                </button>
-              </div>
+                  <div className="pause-section-title font-arcade">CONTROLES &amp; GUIA</div>
+                  <div className="pause-settings-grid">
+                    <button
+                      type="button"
+                      className="goth-mini-pill is-active"
+                      onClick={cycleTouchScale}
+                    >
+                      ESCALA TOUCH: {SCALE_LABELS[controlSettings.touchScale]}
+                    </button>
+                    <button
+                      type="button"
+                      className="goth-mini-pill is-active tabular-nums"
+                      onClick={cycleTouchOpacity}
+                    >
+                      OPACIDADE: {opacityPct}%
+                    </button>
+                    <button
+                      type="button"
+                      className={`goth-mini-pill ${controlSettings.flipTouchSides ? 'is-active' : ''}`}
+                      onClick={toggleFlipSides}
+                    >
+                      LADOS: {controlSettings.flipTouchSides ? 'INVERTIDO' : 'NORMAL'}
+                    </button>
+                    <button
+                      type="button"
+                      className={`goth-mini-pill ${controlSettings.touchVisibility !== 'hide' ? 'is-active' : ''}`}
+                      onClick={cycleTouchVisibility}
+                    >
+                      TOUCH: {VIS_LABELS[controlSettings.touchVisibility]}
+                    </button>
+                    <button
+                      type="button"
+                      className={`goth-mini-pill ${fullscreenOn ? 'is-active' : ''}`}
+                      onClick={toggleFullscreen}
+                    >
+                      TELA CHEIA: {fullscreenOn ? 'ON' : 'OFF'}
+                    </button>
+                    <button
+                      type="button"
+                      className="goth-mini-pill is-active is-guide-btn"
+                      onClick={launchCombatGuide}
+                    >
+                      ★ GUIA DE COMBATE
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="pause-movelist-panel" aria-label="Lista de Golpes do Lutador">
+                  <div className="pause-section-title font-arcade">
+                    {activeFighterSpec.name} · FUNDAMENTOS ({activeDevice.toUpperCase()})
+                  </div>
+                  <div className="movelist-basics-grid">
+                    <div className="movelist-basic-item">
+                      <kbd className="movelist-key font-arcade">{hints.attack}</kbd>
+                      <span className="font-pixel">Combo 3x · Segure = Golpe Carregado (Super Armor)</span>
+                    </div>
+                    <div className="movelist-basic-item">
+                      <kbd className="movelist-key font-arcade">{hints.dash}</kbd>
+                      <span className="font-pixel">Dash Cancel &amp; Esquiva Perfeita (+22 Energia)</span>
+                    </div>
+                    <div className="movelist-basic-item">
+                      <kbd className="movelist-key font-arcade">{hints.block}</kbd>
+                      <span className="font-pixel">Defesa · No impacto = Parry Ciano (+15 Guarda)</span>
+                    </div>
+                    <div className="movelist-basic-item">
+                      <kbd className="movelist-key font-arcade">{hints.throwKey}</kbd>
+                      <span className="font-pixel">Agarrão (quebra defesa) · Pulo no ar = Air Tech</span>
+                    </div>
+                  </div>
+
+                  <div className="pause-section-title font-arcade">
+                    ESPECIAIS &amp; SKILL_MODULES
+                  </div>
+                  <div className="movelist-specials-list">
+                    {activeFighterSpec.specials.map((sp, i) => (
+                      <div key={sp.id} className="movelist-special-card">
+                        <div className="movelist-sp-head">
+                          <kbd
+                            className="movelist-key font-arcade"
+                            style={{ borderColor: sp.primaryColor, color: sp.secondaryColor }}
+                          >
+                            {spHints[i]}
+                          </kbd>
+                          <strong
+                            className="font-arcade movelist-sp-name"
+                            style={{ color: sp.secondaryColor }}
+                          >
+                            {sp.name}
+                          </strong>
+                          <span className="font-arcade movelist-sp-cd tabular-nums">
+                            CD {sp.cooldown.toFixed(1)}s
+                          </span>
+                        </div>
+                        <p className="font-pixel movelist-sp-desc">{sp.description}</p>
+                        {sp.modules && sp.modules.length > 0 && (
+                          <div className="movelist-mod-tags">
+                            {sp.modules.map((mod, mIdx) => (
+                              <span key={mIdx} className="movelist-mod-chip font-arcade">
+                                {formatSkillModuleTag(mod)}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <GothicDivider />
 

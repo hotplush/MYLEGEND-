@@ -2815,6 +2815,393 @@ button:focus:not(:focus-visible) {
   border-color: #ff6ba6;
 }
 
+/* ==================== RECORDES / PROGRESSO NO TÍTULO ==================== */
+.title-records-strip {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(4px, 0.55cqw, 8px);
+  padding: clamp(5px, 0.9cqh, 8px);
+  background: rgba(12, 8, 26, 0.86);
+  border: 2px solid var(--goth-gold-dark);
+  box-shadow: inset 0 0 0 1px rgba(255, 224, 150, 0.12);
+}
+
+.title-record-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.title-rec-lbl {
+  font-size: clamp(7px, 0.72cqw, 10px);
+  color: var(--goth-text-secondary);
+  letter-spacing: 0.04em;
+}
+
+.title-rec-val {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: clamp(7.5px, 0.82cqw, 11px);
+  color: var(--goth-text-gold);
+}
+
+.title-rec-val.is-unlocked {
+  color: #54ffe8;
+  text-shadow: 0 0 8px rgba(84, 255, 232, 0.7);
+}
+
+/* ==================== ESTATÍSTICAS NO DOSSIÊ & PAINEL LOTE 03 ==================== */
+.goth-dossier-records {
+  display: flex;
+  flex-wrap: wrap;
+  gap: clamp(3px, 0.4cqw, 6px);
+  margin: clamp(2px, 0.45cqh, 5px) 0;
+}
+
+.goth-record-chip {
+  padding: 2px clamp(5px, 0.6cqw, 8px);
+  font-size: clamp(6.5px, 0.68cqw, 9px);
+  background: rgba(20, 14, 42, 0.92);
+  border: 1px solid var(--goth-gold-dark);
+  color: var(--goth-text-gold);
+}
+
+.goth-record-chip.is-combo {
+  border-color: rgba(164, 90, 255, 0.75);
+  color: #e2b8ff;
+}
+
+.goth-lote3-panel {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, 1.1cqh, 11px);
+  padding: clamp(7px, 1.2cqh, 12px);
+  background: linear-gradient(180deg, rgba(32, 18, 66, 0.92) 0%, rgba(14, 9, 30, 0.96) 100%);
+  border: 2px solid var(--goth-gold-mid);
+  box-shadow: inset 0 0 14px rgba(180, 92, 255, 0.22);
+}
+
+.goth-lote3-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.goth-lote3-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: clamp(7.5px, 0.82cqw, 10.5px);
+  color: #ffd166;
+}
+
+.goth-lote3-badge.is-unlocked {
+  color: #54ffe8;
+  text-shadow: 0 0 8px rgba(84, 255, 232, 0.65);
+}
+
+.goth-lote3-rule {
+  margin: 0;
+  font-size: clamp(8.5px, 0.92cqw, 12px);
+  color: #f4ecff;
+  line-height: 1.3;
+}
+
+.goth-lote3-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.goth-lote3-bar-track {
+  width: 100%;
+  height: clamp(8px, 1.5cqh, 12px);
+  background: #0d081c;
+  border: 2px solid var(--goth-gold-dark);
+  overflow: hidden;
+}
+
+.goth-lote3-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #8b33db 0%, #c98bff 60%, #ffd166 100%);
+  transition: width 220ms ease-out;
+}
+
+.goth-lote3-bar-fill.is-full {
+  background: linear-gradient(90deg, #00e5ff 0%, #54ffe8 55%, #ffd966 100%);
+}
+
+.goth-lote3-metrics {
+  display: flex;
+  justify-content: space-between;
+  font-size: clamp(7px, 0.75cqw, 9.5px);
+  color: var(--goth-text-gold);
+}
+
+.goth-lote3-rewards {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.goth-lote3-reward-title {
+  font-size: clamp(6.8px, 0.72cqw, 9px);
+  color: var(--goth-amethyst-glow);
+}
+
+.goth-lote3-palette-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(5px, 0.65cqw, 9px);
+}
+
+.goth-astral-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: clamp(5px, 0.9cqh, 8px) clamp(7px, 0.85cqw, 11px);
+  background: rgba(18, 13, 36, 0.94);
+  border: 2px solid var(--goth-gold-dark);
+  color: #f4ecff;
+  font-size: clamp(7px, 0.78cqw, 10px);
+  cursor: pointer;
+  transition: transform 120ms ease-out, border-color 120ms ease-out;
+}
+
+.goth-astral-pill.is-open {
+  border-color: var(--goth-gold-hi);
+  background: linear-gradient(180deg, rgba(72, 34, 128, 0.9) 0%, rgba(28, 15, 56, 0.95) 100%);
+}
+
+.goth-astral-pill.is-equipped {
+  border-color: #54ffe8;
+  box-shadow: 0 0 10px rgba(84, 255, 232, 0.55);
+}
+
+.goth-astral-pill.is-locked {
+  opacity: 0.72;
+}
+
+.goth-astral-pill:hover {
+  transform: translateY(-1px);
+}
+
+.goth-astral-state {
+  font-size: clamp(7.5px, 0.82cqw, 10px);
+  color: #ffd166;
+}
+
+.goth-lote3-slots-preview {
+  font-size: clamp(8px, 0.85cqw, 11px);
+  color: var(--goth-text-secondary);
+  border-top: 1px solid rgba(201, 151, 75, 0.28);
+  padding-top: 5px;
+}
+
+/* ==================== MICRO-TUTORIAL CONTEXTUAL NO TOPO DA ARENA ==================== */
+.hud-tutorial-toast {
+  position: absolute;
+  top: clamp(56px, 14.5cqh, 88px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 18;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(8px, 1.1cqw, 14px);
+  max-width: min(92%, 580px);
+  padding: clamp(5px, 0.9cqh, 8px) clamp(8px, 1.1cqw, 14px);
+  background: linear-gradient(180deg, rgba(24, 15, 48, 0.94) 0%, rgba(12, 8, 24, 0.95) 100%);
+  border: 2px solid var(--goth-gold-hi);
+  box-shadow:
+    0 4px 0 #070410,
+    0 0 14px rgba(173, 78, 255, 0.45);
+  pointer-events: auto;
+}
+
+.hud-tutorial-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hud-tutorial-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-tutorial-title {
+  font-size: clamp(7px, 0.78cqw, 10px);
+  color: #ffd966;
+}
+
+.hud-tutorial-dots {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 4px;
+}
+
+.hud-tut-dot {
+  width: 6px;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 217, 102, 0.4);
+}
+
+.hud-tut-dot.is-done {
+  background: #54ffe8;
+  border-color: #ffffff;
+}
+
+.hud-tut-dot.is-now {
+  background: #ffd966;
+  box-shadow: 0 0 6px #ffd966;
+}
+
+.hud-tutorial-body {
+  font-size: clamp(8.5px, 0.95cqw, 12px);
+  color: #f6f1ff;
+  line-height: 1.25;
+}
+
+.hud-tutorial-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.hud-tiny-btn.is-tut-next {
+  background: linear-gradient(180deg, #9a40ee 0%, #5b1ba0 100%);
+  border-color: var(--goth-gold-hi);
+  color: #ffffff;
+}
+
+.hud-tiny-btn.is-tut-skip {
+  background: rgba(22, 16, 36, 0.92);
+  border-color: var(--goth-gold-dark);
+  color: var(--goth-text-secondary);
+}
+
+/* ==================== ABAS DO PAUSE & LISTA DE GOLPES DINÂMICA ==================== */
+.pause-tab-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(5px, 0.65cqw, 10px);
+}
+
+.pause-tab-btn {
+  width: 100%;
+  justify-content: center;
+  padding: clamp(5px, 0.85cqh, 8px) 6px;
+}
+
+.goth-mini-pill.is-guide-btn {
+  border-color: #ffd966;
+  color: #ffd966;
+}
+
+.pause-movelist-panel {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(5px, 0.85cqh, 9px);
+  max-height: clamp(160px, 44cqh, 290px);
+  overflow-y: auto;
+  padding-right: 3px;
+}
+
+.movelist-basics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(4px, 0.55cqw, 7px);
+}
+
+.movelist-basic-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  background: rgba(16, 11, 32, 0.88);
+  border: 1px solid rgba(201, 151, 75, 0.35);
+  font-size: clamp(7.5px, 0.82cqw, 10.5px);
+  color: #efe9ff;
+  text-align: left;
+  line-height: 1.2;
+}
+
+.movelist-key {
+  flex-shrink: 0;
+  padding: 2px 5px;
+  background: #140c29;
+  border: 1px solid var(--goth-gold-hi);
+  color: #ffd966;
+  font-size: clamp(6.5px, 0.7cqw, 9px);
+}
+
+.movelist-specials-list {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(4px, 0.7cqh, 7px);
+}
+
+.movelist-special-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: clamp(5px, 0.8cqh, 7px) clamp(6px, 0.75cqw, 9px);
+  background: rgba(18, 12, 36, 0.92);
+  border: 1px solid var(--goth-gold-dark);
+  text-align: left;
+}
+
+.movelist-sp-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.movelist-sp-name {
+  font-size: clamp(7px, 0.8cqw, 10px);
+}
+
+.movelist-sp-cd {
+  margin-left: auto;
+  font-size: clamp(6.5px, 0.7cqw, 8.8px);
+  color: var(--goth-text-secondary);
+}
+
+.movelist-sp-desc {
+  margin: 0;
+  font-size: clamp(8px, 0.86cqw, 11px);
+  color: #e4dbfa;
+  line-height: 1.25;
+}
+
+.movelist-mod-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.movelist-mod-chip {
+  padding: 1px 5px;
+  font-size: clamp(6px, 0.64cqw, 8px);
+  background: rgba(139, 51, 219, 0.34);
+  border: 1px solid rgba(196, 104, 255, 0.6);
+  color: #f3d9ff;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hud-critical-vignette,
   .goth-overdrive-pill,
@@ -2837,7 +3224,9 @@ button:focus:not(:focus-visible) {
   .crt-toggle-btn,
   .hud-tiny-btn,
   .px-pad-btn,
-  .px-skill-btn {
+  .px-skill-btn,
+  .goth-astral-pill,
+  .goth-lote3-bar-fill {
     transition-duration: 0.01ms !important;
   }
 }

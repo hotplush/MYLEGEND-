@@ -19,6 +19,8 @@
  * 5. Voice Count Management (limite de 14 vozes simultâneas) + Pause limpo + Haptics ON/OFF.
  */
 
+import { saveManager } from '../engine/saveManager';
+
 const PENTATONIC_HZ = [
   523.25, // C5
   587.33, // D5
@@ -50,17 +52,44 @@ const BGM_CLIMAX_LEAD = [
 
 const MAX_ACTIVE_VOICES = 14;
 
+const EXTERNAL_BGM_TRACKS = ['menu', 'gothic_castle', 'gothic_jungle', 'gothic_oasis'] as const;
+const EXTERNAL_SFX_KEYS = [
+  'hit_light',
+  'hit_heavy',
+  'hit_finisher',
+  'parry',
+  'guard_crush',
+  'ko',
+  'charge_release',
+] as const;
+
+interface ActiveExternalBgm {
+  key: string;
+  source: AudioBufferSourceNode;
+  gain: GainNode;
+}
+
 class VisceralSoundEngine {
   private ctx: AudioContext | null = null;
   private masterComp: DynamicsCompressorNode | null = null;
   private sfxBus: GainNode | null = null;
   private bgmBus: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
-  private sampleCache = new Map<string, AudioBuffer>();
 
-  private sfxMuted = false;
-  private bgmEnabled = true;
-  private hapticsEnabled = true;
+  private sampleCache = new Map<string, AudioBuffer>();
+  private bgmBufferCache = new Map<string, AudioBuffer>();
+  private probedUrls = new Set<string>();
+  private externalAssetsBootstrapped = false;
+
+  private activeExternalBgm: ActiveExternalBgm | null = null;
+  private menuBgmWanted = false;
+
+  private sfxMuted: boolean;
+  private bgmEnabled: boolean;
+  private hapticsEnabled: boolean;
+  private bgmVolume: number;
+  private sfxVolume: number;
+
   private paused = false;
   private musicIntensity: 0 | 1 | 2 = 0;
   private bgmBiome: string = 'gothic_castle';
@@ -71,6 +100,15 @@ class VisceralSoundEngine {
   private bgmTimer: number | null = null;
   private bgmStep = 0;
   private bgmPlaying = false;
+
+  constructor() {
+    const prefs = saveManager.getSave().preferences;
+    this.sfxMuted = prefs.sfxMuted;
+    this.bgmEnabled = prefs.bgmEnabled;
+    this.hapticsEnabled = prefs.hapticsEnabled;
+    this.bgmVolume = prefs.bgmVolume;
+    this.sfxVolume = prefs.sfxVolume;
+  }
 
   private ensureContext(): AudioContext | null {
     if (!this.ctx && typeof window !== 'undefined') {
@@ -98,19 +136,23 @@ class VisceralSoundEngine {
         shaper.oversample = 'none';
 
         const sfxBus = ctx.createGain();
-        sfxBus.gain.value = 0.92;
+        sfxBus.gain.value = this.sfxMuted ? 0 : this.sfxVolume;
         sfxBus.connect(shaper);
         shaper.connect(comp);
         this.sfxBus = sfxBus;
 
         const bgmBus = ctx.createGain();
-        bgmBus.gain.value = 0.78;
+        bgmBus.gain.value = this.bgmEnabled ? this.bgmVolume : 0;
         bgmBus.connect(comp);
         this.bgmBus = bgmBus;
       }
     }
     if (this.ctx && this.ctx.state === 'suspended' && !this.paused) {
       void this.ctx.resume().catch(() => {});
+    }
+    if (this.ctx && !this.externalAssetsBootstrapped) {
+      this.externalAssetsBootstrapped = true;
+      void this.preloadHybridAudioAssets();
     }
     return this.ctx;
   }
@@ -171,31 +213,155 @@ class VisceralSoundEngine {
   }
 
   /**
-   * Sidechain Bus Ducking: atenua suavemente a BGM durante impactos pesados, Ultimates e K.O.
+   * Sidechain Bus Ducking: atenua suavemente a BGM (procedural OU .mp3/.ogg) durante golpes pesados e K.O.
    */
   public duckBgm(targetLevel = 0.28, holdSec = 0.12, releaseSec = 0.34): void {
     const ctx = this.ctx;
     const bus = this.bgmBus;
-    if (!ctx || !bus) return;
+    if (!ctx || !bus || !this.bgmEnabled) return;
+    const baseVol = Math.max(0.001, this.bgmVolume);
+    const duckVol = Math.min(baseVol, baseVol * Math.max(0.08, targetLevel));
     const now = ctx.currentTime;
     bus.gain.cancelScheduledValues(now);
     bus.gain.setValueAtTime(bus.gain.value, now);
-    bus.gain.linearRampToValueAtTime(targetLevel, now + 0.018);
-    bus.gain.setValueAtTime(targetLevel, now + 0.018 + holdSec);
-    bus.gain.linearRampToValueAtTime(0.78, now + 0.018 + holdSec + releaseSec);
+    bus.gain.linearRampToValueAtTime(duckVol, now + 0.018);
+    bus.gain.setValueAtTime(duckVol, now + 0.018 + holdSec);
+    bus.gain.linearRampToValueAtTime(baseVol, now + 0.018 + holdSec + releaseSec);
+  }
+
+  /**
+   * Carregamento híbrido seguro de AudioBuffer (.ogg / .mp3) com proteção contra HTML fallback do SPA
+   */
+  private async fetchAndDecodeAudio(url: string): Promise<AudioBuffer | null> {
+    if (this.probedUrls.has(url)) return null;
+    this.probedUrls.add(url);
+    const ctx = this.ctx;
+    if (!ctx || typeof fetch !== 'function') return null;
+
+    try {
+      const resp = await fetch(url);
+      if (!resp.ok) return null;
+      const ct = (resp.headers.get('content-type') ?? '').toLowerCase();
+      if (ct.includes('text/html') || ct.includes('application/json') || ct.includes('text/plain')) {
+        return null;
+      }
+      const arr = await resp.arrayBuffer();
+      if (arr.byteLength < 128) return null;
+      return await ctx.decodeAudioData(arr);
+    } catch {
+      return null;
+    }
   }
 
   public async loadSample(key: string, url: string): Promise<void> {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    try {
-      const resp = await fetch(url);
-      if (!resp.ok) return;
-      const arr = await resp.arrayBuffer();
-      const decoded = await ctx.decodeAudioData(arr);
+    this.ensureContext();
+    const decoded = await this.fetchAndDecodeAudio(url);
+    if (decoded) {
       this.sampleCache.set(key, decoded);
+    }
+  }
+
+  private async loadHybridKey(
+    folder: 'bgm' | 'sfx',
+    key: string
+  ): Promise<AudioBuffer | null> {
+    const cache = folder === 'bgm' ? this.bgmBufferCache : this.sampleCache;
+    const existing = cache.get(key);
+    if (existing) return existing;
+
+    for (const ext of ['ogg', 'mp3'] as const) {
+      const url = `./audio/${folder}/${key}.${ext}`;
+      const decoded = await this.fetchAndDecodeAudio(url);
+      if (decoded) {
+        cache.set(key, decoded);
+        return decoded;
+      }
+    }
+    return null;
+  }
+
+  private async preloadHybridAudioAssets(): Promise<void> {
+    // Pré-carrega em segundo plano sem bloquear o frame inicial nem o sintetizador zero-latência
+    const bgmPromises = EXTERNAL_BGM_TRACKS.map(async (track) => {
+      const buf = await this.loadHybridKey('bgm', track);
+      if (!buf) return;
+      if (this.paused || !this.bgmEnabled) return;
+      if (this.bgmPlaying && this.resolveBgmTrackKey(this.bgmBiome) === track) {
+        this.crossfadeToExternalBgm(track, 0.55);
+      } else if (!this.bgmPlaying && this.menuBgmWanted && track === 'menu') {
+        this.crossfadeToExternalBgm('menu', 0.6);
+      }
+    });
+
+    const sfxPromises = EXTERNAL_SFX_KEYS.map((key) => this.loadHybridKey('sfx', key));
+    await Promise.allSettled([...bgmPromises, ...sfxPromises]);
+  }
+
+  private resolveBgmTrackKey(biome: string): string {
+    if (biome === 'gothic_jungle' || biome === 'crystal_cavern') return 'gothic_jungle';
+    if (biome === 'gothic_oasis') return 'gothic_oasis';
+    return 'gothic_castle';
+  }
+
+  private crossfadeToExternalBgm(trackKey: string, fadeSec = 0.5): boolean {
+    const ctx = this.ctx;
+    const bus = this.bgmBus;
+    const buffer = this.bgmBufferCache.get(trackKey);
+    if (!ctx || !bus || !buffer || !this.bgmEnabled || this.paused) return false;
+
+    if (this.activeExternalBgm?.key === trackKey) return true;
+
+    const now = ctx.currentTime;
+    // Fade-out suave da faixa anterior (crossfade sem cliques)
+    if (this.activeExternalBgm) {
+      const old = this.activeExternalBgm;
+      this.activeExternalBgm = null;
+      try {
+        old.gain.gain.cancelScheduledValues(now);
+        old.gain.gain.setValueAtTime(old.gain.gain.value, now);
+        old.gain.gain.linearRampToValueAtTime(0.0001, now + fadeSec);
+        old.source.stop(now + fadeSec + 0.05);
+      } catch {
+        // Ignora fonte já encerrada
+      }
+    }
+
+    // Silencia o sequenciador procedural quando há faixa externa real tocando
+    this.stopProceduralBgmInterval();
+
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+
+    const trackGain = ctx.createGain();
+    trackGain.gain.setValueAtTime(0.0001, now);
+    trackGain.gain.linearRampToValueAtTime(1.0, now + fadeSec);
+
+    source.connect(trackGain);
+    trackGain.connect(bus);
+    source.start(now);
+
+    this.activeExternalBgm = { key: trackKey, source, gain: trackGain };
+    return true;
+  }
+
+  private stopExternalBgm(fadeSec = 0.2): void {
+    const ctx = this.ctx;
+    const current = this.activeExternalBgm;
+    if (!current) return;
+    this.activeExternalBgm = null;
+    try {
+      if (ctx) {
+        const now = ctx.currentTime;
+        current.gain.gain.cancelScheduledValues(now);
+        current.gain.gain.setValueAtTime(current.gain.gain.value, now);
+        current.gain.gain.linearRampToValueAtTime(0.0001, now + fadeSec);
+        current.source.stop(now + fadeSec + 0.04);
+      } else {
+        current.source.stop();
+      }
     } catch {
-      // Fallback silencioso para síntese multicamada
+      // Ignora fonte já parada
     }
   }
 
@@ -221,12 +387,42 @@ class VisceralSoundEngine {
     return true;
   }
 
+  public getBgmVolume(): number {
+    return this.bgmVolume;
+  }
+
+  public setBgmVolume(vol: number): number {
+    this.bgmVolume = Math.max(0, Math.min(1, vol));
+    if (this.bgmBus && this.ctx && this.bgmEnabled) {
+      this.bgmBus.gain.setValueAtTime(this.bgmVolume, this.ctx.currentTime);
+    }
+    saveManager.updatePreferences({ bgmVolume: this.bgmVolume });
+    return this.bgmVolume;
+  }
+
+  public getSfxVolume(): number {
+    return this.sfxVolume;
+  }
+
+  public setSfxVolume(vol: number): number {
+    this.sfxVolume = Math.max(0, Math.min(1, vol));
+    if (this.sfxBus && this.ctx && !this.sfxMuted) {
+      this.sfxBus.gain.setValueAtTime(this.sfxVolume, this.ctx.currentTime);
+    }
+    saveManager.updatePreferences({ sfxVolume: this.sfxVolume });
+    return this.sfxVolume;
+  }
+
   public isMuted(): boolean {
     return this.sfxMuted;
   }
 
   public toggleMute(): boolean {
     this.sfxMuted = !this.sfxMuted;
+    if (this.sfxBus && this.ctx) {
+      this.sfxBus.gain.setValueAtTime(this.sfxMuted ? 0 : this.sfxVolume, this.ctx.currentTime);
+    }
+    saveManager.updatePreferences({ sfxMuted: this.sfxMuted });
     return this.sfxMuted;
   }
 
@@ -236,10 +432,16 @@ class VisceralSoundEngine {
 
   public toggleBgm(): boolean {
     this.bgmEnabled = !this.bgmEnabled;
+    if (this.bgmBus && this.ctx) {
+      this.bgmBus.gain.setValueAtTime(this.bgmEnabled ? this.bgmVolume : 0, this.ctx.currentTime);
+    }
+    saveManager.updatePreferences({ bgmEnabled: this.bgmEnabled });
     if (!this.bgmEnabled) {
       this.stopBattleBgm();
     } else if (this.bgmPlaying && !this.paused) {
       this.startBgmLoop();
+    } else if (this.menuBgmWanted && !this.paused) {
+      this.crossfadeToExternalBgm('menu', 0.45);
     }
     return this.bgmEnabled;
   }
@@ -250,6 +452,7 @@ class VisceralSoundEngine {
 
   public toggleHaptics(): boolean {
     this.hapticsEnabled = !this.hapticsEnabled;
+    saveManager.updatePreferences({ hapticsEnabled: this.hapticsEnabled });
     if (this.hapticsEnabled) this.vibrate(10);
     return this.hapticsEnabled;
   }
@@ -279,22 +482,51 @@ class VisceralSoundEngine {
     }
   }
 
+  public startMenuBgm(): void {
+    this.menuBgmWanted = true;
+    if (!this.bgmEnabled || this.paused || this.bgmPlaying) return;
+    this.ensureContext();
+    if (this.bgmBufferCache.has('menu')) {
+      this.crossfadeToExternalBgm('menu', 0.6);
+    }
+  }
+
+  public stopMenuBgm(): void {
+    this.menuBgmWanted = false;
+    if (this.activeExternalBgm?.key === 'menu') {
+      this.stopExternalBgm(0.35);
+    }
+  }
+
   public startBattleBgm(): void {
+    this.menuBgmWanted = false;
     this.bgmPlaying = true;
     this.musicIntensity = 0;
     if (!this.bgmEnabled || this.paused) return;
+    this.ensureContext();
     this.startBgmLoop();
   }
 
-  public stopBattleBgm(): void {
+  private stopProceduralBgmInterval(): void {
     if (this.bgmTimer !== null) {
       window.clearInterval(this.bgmTimer);
       this.bgmTimer = null;
     }
   }
 
+  public stopBattleBgm(): void {
+    this.stopProceduralBgmInterval();
+    this.stopExternalBgm(0.22);
+  }
+
   public setBiomeTheme(theme: string): void {
     this.bgmBiome = theme;
+    if (this.bgmPlaying && this.bgmEnabled && !this.paused) {
+      const targetKey = this.resolveBgmTrackKey(theme);
+      if (this.bgmBufferCache.has(targetKey)) {
+        this.crossfadeToExternalBgm(targetKey, 0.65);
+      }
+    }
   }
 
   public endBattleBgm(): void {
@@ -304,12 +536,17 @@ class VisceralSoundEngine {
   }
 
   /**
-   * Trilha Sonora Adaptativa Vertical (3 camadas dinâmicas em 130 BPM + variação por bioma)
+   * Trilha Sonora Híbrida: usa AudioBuffer externo (.ogg/.mp3) com crossfade quando presente
+   * ou cai imediatamente no sequenciador 32-bit adaptativo vertical (zero-latência!)
    */
   private startBgmLoop(): void {
+    const targetTrack = this.resolveBgmTrackKey(this.bgmBiome);
+    if (this.bgmBufferCache.has(targetTrack) && this.crossfadeToExternalBgm(targetTrack, 0.55)) {
+      return;
+    }
     if (this.bgmTimer !== null || typeof window === 'undefined') return;
     this.bgmTimer = window.setInterval(() => {
-      if (!this.bgmEnabled || this.sfxMuted || this.paused) return;
+      if (!this.bgmEnabled || this.sfxMuted || this.paused || this.activeExternalBgm) return;
       const ctx = this.ctx;
       const dest = this.bgmBus ?? ctx?.destination;
       if (!ctx || !dest || ctx.state !== 'running') return;
@@ -901,25 +1138,74 @@ class VisceralSoundEngine {
     });
   }
 
+  /**
+   * Camada cirúrgica de impacto tátil: Sub-Bass mono limpo (55–90 Hz) + Transiente nítido (3.4–4.8 kHz)
+   * Calibrado para o DynamicsCompressorNode e alto-falantes de tablet sem distorção.
+   */
+  private playSubSnapLayer(
+    ctx: AudioContext,
+    now: number,
+    subStartHz: number,
+    subEndHz: number,
+    subGainPeak: number,
+    subDur: number,
+    snapFreq: number,
+    snapGainPeak: number,
+    pan: number
+  ): void {
+    const monoDest = this.sfxBus ?? ctx.destination;
+    const panOut = this.createPanNode(ctx, pan);
+
+    const sub = ctx.createOscillator();
+    const sg = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(Math.min(95, Math.max(55, subStartHz)), now);
+    sub.frequency.exponentialRampToValueAtTime(Math.max(48, Math.min(82, subEndHz)), now + subDur);
+    sg.gain.setValueAtTime(subGainPeak, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + subDur + 0.02);
+    sub.connect(sg);
+    sg.connect(monoDest);
+    sub.start(now);
+    sub.stop(now + subDur + 0.03);
+
+    const crack = ctx.createBufferSource();
+    crack.buffer = this.getNoiseBuffer(ctx);
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(snapFreq, now);
+    const cg = ctx.createGain();
+    cg.gain.setValueAtTime(snapGainPeak, now);
+    cg.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
+    crack.connect(hp);
+    hp.connect(cg);
+    cg.connect(panOut);
+    crack.start(now);
+    crack.stop(now + 0.032);
+  }
+
   public playKo(victory: boolean): void {
     this.vibrate([25, 30, 45]);
     this.duckBgm(0.12, 0.5, 0.65);
+    if (this.tryPlaySample('ko', 0.56, 0.02, 0)) return;
     if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
     const dest = this.sfxBus ?? ctx.destination;
 
+    // Impacto Sub-Bass 88Hz -> 55Hz + Estalo seco de K.O.
+    this.playSubSnapLayer(ctx, now, 88, 55, 0.34, 0.42, 3400, 0.28, 0);
+
     const drop = ctx.createOscillator();
     const dropG = ctx.createGain();
     drop.type = 'sine';
-    drop.frequency.setValueAtTime(124, now);
-    drop.frequency.exponentialRampToValueAtTime(24, now + 0.52);
-    dropG.gain.setValueAtTime(0.36, now);
+    drop.frequency.setValueAtTime(118, now + 0.02);
+    drop.frequency.exponentialRampToValueAtTime(52, now + 0.52);
+    dropG.gain.setValueAtTime(0.24, now + 0.02);
     dropG.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
     drop.connect(dropG);
     dropG.connect(dest);
-    drop.start(now);
+    drop.start(now + 0.02);
     drop.stop(now + 0.6);
 
     const seq = victory ? [523.25, 659.25, 783.99, 1046.5] : [293.66, 246.94, 196, 130.81];
@@ -982,28 +1268,29 @@ class VisceralSoundEngine {
   }
 
   /**
-   * Disparo pesado do Golpe Carregado (Socão / Quebra-Guarda)
+   * Disparo pesado do Golpe Carregado (Socão / Quebra-Guarda) + Sub-Bass 55-90Hz + Estalo
    */
   public playChargedRelease(maxLevel: boolean, pan = 0): void {
     this.vibrate(maxLevel ? [18, 16, 30] : 16);
     this.duckBgm(maxLevel ? 0.22 : 0.38, 0.12, 0.3);
+    if (this.tryPlaySample('charge_release', maxLevel ? 0.56 : 0.44, 0.05, pan)) return;
     if (this.sfxMuted || !this.claimVoice(0.32, true)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
     const out = this.createPanNode(ctx, pan);
 
-    const sub = ctx.createOscillator();
-    const sg = ctx.createGain();
-    sub.type = 'sine';
-    sub.frequency.setValueAtTime(maxLevel ? 132 : 104, now);
-    sub.frequency.exponentialRampToValueAtTime(30, now + 0.28);
-    sg.gain.setValueAtTime(maxLevel ? 0.34 : 0.24, now);
-    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-    sub.connect(sg);
-    sg.connect(this.sfxBus ?? ctx.destination);
-    sub.start(now);
-    sub.stop(now + 0.31);
+    this.playSubSnapLayer(
+      ctx,
+      now,
+      maxLevel ? 90 : 82,
+      maxLevel ? 55 : 58,
+      maxLevel ? 0.34 : 0.25,
+      maxLevel ? 0.28 : 0.22,
+      maxLevel ? 3800 : 3200,
+      maxLevel ? 0.28 : 0.2,
+      pan
+    );
 
     const src = ctx.createBufferSource();
     src.buffer = this.getNoiseBuffer(ctx);
@@ -1013,7 +1300,7 @@ class VisceralSoundEngine {
     bp.frequency.exponentialRampToValueAtTime(160, now + 0.22);
     bp.Q.value = 1.4;
     const ng = ctx.createGain();
-    ng.gain.setValueAtTime(maxLevel ? 0.28 : 0.2, now);
+    ng.gain.setValueAtTime(maxLevel ? 0.26 : 0.19, now);
     ng.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
     src.connect(bp);
     bp.connect(ng);
@@ -1051,16 +1338,19 @@ class VisceralSoundEngine {
   }
 
   /**
-   * PARRY PERFEITO! Sino FM metálico agudo + contra-ataque aberto + ducking na BGM
+   * PARRY PERFEITO! Sino FM metálico agudo + Sub-Bass 86->58Hz + Transiente 4.4kHz + ducking
    */
   public playParry(pan = 0): void {
     this.vibrate([14, 18, 26]);
     this.duckBgm(0.18, 0.2, 0.34);
+    if (this.tryPlaySample('parry', 0.52, 0.04, pan)) return;
     if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
     const out = this.createPanNode(ctx, pan);
+
+    this.playSubSnapLayer(ctx, now, 86, 58, 0.25, 0.16, 4400, 0.26, pan);
 
     [1174.66, 1760.0, 2349.32].forEach((freq, idx) => {
       const osc = ctx.createOscillator();
@@ -1075,18 +1365,38 @@ class VisceralSoundEngine {
       osc.start(t);
       osc.stop(t + 0.3);
     });
+  }
 
-    const sub = ctx.createOscillator();
-    const sg = ctx.createGain();
-    sub.type = 'sine';
-    sub.frequency.setValueAtTime(140, now);
-    sub.frequency.exponentialRampToValueAtTime(42, now + 0.16);
-    sg.gain.setValueAtTime(0.24, now);
-    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-    sub.connect(sg);
-    sg.connect(this.sfxBus ?? ctx.destination);
-    sub.start(now);
-    sub.stop(now + 0.19);
+  /**
+   * GUARD CRUSH! Quebra de Guarda com estilhaço cristalino + Sub-Bass 88->55Hz + Transiente seco
+   */
+  public playGuardCrush(pan = 0): void {
+    this.vibrate([22, 18, 36]);
+    this.duckBgm(0.16, 0.22, 0.38);
+    if (this.tryPlaySample('guard_crush', 0.55, 0.04, pan)) return;
+    if (this.sfxMuted || !this.claimVoice(0.36, true)) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const out = this.createPanNode(ctx, pan);
+
+    this.playSubSnapLayer(ctx, now, 88, 55, 0.34, 0.28, 3700, 0.3, pan);
+
+    // Estilhaço descendente de escudo/cristal quebrando
+    [1760.0, 1396.91, 987.77, 659.25].forEach((f, i) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = i % 2 === 0 ? 'sawtooth' : 'triangle';
+      const t = now + i * 0.022;
+      o.frequency.setValueAtTime(f, t);
+      o.frequency.exponentialRampToValueAtTime(f * 0.62, t + 0.16);
+      g.gain.setValueAtTime(0.12, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      o.connect(g);
+      g.connect(out);
+      o.start(t);
+      o.stop(t + 0.2);
+    });
   }
 
   public playCrystalBreak(pan = 0): void {

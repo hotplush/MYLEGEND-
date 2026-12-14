@@ -1,17 +1,8 @@
-import type { ControlSettings, InputDeviceType } from '../types/game';
+import type { ControlSettings, InputDeviceType, SavedGamepadMap } from '../types/game';
 import { soundEngine } from '../audio/soundEngine';
+import { saveManager } from './saveManager';
 
-export interface GamepadButtonMap {
-  attack: number[];
-  special1: number[];
-  special2: number[];
-  special3: number[];
-  dash: number[];
-  block: number[];
-  throwBtn: number[];
-  jump: number[];
-  pause: number[];
-}
+export type GamepadButtonMap = SavedGamepadMap;
 
 export interface GamepadCombatFrame {
   connected: boolean;
@@ -80,39 +71,6 @@ interface PrevPadState {
   pause: boolean;
 }
 
-const SETTINGS_STORAGE_KEY = 'esoteric_battle_controls_v1';
-
-const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
-  touchScale: 'md',
-  touchOpacity: 0.9,
-  flipTouchSides: false,
-  touchVisibility: 'auto',
-};
-
-/**
- * Mapeamento padrão intuitivo para jogos de luta (Xbox / PlayStation / Bluetooth Android):
- * - Ataque Básico/Carregado: X / Quadrado (btn 2)
- * - Skill 1: Y / Triângulo (btn 3)
- * - Skill 2: B / Bola (btn 1)
- * - Ultimate: R1 / RB (btn 5)
- * - Dash: L1 / LB (btn 4) ou A / Cruz (btn 0)
- * - Defesa/Parry: L2 / LT (btn 6)
- * - Agarrão (Throw): R2 / RT (btn 7) ou Frente + X em curta distância
- * - Pulo: D-Pad Cima (btn 12) ou Analógico Esquerdo para cima
- * - Pause: Start / Options (btn 9)
- */
-const DEFAULT_GAMEPAD_MAP: GamepadButtonMap = {
-  attack: [2],
-  special1: [3],
-  special2: [1],
-  special3: [5],
-  dash: [4, 0],
-  block: [6],
-  throwBtn: [7],
-  jump: [12],
-  pause: [9],
-};
-
 function makeEmptyPrev(): PrevPadState {
   return {
     jump: false,
@@ -132,39 +90,11 @@ function loadInitialDevice(): InputDeviceType {
   return hasTouch ? 'touch' : 'keyboard';
 }
 
-function loadStoredSettings(): ControlSettings {
-  if (typeof window === 'undefined') return { ...DEFAULT_CONTROL_SETTINGS };
-  try {
-    const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_CONTROL_SETTINGS };
-    const parsed = JSON.parse(raw) as Partial<ControlSettings>;
-    return {
-      touchScale:
-        parsed.touchScale === 'sm' || parsed.touchScale === 'md' || parsed.touchScale === 'lg'
-          ? parsed.touchScale
-          : DEFAULT_CONTROL_SETTINGS.touchScale,
-      touchOpacity:
-        typeof parsed.touchOpacity === 'number'
-          ? Math.max(0.3, Math.min(1, parsed.touchOpacity))
-          : DEFAULT_CONTROL_SETTINGS.touchOpacity,
-      flipTouchSides: Boolean(parsed.flipTouchSides),
-      touchVisibility:
-        parsed.touchVisibility === 'auto' ||
-        parsed.touchVisibility === 'show' ||
-        parsed.touchVisibility === 'hide'
-          ? parsed.touchVisibility
-          : DEFAULT_CONTROL_SETTINGS.touchVisibility,
-    };
-  } catch {
-    return { ...DEFAULT_CONTROL_SETTINGS };
-  }
-}
-
 class UnifiedInputManager {
   private activeDevice: InputDeviceType = loadInitialDevice();
-  private settings: ControlSettings = loadStoredSettings();
+  private settings: ControlSettings = { ...saveManager.getSave().preferences.controlSettings };
   private deadzone = 0.22;
-  private gamepadMap: GamepadButtonMap = { ...DEFAULT_GAMEPAD_MAP };
+  private gamepadMap: GamepadButtonMap = { ...saveManager.getSave().preferences.gamepadMap };
 
   private deviceListeners = new Set<(dev: InputDeviceType) => void>();
   private settingsListeners = new Set<(cfg: ControlSettings) => void>();
@@ -234,21 +164,7 @@ class UnifiedInputManager {
   }
 
   public updateSettings(patch: Partial<ControlSettings>): ControlSettings {
-    this.settings = {
-      ...this.settings,
-      ...patch,
-      touchOpacity:
-        patch.touchOpacity !== undefined
-          ? Math.max(0.3, Math.min(1, patch.touchOpacity))
-          : this.settings.touchOpacity,
-    };
-    if (typeof window !== 'undefined') {
-      try {
-        window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(this.settings));
-      } catch {
-        // Ignore storage quota errors in restricted webviews
-      }
-    }
+    this.settings = saveManager.updateControlSettings(patch);
     for (const cb of this.settingsListeners) {
       cb(this.settings);
     }
@@ -275,7 +191,7 @@ class UnifiedInputManager {
   }
 
   public setGamepadMapping(patch: Partial<GamepadButtonMap>): void {
-    this.gamepadMap = { ...this.gamepadMap, ...patch };
+    this.gamepadMap = saveManager.updateGamepadMap(patch);
   }
 
   public getHints(device: InputDeviceType = this.activeDevice): DeviceHints {

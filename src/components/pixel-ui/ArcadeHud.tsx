@@ -25,6 +25,9 @@ interface ArcadeHudProps {
   activeDevice: InputDeviceType;
   controlSettings: ControlSettings;
   isPaused: boolean;
+  tutorialStepIndex?: number | null;
+  onAdvanceTutorial?: () => void;
+  onDismissTutorial?: () => void;
   onTogglePause: () => void;
   onMoveP1: (dir: number) => void;
   onActionP1: (
@@ -46,6 +49,9 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
   activeDevice,
   controlSettings,
   isPaused,
+  tutorialStepIndex = null,
+  onAdvanceTutorial,
+  onDismissTutorial,
   onTogglePause,
   onMoveP1,
   onActionP1,
@@ -64,6 +70,30 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
 
   const hints = inputManager.getHints(activeDevice);
   const spHints: [string, string, string] = [hints.sp1, hints.sp2, hints.sp3];
+
+  const tutorialSteps = [
+    {
+      title: '1/4 · COMBO & DASH CANCEL',
+      body: `Acerte 3x [${hints.attack}] e cancele no meio com [${hints.dash}]!`,
+    },
+    {
+      title: '2/4 · GOLPE CARREGADO (SUPER ARMOR)',
+      body: `Segure [${hints.attack}] até brilhar dourado e solte para quebrar guarda!`,
+    },
+    {
+      title: '3/4 · PARRY CIANO PERFEITO',
+      body: `Aperte [${hints.block}] no momento exato do impacto (+15 Guarda & Stun)!`,
+    },
+    {
+      title: '4/4 · AGARRÃO & ESPECIAIS',
+      body: `Quebre defesa com [${hints.throwKey}] de perto ou use [${hints.sp1} / ${hints.sp2} / ${hints.sp3}]!`,
+    },
+  ];
+  const activeTutorialStep =
+    tutorialStepIndex !== null && tutorialStepIndex >= 0 && tutorialStepIndex < tutorialSteps.length
+      ? tutorialSteps[tutorialStepIndex]
+      : null;
+
   const showTouchControls =
     controlSettings.touchVisibility === 'show'
       ? true
@@ -193,6 +223,55 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           </div>
         )}
       </div>
+
+      {/* MICRO-TUTORIAL CONTEXTUAL COMPACTO (Primeira Partida ou Guia de Combate no Pause) */}
+      {activeTutorialStep && !isPaused && !snapshot.outcome && !snapshot.horde.pendingUpgrade && (
+        <div className="hud-tutorial-toast" role="status" aria-live="polite">
+          <div className="hud-tutorial-copy">
+            <div className="hud-tutorial-head">
+              <GothicGem color="gold" size={10} />
+              <span className="font-arcade hud-tutorial-title">{activeTutorialStep.title}</span>
+              <span className="hud-tutorial-dots" aria-hidden="true">
+                {tutorialSteps.map((_, idx) => (
+                  <span
+                    key={idx}
+                    className={`hud-tut-dot ${
+                      tutorialStepIndex !== null && idx < tutorialStepIndex
+                        ? 'is-done'
+                        : idx === tutorialStepIndex
+                          ? 'is-now'
+                          : ''
+                    }`}
+                  />
+                ))}
+              </span>
+            </div>
+            <div className="font-pixel hud-tutorial-body">{activeTutorialStep.body}</div>
+          </div>
+          <div className="hud-tutorial-actions">
+            <button
+              type="button"
+              className="hud-tiny-btn is-tut-next"
+              onClick={() => {
+                soundEngine.playUiClick();
+                onAdvanceTutorial?.();
+              }}
+            >
+              {tutorialStepIndex === tutorialSteps.length - 1 ? 'OK ✓' : 'PRÓX ▶'}
+            </button>
+            <button
+              type="button"
+              className="hud-tiny-btn is-tut-skip"
+              onClick={() => {
+                soundEngine.playUiClick();
+                onDismissTutorial?.();
+              }}
+            >
+              PULAR ✕
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* BARRA SANDBOX DE TREINO RÁPIDO (TEST_ARENA) */}
       {snapshot.mode === 'training' && snapshot.training && !isPaused && (

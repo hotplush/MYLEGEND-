@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { GameMode, InputDeviceType } from '../types/game';
+import type { GameMode, InputDeviceType, SaveDataV1 } from '../types/game';
 import {
   GROUND_Y,
   LOGICAL_HEIGHT,
@@ -8,10 +8,12 @@ import {
 } from '../renderer/pixelArenaRenderer';
 import { spriteNormalizer } from '../engine/spriteNormalizer';
 import { inputManager } from '../engine/inputManager';
+import { saveManager } from '../engine/saveManager';
 import { soundEngine } from '../audio/soundEngine';
 import {
   GothicBannerCrest,
   GothicDivider,
+  GothicGem,
   GothicHexButton,
   GothicPanel,
   GothicPixelIcon,
@@ -27,6 +29,7 @@ const MENU_MODES: GameMode[] = ['horde', 'fight', 'training'];
  * Menu Inicial Esculpido Gothic-Futuristic 32-Bit:
  * - Fundo vivo Castelo do Crepúsculo com os 3 lutadores jogáveis respirando em idle 7 FPS
  * - Banner Superior com Aglomerado de Cristais Ametista (`GothicBannerCrest`)
+ * - Painel discreto de Recordes / Progresso persistido (`saveManager`)
  * - Navegação completa por Touch, Teclado e Gamepad (D-Pad / Analógico / A / Start)
  */
 export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
@@ -35,11 +38,21 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
   const [activeDevice, setActiveDevice] = useState<InputDeviceType>(() =>
     inputManager.getActiveDevice()
   );
+  const [saveData, setSaveData] = useState<SaveDataV1>(() => saveManager.getSave());
 
-  useEffect(() => inputManager.subscribeDevice(setActiveDevice), []);
+  useEffect(() => {
+    const unsubDev = inputManager.subscribeDevice(setActiveDevice);
+    const unsubSave = saveManager.subscribe(setSaveData);
+    return () => {
+      unsubDev();
+      unsubSave();
+      soundEngine.stopMenuBgm();
+    };
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      soundEngine.startMenuBgm();
       if (e.code === 'ArrowUp' || e.code === 'KeyW') {
         e.preventDefault();
         soundEngine.playUiClick();
@@ -56,6 +69,7 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
     };
     window.addEventListener('keydown', onKeyDown);
     const unsubPad = inputManager.subscribeMenuGamepad((act) => {
+      soundEngine.startMenuBgm();
       if (act === 'up') {
         soundEngine.playUiClick();
         setFocusIdx((i) => (i - 1 + MENU_MODES.length) % MENU_MODES.length);
@@ -147,6 +161,10 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
   }, []);
 
   const hints = inputManager.getHints(activeDevice);
+  const bestOverallCombo = Object.values(saveData.characterStats).reduce(
+    (max, st) => Math.max(max, st.bestCombo),
+    0
+  );
 
   return (
     <>
@@ -156,7 +174,7 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
         height={LOGICAL_HEIGHT}
         className="pixel-canvas"
       />
-      <div className="title-overlay">
+      <div className="title-overlay" onPointerDown={() => soundEngine.startMenuBgm()}>
         <div className="title-hero-stack">
           <GothicBannerCrest
             title="ESOTERIC BATTLE"
@@ -207,6 +225,36 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
                 <GothicPixelIcon kind="shield" size={16} />
                 <span>TREINO SANDBOX</span>
               </GothicHexButton>
+
+              {/* Painel discreto de Recordes & Progresso persistido (saveManager v1) */}
+              <div className="title-records-strip" aria-label="Recordes e Progresso">
+                <div className="title-record-cell">
+                  <span className="title-rec-lbl font-pixel">RECORDE HORDA</span>
+                  <span className="title-rec-val font-arcade tabular-nums">
+                    {saveData.hordeHighScore.toLocaleString('pt-BR')} · F{saveData.hordeMaxStage}-O
+                    {saveData.hordeMaxWave}
+                  </span>
+                </div>
+                <div className="title-record-cell">
+                  <span className="title-rec-lbl font-pixel">VITÓRIAS 1x1 · COMBO</span>
+                  <span className="title-rec-val font-arcade tabular-nums">
+                    {saveData.totalFightWins}V · MAX {bestOverallCombo}H
+                  </span>
+                </div>
+                <div className="title-record-cell">
+                  <span className="title-rec-lbl font-pixel">LOTE 03 ASTRAL</span>
+                  <span
+                    className={`title-rec-val font-arcade tabular-nums ${
+                      saveData.lote03Unlocked ? 'is-unlocked' : ''
+                    }`}
+                  >
+                    <GothicGem color={saveData.lote03Unlocked ? 'gold' : 'amethyst'} size={10} />{' '}
+                    {saveData.lote03Unlocked
+                      ? 'LIBERADO!'
+                      : `${Math.min(3, saveData.totalFightWins)}/3 1x1`}
+                  </span>
+                </div>
+              </div>
 
               <GothicDivider />
 

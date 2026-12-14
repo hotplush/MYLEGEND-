@@ -44,7 +44,7 @@ export const EXPANSION_PACKS: ExpansionPackSpec[] = [
     id: 'stellar_ruins',
     code: 'LOTE 03',
     title: 'RUÍNAS ESTELARES',
-    subtitle: 'EM PRODUÇÃO',
+    subtitle: 'EXPANSÃO ASTRAL',
     visualDna: 'Pedra crepuscular dourada + silhuetas astrais e mantos rasgados',
     biomeRule: 'Guardiões antigos da Cidadela sob a Lua Dourada',
     bannerBg: '#4A2B82',
@@ -52,6 +52,13 @@ export const EXPANSION_PACKS: ExpansionPackSpec[] = [
     rowTint: 'rgba(180, 92, 255, 0.18)',
     maxSlots: 5,
     characterIds: [],
+    unlockRequirement: {
+      label: 'VENÇA O MODO HORDA OU ACUMULE 3 VITÓRIAS NO FIGHT 1x1',
+      targetFightWins: 3,
+      orHordeClear: true,
+      rewardSummary: 'LIBERA PALETAS ASTRAIS (ESTELAR & NEBULOSA) PARA AS 5 LENDAS + SELO LOTE 03',
+      unlockedPalettes: ['astral', 'nebula'],
+    },
   },
 ];
 
@@ -61,6 +68,7 @@ export const PALETTE_OPTIONS: Array<{
   swatch: string;
   filterCss: string;
   afterimageOverride?: string;
+  unlockHint?: string;
 }> = [
   {
     id: 'original',
@@ -81,6 +89,22 @@ export const PALETTE_OPTIONS: Array<{
     swatch: '#FFD93D',
     filterCss: 'hue-rotate(-55deg) saturate(1.3) brightness(1.08)',
     afterimageOverride: '#FFD93D',
+  },
+  {
+    id: 'astral',
+    label: 'ESTELAR',
+    swatch: '#C98BFF',
+    filterCss: 'hue-rotate(245deg) saturate(1.38) brightness(1.06)',
+    afterimageOverride: '#C98BFF',
+    unlockHint: '1 vitória 1x1 ou 1.500 pts no Modo Horda',
+  },
+  {
+    id: 'nebula',
+    label: 'NEBULOSA',
+    swatch: '#4DFFF0',
+    filterCss: 'hue-rotate(190deg) contrast(1.12) saturate(1.42)',
+    afterimageOverride: '#4DFFF0',
+    unlockHint: 'Desbloqueie o Lote 03 (Horda ou 3 vitórias 1x1)',
   },
 ];
 

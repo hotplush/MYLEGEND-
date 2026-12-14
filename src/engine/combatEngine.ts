@@ -3,6 +3,7 @@ import type {
   AnimationState,
   ArenaTheme,
   CharacterId,
+  CombatMilestoneEvent,
   CombatSnapshot,
   ComboRank,
   DifficultyLevel,
@@ -31,6 +32,7 @@ import {
 } from '../renderer/pixelArenaRenderer';
 import { PixelVfxSystem, type VfxHitPayload } from './vfxSystem';
 import { inputManager } from './inputManager';
+import { saveManager } from './saveManager';
 import { HORDE_UPGRADES, STAGES, StageManager } from '../modes/stageManager';
 import { FIGHT_BALANCE_RULES, FightBalancer } from '../modes/fightBalancer';
 import { evaluateModularAI } from '../modes/aiProfiles';
@@ -111,6 +113,7 @@ export interface PixelCombatConfig {
   p2Palette: PaletteId;
   onSnapshot: (snap: CombatSnapshot) => void;
   onRequestPause?: () => void;
+  onCombatMilestone?: (event: CombatMilestoneEvent) => void;
 }
 
 function computeComboRank(combo: number): ComboRank {
@@ -845,14 +848,29 @@ export class PixelCombatEngine {
             this.fightBannerTitle = p1Champion ? 'VICTORY!' : 'DEFEAT';
             this.fightBannerSubtitle = `PLACAR FINAL · ${this.p1RoundWins} - ${this.p2RoundWins}`;
             const finalRank = computeComboRank(this.p1MaxCombo);
+            const finalScore = this.p1Score + (p1Champion ? 2500 : 0);
+            const rec = saveManager.recordMatchOutcome({
+              mode: 'fight',
+              charId: this.config.p1Id,
+              victory: p1Champion,
+              score: finalScore,
+              maxCombo: this.p1MaxCombo,
+            });
+            const unlockTag = rec.newlyUnlockedLote03
+              ? ' ★ LOTE 03 & PALETAS ASTRAIS DESBLOQUEADAS!'
+              : rec.newlyUnlockedPalettes.length > 0
+                ? ' ★ PALETA ESTELAR DESBLOQUEADA!'
+                : '';
             this.outcome = {
               victory: p1Champion,
               headline: p1Champion ? 'VICTORY · CAMPEÃO!' : 'DERROTA · K.O.',
-              detail: p1Champion
-                ? `${CHARACTERS_DB[this.config.p1Id].name} VENCEU POR ${this.p1RoundWins}-${this.p2RoundWins} (${Math.round(this.matchSeconds)}s)`
-                : `${CHARACTERS_DB[this.config.p2Id].name} VENCEU POR ${this.p2RoundWins}-${this.p1RoundWins}`,
+              detail:
+                (p1Champion
+                  ? `${CHARACTERS_DB[this.config.p1Id].name} VENCEU POR ${this.p1RoundWins}-${this.p2RoundWins} (${Math.round(this.matchSeconds)}s)`
+                  : `${CHARACTERS_DB[this.config.p2Id].name} VENCEU POR ${this.p2RoundWins}-${this.p1RoundWins}`) +
+                unlockTag,
               rank: finalRank,
-              score: this.p1Score + (p1Champion ? 2500 : 0),
+              score: finalScore,
             };
             this.emitSnapshot();
           } else {
@@ -1252,6 +1270,8 @@ export class PixelCombatEngine {
       this.p1MaxCombo = Math.max(this.p1MaxCombo, this.p1Combo);
       this.p1ComboTimer = 2.1;
       this.p1Score += throwDmg * 2;
+      saveManager.recordCombo(this.p1.characterId, this.p1MaxCombo);
+      this.config.onCombatMilestone?.('throw_or_special');
     } else {
       this.p2Combo += 1;
       this.p2ComboTimer = 2.0;
@@ -1532,6 +1552,7 @@ export class PixelCombatEngine {
     const spec = CHARACTERS_DB[actor.characterId];
     const cdMult = actor.team === 'p1' ? this.p1CooldownBonus : 1.0;
     actor.chargeTime = 0;
+    const wasAttacking = actor.state === 'attack' || actor.state === 'heavy';
     actor.chargeMaxNotified = false;
     actor.isBlocking = false;
     actor.facing = dir;
@@ -1541,6 +1562,9 @@ export class PixelCombatEngine {
     actor.invulnFrames = Math.round(spec.dashDuration * 60) + 4;
     this.setActorState(actor, 'dash', true);
     this.pushAfterimage(actor);
+    if (actor.team === 'p1' && (wasAttacking || this.p1Combo >= 2)) {
+      this.config.onCombatMilestone?.('combo_dash');
+    }
 
     const pan = this.getSpatialPan(actor.x);
     const foes = actor.team === 'p1' ? this.enemies : [this.p1];
@@ -1603,6 +1627,9 @@ export class PixelCombatEngine {
     }
     this.vfx.spawnChargedShockwave(actor, spec.primaryColor, '#FFD966', maxLevel);
     soundEngine.playChargedRelease(maxLevel, this.getSpatialPan(actor.x));
+    if (actor.team === 'p1') {
+      this.config.onCombatMilestone?.('charged_hit');
+    }
   }
 
   private tryStartSpecial(actor: FighterActor, idx: 0 | 1 | 2): boolean {
@@ -1611,6 +1638,9 @@ export class PixelCombatEngine {
     const move = spec.specials[idx];
     const cdMult = actor.team === 'p1' ? this.p1CooldownBonus : 1.0;
     actor.isBlocking = false;
+    if (actor.team === 'p1') {
+      this.config.onCombatMilestone?.('throw_or_special');
+    }
 
     const isOverdrive = actor.energy >= actor.maxEnergy;
     actor.specialCooldowns[idx] = move.cooldown * cdMult * (isOverdrive ? 0.78 : 1.0);
@@ -2127,6 +2157,9 @@ export class PixelCombatEngine {
       this.vfx.spawnDamageNumber(target.x, target.y - 72, 'PARRY! +15', '#54FFE8');
       soundEngine.playParry(this.getSpatialPan(target.x));
       inputManager.rumble('parry', target.team === 'p2' ? 1 : 0);
+      if (target.team === 'p1') {
+        this.config.onCombatMilestone?.('parry');
+      }
       if (attacker && attacker.state !== 'death') {
         this.applyStatus(attacker, 'stun', 0.65);
         this.vfx.spawnDamageNumber(attacker.x, attacker.y - 64, 'ABERTO!', '#FFD966');
@@ -2170,7 +2203,7 @@ export class PixelCombatEngine {
         this.vfx.spawnBurst(target.x, target.y - 34, '#FF3864', '#FFFFFF', 16);
         this.vfx.spawnGroundDecal(target.x, 'crack', 24, '#FF3864');
         this.vfx.spawnDamageNumber(target.x, target.y - 76, 'GUARD CRUSH!', '#FF3864');
-        soundEngine.playCrystalBreak(this.getSpatialPan(target.x));
+        soundEngine.playGuardCrush(this.getSpatialPan(target.x));
         inputManager.rumble('guardBreak', target.team === 'p2' ? 1 : 0);
         return;
       }
@@ -2239,6 +2272,10 @@ export class PixelCombatEngine {
         this.p1ComboTimer = 2.3;
         this.p1Score += resolved.damage * (1 + Math.floor(this.p1Combo / 4));
         currentCombo = this.p1Combo;
+        saveManager.recordCombo(this.p1.characterId, this.p1MaxCombo);
+        if (this.p1Combo >= 3) {
+          this.config.onCombatMilestone?.('combo_dash');
+        }
       } else {
         this.p2Combo += 1;
         this.p2ComboTimer = 2.0;
@@ -2431,6 +2468,11 @@ export class PixelCombatEngine {
         this.vfx.spawnDamageNumber(this.p1.x, -66, `+${heal}`, '#FF4E78');
       }
       soundEngine.playWaveClear();
+      saveManager.recordHordeProgress(
+        this.p1Score,
+        this.stageManager.stageIndex + 1,
+        this.stageManager.waveIndex + 1
+      );
       this.emitSnapshot();
     }
   }
@@ -2475,10 +2517,24 @@ export class PixelCombatEngine {
 
     const finalRank = computeComboRank(this.p1MaxCombo);
     if (this.p1.hp <= 0) {
+      const rec = saveManager.recordMatchOutcome({
+        mode: 'horde',
+        charId: this.config.p1Id,
+        victory: false,
+        score: this.p1Score,
+        maxCombo: this.p1MaxCombo,
+        stageOneBased: this.stageManager.stageIndex + 1,
+        waveOneBased: this.stageManager.waveIndex + 1,
+        hordeCleared: false,
+      });
+      const unlockTag =
+        rec.newlyUnlockedPalettes.length > 0 ? ' ★ PALETA ESTELAR DESBLOQUEADA!' : '';
       this.outcome = {
         victory: false,
         headline: 'GAME OVER',
-        detail: `FASE ${this.stageManager.stageIndex + 1} · ONDA ${this.stageManager.waveIndex + 1} · ${this.stageManager.kills} ABATES`,
+        detail:
+          `FASE ${this.stageManager.stageIndex + 1} · ONDA ${this.stageManager.waveIndex + 1} · ${this.stageManager.kills} ABATES` +
+          unlockTag,
         rank: finalRank,
         score: this.p1Score,
       };
@@ -2487,12 +2543,28 @@ export class PixelCombatEngine {
     }
 
     if (this.config.mode === 'horde' && this.stageManager.allStagesCleared) {
+      const finalScore = this.p1Score + 5000;
+      const rec = saveManager.recordMatchOutcome({
+        mode: 'horde',
+        charId: this.config.p1Id,
+        victory: true,
+        score: finalScore,
+        maxCombo: this.p1MaxCombo,
+        stageOneBased: STAGES.length,
+        waveOneBased: STAGES[STAGES.length - 1]?.waves.length ?? 3,
+        hordeCleared: true,
+      });
+      const unlockTag = rec.newlyUnlockedLote03
+        ? ' ★ LOTE 03 & PALETAS ASTRAIS DESBLOQUEADAS!'
+        : rec.newlyUnlockedPalettes.length > 0
+          ? ' ★ NOVAS PALETAS DESBLOQUEADAS!'
+          : '';
       this.outcome = {
         victory: true,
         headline: 'HORDAS ANIQUILADAS!',
-        detail: `TODAS AS ${STAGES.length} FASES VENCIDAS · ${this.stageManager.kills} ABATES`,
+        detail: `TODAS AS ${STAGES.length} FASES VENCIDAS · ${this.stageManager.kills} ABATES${unlockTag}`,
         rank: finalRank,
-        score: this.p1Score + 5000,
+        score: finalScore,
       };
       this.emitSnapshot();
     }

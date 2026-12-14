@@ -14,6 +14,7 @@ import { SelectScene } from './scenes/SelectScene';
 import { VsScene } from './scenes/VsScene';
 import { CombatScene } from './scenes/CombatScene';
 import { soundEngine } from './audio/soundEngine';
+import { saveManager } from './engine/saveManager';
 
 export const App: React.FC = () => {
   const [scene, setScene] = useState<GameScene>('title');
@@ -25,7 +26,9 @@ export const App: React.FC = () => {
   const [p2Id, setP2Id] = useState<CharacterId>('neon_crab');
   const [p1Palette, setP1Palette] = useState<PaletteId>('original');
   const [p2Palette, setP2Palette] = useState<PaletteId>('original');
-  const [crtEnabled, setCrtEnabled] = useState(true);
+  const [crtEnabled, setCrtEnabled] = useState<boolean>(
+    () => saveManager.getSave().preferences.crtEnabled
+  );
 
   const cycleTrainingFighter = () => {
     const idx = PLAYABLE_CHARACTERS.findIndex((c) => c.id === p1Id);
@@ -41,7 +44,11 @@ export const App: React.FC = () => {
           className={`crt-toggle-btn ${crtEnabled ? 'is-on' : ''}`}
           onClick={() => {
             soundEngine.playUiClick();
-            setCrtEnabled((prev) => !prev);
+            setCrtEnabled((prev) => {
+              const next = !prev;
+              saveManager.updatePreferences({ crtEnabled: next });
+              return next;
+            });
           }}
         >
           CRT: {crtEnabled ? 'ON' : 'OFF'}
