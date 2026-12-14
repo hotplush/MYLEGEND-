@@ -37,6 +37,8 @@ interface CombatSceneProps {
   p2Id: CharacterId;
   p1Palette: PaletteId;
   p2Palette: PaletteId;
+  arcadeIsFinal?: boolean;
+  onArcadeAdvance?: () => void;
   onCycleTrainingFighter?: () => void;
   onExitToSelect: () => void;
   onExitToTitle: () => void;
@@ -141,7 +143,7 @@ function makeInitialSnapshot(
       score: 0,
     },
     p2:
-      mode === 'fight' || mode === 'training'
+      mode === 'fight' || mode === 'arcade' || mode === 'training'
         ? {
             characterId: p2Id,
             name: mode === 'training' ? 'BONECO DE TESTES' : CHARACTERS_DB[p2Id].name,
@@ -157,7 +159,7 @@ function makeInitialSnapshot(
           }
         : undefined,
     fight:
-      mode === 'fight'
+      mode === 'fight' || mode === 'arcade'
         ? {
             roundNumber: 1,
             maxRounds: 3,
@@ -167,20 +169,22 @@ function makeInitialSnapshot(
             bannerTitle: 'ROUND 1',
             bannerSubtitle: 'MELHOR DE 3 · PLACAR 0 - 0',
             bannerTimer: 1.68,
+            perfectRound: false,
           }
         : undefined,
     horde: {
       stageIndex: 0,
-      stageName: 'FASE 1: CIDADELA CREPUSCULAR',
-      totalStages: 3,
+      stageName: mode === 'boss_rush' ? 'DESAFIO I: GUARDIÕES DA MATA' : 'FASE 1: SELVA GÓTICA',
+      totalStages: mode === 'boss_rush' ? 4 : 7,
       waveIndex: 0,
-      totalWaves: 3,
+      totalWaves: mode === 'boss_rush' ? 1 : 3,
       kills: 0,
-      remainingEnemies: 3,
-      bannerText: 'FASE 1 · ONDA 1/3',
+      remainingEnemies: mode === 'boss_rush' ? 2 : 3,
+      bannerText: mode === 'boss_rush' ? 'CHEFE! FASE 1 · ONDA 1/1' : 'FASE 1 · ONDA 1/3',
       bannerTimer: 2,
       pendingUpgrade: false,
       upgradeChoices: [],
+      isBossWave: mode === 'boss_rush',
     },
     training:
       mode === 'training'
@@ -200,6 +204,8 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
   p2Id,
   p1Palette,
   p2Palette,
+  arcadeIsFinal = false,
+  onArcadeAdvance,
   onCycleTrainingFighter,
   onExitToSelect,
   onExitToTitle,
@@ -348,6 +354,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       p2Id,
       p1Palette,
       p2Palette,
+      arcadeIsFinal,
       onSnapshot: setSnapshot,
       onRequestPause: () => {
         soundEngine.playUiClick();
@@ -457,6 +464,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     p2Id,
     p1Palette,
     p2Palette,
+    arcadeIsFinal,
     rematchId,
     togglePause,
     handleCombatMilestone,
@@ -483,10 +491,17 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       }
     };
 
+    const arcadeWinAdvance = Boolean(
+      mode === 'arcade' && snapshot.outcome?.victory && onArcadeAdvance
+    );
     const executeOutcomeAction = (idx: number) => {
       if (idx === 0) {
         soundEngine.playUiConfirm();
-        setRematchId((n) => n + 1);
+        if (arcadeWinAdvance && onArcadeAdvance) {
+          onArcadeAdvance();
+        } else {
+          setRematchId((n) => n + 1);
+        }
       } else if (idx === 1) {
         soundEngine.playUiClick();
         onExitToSelect();
@@ -590,6 +605,8 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
   }, [
     paused,
     snapshot.outcome,
+    mode,
+    onArcadeAdvance,
     pauseFocusIdx,
     outcomeFocusIdx,
     togglePause,
@@ -978,10 +995,18 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                   className={outcomeFocusIdx === 0 ? 'is-nav-focused' : ''}
                   onClick={() => {
                     soundEngine.playUiConfirm();
-                    setRematchId((n) => n + 1);
+                    if (mode === 'arcade' && snapshot.outcome?.victory && onArcadeAdvance) {
+                      onArcadeAdvance();
+                    } else {
+                      setRematchId((n) => n + 1);
+                    }
                   }}
                 >
-                  REVANCHE
+                  {mode === 'arcade' && snapshot.outcome?.victory && onArcadeAdvance
+                    ? arcadeIsFinal
+                      ? 'VER EPÍLOGO'
+                      : 'PRÓXIMA LUTA'
+                    : 'REVANCHE'}
                 </GothicHexButton>
                 <GothicHexButton
                   variant="amethyst"

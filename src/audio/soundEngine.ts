@@ -75,6 +75,11 @@ const EXTERNAL_SFX_KEYS = [
   'fx_lava',
 ] as const;
 
+export type VoiceCue = 'intro' | 'win' | 'lose';
+
+const VOICE_CHARACTERS = ['neon_crab', 'curupira', 'soul_reaper', 'musg'] as const;
+const VOICE_CUES: readonly VoiceCue[] = ['intro', 'win', 'lose'];
+
 interface ActiveExternalBgm {
   key: string;
   source: AudioBufferSourceNode;
@@ -90,10 +95,12 @@ class VisceralSoundEngine {
 
   private sampleCache = new Map<string, AudioBuffer>();
   private bgmBufferCache = new Map<string, AudioBuffer>();
+  private voiceBufferCache = new Map<string, AudioBuffer>();
   private probedUrls = new Set<string>();
   private externalAssetsBootstrapped = false;
 
   private activeExternalBgm: ActiveExternalBgm | null = null;
+  private activeVoiceSource: AudioBufferSourceNode | null = null;
   private menuBgmWanted = false;
 
   private sfxMuted: boolean;
@@ -305,6 +312,69 @@ class VisceralSoundEngine {
     return null;
   }
 
+  private async loadVoiceClip(charId: string, cue: VoiceCue): Promise<AudioBuffer | null> {
+    const cacheKey = `${charId}_${cue}`;
+    const existing = this.voiceBufferCache.get(cacheKey);
+    if (existing) return existing;
+
+    const url = `./audio/voice/${charId}_${cue}.mp3`;
+    const decoded = await this.fetchAndDecodeAudio(url);
+    if (decoded) {
+      this.voiceBufferCache.set(cacheKey, decoded);
+      return decoded;
+    }
+    return null;
+  }
+
+  private playDecodedVoiceBuffer(buf: AudioBuffer): void {
+    const ctx = this.ctx;
+    const dest = this.sfxBus ?? ctx?.destination;
+    if (!ctx || !dest || this.sfxMuted) return;
+
+    if (this.activeVoiceSource) {
+      try {
+        this.activeVoiceSource.stop();
+      } catch {
+        // Ignora fonte já encerrada
+      }
+      this.activeVoiceSource = null;
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.96;
+    src.connect(gain);
+    gain.connect(dest);
+    src.onended = () => {
+      if (this.activeVoiceSource === src) {
+        this.activeVoiceSource = null;
+      }
+    };
+    this.duckBgm(0.45, Math.min(2.6, buf.duration + 0.12), 0.35);
+    src.start(ctx.currentTime);
+    this.activeVoiceSource = src;
+  }
+
+  public playCharacterVoice(charId: string, cue: VoiceCue): void {
+    if (this.sfxMuted) return;
+    if (!(VOICE_CHARACTERS as readonly string[]).includes(charId)) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const cacheKey = `${charId}_${cue}`;
+    const cached = this.voiceBufferCache.get(cacheKey);
+    if (cached) {
+      this.playDecodedVoiceBuffer(cached);
+      return;
+    }
+    void this.loadVoiceClip(charId, cue).then((buf) => {
+      if (buf && !this.sfxMuted) {
+        this.playDecodedVoiceBuffer(buf);
+      }
+    });
+  }
+
   private async preloadHybridAudioAssets(): Promise<void> {
     // Pré-carrega em segundo plano sem bloquear o frame inicial nem o sintetizador zero-latência
     const bgmPromises = EXTERNAL_BGM_TRACKS.map(async (track) => {
@@ -319,12 +389,23 @@ class VisceralSoundEngine {
     });
 
     const sfxPromises = EXTERNAL_SFX_KEYS.map((key) => this.loadHybridKey('sfx', key));
-    await Promise.allSettled([...bgmPromises, ...sfxPromises]);
+    const voicePromises = VOICE_CHARACTERS.flatMap((charId) =>
+      VOICE_CUES.map((cue) => this.loadVoiceClip(charId, cue))
+    );
+    await Promise.allSettled([...bgmPromises, ...sfxPromises, ...voicePromises]);
   }
 
   private resolveBgmTrackKey(biome: string): string {
-    if (biome === 'gothic_jungle' || biome === 'crystal_cavern') return 'gothic_jungle';
-    if (biome === 'gothic_oasis') return 'gothic_oasis';
+    if (
+      biome === 'gothic_jungle' ||
+      biome === 'enchanted_igapo' ||
+      biome === 'crystal_cavern'
+    ) {
+      return 'gothic_jungle';
+    }
+    if (biome === 'gothic_oasis' || biome === 'sunset_abyss') {
+      return 'gothic_oasis';
+    }
     return 'gothic_castle';
   }
 
@@ -707,67 +788,55 @@ class VisceralSoundEngine {
     }, 115);
   }
 
-  public playUiClick(): void {
-    if (this.sfxMuted) return;
+  private playFilteredUiTone(
+    freqStart: number,
+    freqEnd: number,
+    durationSec: number,
+    peakGain: number,
+    delaySec = 0
+  ): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
-    const now = ctx.currentTime;
+    const now = ctx.currentTime + delaySec;
     const dest = this.sfxBus ?? ctx.destination;
 
     const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
     const gain = ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(1320 * this.randPitch(0.04), now);
-    osc.frequency.exponentialRampToValueAtTime(660, now + 0.038);
-    gain.gain.setValueAtTime(0.09, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.042);
-    osc.connect(gain);
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freqStart, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(60, freqEnd), now + durationSec);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(550, now);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(peakGain, now + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+
+    osc.connect(filter);
+    filter.connect(gain);
     gain.connect(dest);
     osc.start(now);
-    osc.stop(now + 0.045);
+    osc.stop(now + durationSec + 0.008);
+  }
+
+  public playUiClick(): void {
+    if (this.sfxMuted) return;
+    this.playFilteredUiTone(440 * this.randPitch(0.03), 260, 0.03, 0.055);
   }
 
   public playUiConfirm(): void {
     this.vibrate(10);
     if (this.sfxMuted) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const dest = this.sfxBus ?? ctx.destination;
-
-    [587.33, 880, 1174.66].forEach((f, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      const t = now + idx * 0.04;
-      osc.frequency.setValueAtTime(f, t);
-      gain.gain.setValueAtTime(0.11, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-      osc.connect(gain);
-      gain.connect(dest);
-      osc.start(t);
-      osc.stop(t + 0.2);
-    });
+    this.playFilteredUiTone(360, 390, 0.038, 0.055, 0);
+    this.playFilteredUiTone(480, 520, 0.045, 0.06, 0.032);
   }
 
   public playModeSwitch(): void {
     if (this.sfxMuted) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const dest = this.sfxBus ?? ctx.destination;
-
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(440 * this.randPitch(0.03), now);
-    osc.frequency.exponentialRampToValueAtTime(880, now + 0.07);
-    gain.gain.setValueAtTime(0.07, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-    osc.connect(gain);
-    gain.connect(dest);
-    osc.start(now);
-    osc.stop(now + 0.09);
+    this.playFilteredUiTone(300 * this.randPitch(0.02), 440, 0.034, 0.055);
   }
 
   public playSwing(heavy: boolean, isFinisher = false, pan = 0): void {

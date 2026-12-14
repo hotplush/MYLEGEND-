@@ -146,12 +146,36 @@ const BIOMES: Record<ArenaTheme, BiomePalette> = {
     fgRock: '#120A0A',
     sporeColors: ['#FFE082', '#FF944D', '#54FFE8', '#D896FF'],
   },
+  /**
+   * IGAPÓ ASSOMBRADO — Floresta Amazônica Alagada sob Lua Esmeralda (Folclore Brasileiro)
+   */
+  enchanted_igapo: {
+    skyBands: ['#041114', '#081F22', '#0D3133', '#134644', '#1B5E57', '#277D6E', '#3EA38A'],
+    celestialCore: '#E6FFF2',
+    celestialHalo: '#64F5B8',
+    farSil: '#0C2B29',
+    midSil: '#08201E',
+    nearSil: '#051413',
+    accent1: '#4DFFF0',
+    accent2: '#FF8A2B',
+    floorTop: '#262F28',
+    floorMid: '#18221D',
+    floorDark: '#0A120F',
+    floorReflect: '#45DFC8',
+    rimLine: '#8BFFDF',
+    fgRock: '#030B0A',
+    sporeColors: ['#4DFFF0', '#FF9B3D', '#9EF08A', '#E6FFF2'],
+  },
 };
 
 const PAINTED_ARENA_SRCS: Partial<Record<ArenaTheme, string>> = {
   gothic_castle: './backgrounds/gothic_castle.jpg',
   gothic_jungle: './backgrounds/gothic_jungle.jpg',
   gothic_oasis: './backgrounds/gothic_oasis.jpg',
+  crimson_citadel: './backgrounds/crimson_citadel.jpg',
+  crystal_cavern: './backgrounds/crystal_cavern.jpg',
+  sunset_abyss: './backgrounds/sunset_abyss.jpg',
+  enchanted_igapo: './backgrounds/enchanted_igapo.jpg',
 };
 
 interface AmbientPixelSpore {
@@ -174,12 +198,11 @@ export interface PixelShadowSpec {
 
 /**
  * Renderizador 32-Bit Pixel Art (640x360) com PARALAXE PROFUNDO DE 7 CAMADAS:
- * - Suporta cenários 32-Bit ilustrados (`gothic_castle`, `gothic_jungle`, `gothic_oasis`) com
- *   panning paralaxe multi-eixo, contraste de leitura dos lutadores, reflexo de piso e foreground 1.34x
- * - E preserva os 3 biomas procedurais originais (`crimson_citadel`, `crystal_cavern`, `sunset_abyss`)!
+ * - Suporta os 7 cenários 32-Bit ilustrados com panning paralaxe, leitura nítida dos lutadores e piso em GROUND_Y=296
+ * - Mantém fallback procedural completo caso algum arquivo de cenário ainda não tenha sido enviado
  */
 export class PixelArenaRenderer {
-  private static backdropImages = new Map<ArenaTheme, HTMLImageElement>();
+  private static backdropImages = new Map<ArenaTheme, HTMLImageElement | null>();
 
   private currentTheme: ArenaTheme | null = null;
   private skyLayer: HTMLCanvasElement | null = null;
@@ -195,9 +218,14 @@ export class PixelArenaRenderer {
   private static ensureBackdropLoaded(theme: ArenaTheme): HTMLImageElement | null {
     const src = PAINTED_ARENA_SRCS[theme];
     if (!src) return null;
-    const existing = PixelArenaRenderer.backdropImages.get(theme);
-    if (existing) return existing.complete && existing.naturalWidth > 0 ? existing : null;
+    if (PixelArenaRenderer.backdropImages.has(theme)) {
+      const existing = PixelArenaRenderer.backdropImages.get(theme);
+      return existing && existing.complete && existing.naturalWidth > 0 ? existing : null;
+    }
     const img = new Image();
+    img.onerror = () => {
+      PixelArenaRenderer.backdropImages.set(theme, null);
+    };
     img.src = src;
     PixelArenaRenderer.backdropImages.set(theme, img);
     return null;
@@ -243,7 +271,7 @@ export class PixelArenaRenderer {
     this.foregroundLayer = this.bakeForegroundParallax(theme, pal);
 
     const sporeKind: AmbientPixelSpore['kind'] =
-      theme === 'gothic_jungle' || theme === 'crystal_cavern'
+      theme === 'gothic_jungle' || theme === 'crystal_cavern' || theme === 'enchanted_igapo'
         ? 'firefly'
         : theme === 'gothic_oasis'
           ? 'dust'
@@ -294,10 +322,31 @@ export class PixelArenaRenderer {
       }
     });
 
-    // Lua Dourada Colossal (crimson_citadel) ou Sol Incandescente Baixo (sunset_abyss) ou Fenda Cristalina (crystal_cavern)
-    const cx = theme === 'crimson_citadel' ? 286 : theme === 'sunset_abyss' ? 355 : 420;
-    const cy = theme === 'crimson_citadel' ? 148 : theme === 'sunset_abyss' ? 232 : 178;
-    const r = theme === 'crimson_citadel' ? 68 : theme === 'sunset_abyss' ? 38 : 54;
+    // Lua Dourada Colossal / Sol Incandescente Baixo / Lua Esmeralda (enchanted_igapo) / Fenda Cristalina
+    const cx =
+      theme === 'crimson_citadel'
+        ? 286
+        : theme === 'sunset_abyss'
+          ? 355
+          : theme === 'enchanted_igapo'
+            ? 240
+            : 420;
+    const cy =
+      theme === 'crimson_citadel'
+        ? 148
+        : theme === 'sunset_abyss'
+          ? 232
+          : theme === 'enchanted_igapo'
+            ? 124
+            : 178;
+    const r =
+      theme === 'crimson_citadel'
+        ? 68
+        : theme === 'sunset_abyss'
+          ? 38
+          : theme === 'enchanted_igapo'
+            ? 46
+            : 54;
 
     // Halo pixelado com dithering xadrez
     for (let dy = -(r + 18); dy <= r + 18; dy++) {
@@ -357,6 +406,19 @@ export class PixelArenaRenderer {
           ctx.fillRect(tx - 1, GROUND_Y - th - 24, 2, 8);
         }
       });
+    } else if (theme === 'enchanted_igapo') {
+      // Copa distante de samaúmas amazônicas + neblina sobre o rio
+      ctx.fillRect(0, GROUND_Y - 48, w, 48);
+      [55, 165, 290, 415, 540, 665].forEach((tx, i) => {
+        const th = 95 + (i % 3) * 28;
+        ctx.fillRect(tx - 10, GROUND_Y - th, 20, th);
+        ctx.fillRect(tx - 46, GROUND_Y - th - 24, 92, 28);
+        ctx.fillRect(tx - 32, GROUND_Y - th - 36, 64, 14);
+      });
+      ctx.fillStyle = pal.celestialHalo;
+      ctx.globalAlpha = 0.16;
+      ctx.fillRect(0, GROUND_Y - 20, w, 10);
+      ctx.globalAlpha = 1;
     } else {
       // Cordilheiras abissais + silhueta de teto de caverna distante (ref. 693382e7)
       ctx.beginPath();
@@ -405,6 +467,22 @@ export class PixelArenaRenderer {
           ctx.fillRect(bx + 14, wy, 7, 10);
           ctx.fillRect(bx + bw - 22, wy, 7, 10);
         }
+      });
+    } else if (theme === 'enchanted_igapo') {
+      // Grandes troncos com raízes submersas + cipós + fogos-fátuos (boitatá)
+      [110, 360, 620, 860].forEach((tx, i) => {
+        const tw = 34 + (i % 2) * 12;
+        ctx.fillStyle = pal.midSil;
+        ctx.fillRect(tx - Math.round(tw * 0.5), 0, tw, GROUND_Y);
+        ctx.fillRect(tx - tw, GROUND_Y - 26, tw * 2, 26);
+        // Cipós pendurados
+        ctx.fillRect(tx + 38, 0, 3, 130 + (i % 2) * 45);
+        ctx.fillRect(tx - 44, 0, 2, 110 + (i % 2) * 35);
+        // Luz de fogo-fátuo ciano e chama laranja
+        ctx.fillStyle = i % 2 === 0 ? pal.accent1 : pal.accent2;
+        ctx.fillRect(tx + 37, 132 + (i % 2) * 45, 5, 7);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(tx + 38, 134 + (i % 2) * 45, 3, 3);
       });
     } else if (theme === 'crystal_cavern') {
       // Aglomerados gigantes de cristais azuis/ciano brilhantes (ref. 693382e7 painel 2 & 5)
@@ -477,6 +555,17 @@ export class PixelArenaRenderer {
         ctx.fillRect(mx - 12, GROUND_Y - 56, 24, 20);
         ctx.globalAlpha = 1;
       });
+    } else if (theme === 'enchanted_igapo') {
+      // Totens ribeirinhos de madeira esculpida + tochas rituais e estacas do pier
+      [135, 420, 710, 995].forEach((px, i) => {
+        ctx.fillStyle = pal.nearSil;
+        ctx.fillRect(px - 10, GROUND_Y - 84, 20, 84);
+        ctx.fillRect(px - 14, GROUND_Y - 76, 28, 12);
+        ctx.fillStyle = i % 2 === 0 ? pal.accent2 : pal.accent1;
+        ctx.fillRect(px - 5, GROUND_Y - 72, 3, 3);
+        ctx.fillRect(px + 2, GROUND_Y - 72, 3, 3);
+        ctx.fillRect(px - 4, GROUND_Y - 54, 8, 2);
+      });
     } else {
       // Pilares antigos desgastados + fungos/cristais bioluminescentes no plano médio próximo
       [120, 390, 675, 955].forEach((px, i) => {
@@ -506,7 +595,12 @@ export class PixelArenaRenderer {
     const [canvas, ctx] = this.makeCanvas(w, LOGICAL_HEIGHT);
     ctx.fillStyle = pal.fgRock;
 
-    if (theme === 'gothic_castle' || theme === 'gothic_jungle' || theme === 'gothic_oasis') {
+    if (
+      theme === 'gothic_castle' ||
+      theme === 'gothic_jungle' ||
+      theme === 'gothic_oasis' ||
+      theme === 'enchanted_igapo'
+    ) {
       // Silhuetas baixas sutis de primeiro plano (1.34x) na borda inferior sem cobrir céu ou arquitetura!
       [140, 460, 820, 1180].forEach((fx, i) => {
         const bw = 38 + (i % 2) * 18;

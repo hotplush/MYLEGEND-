@@ -1,4 +1,5 @@
 import type {
+  AchievementId,
   CharacterId,
   CharacterProgressStats,
   ControlSettings,
@@ -6,14 +7,25 @@ import type {
   PaletteId,
   PlayerPreferences,
   SaveDataV1,
+  SaveDataV2,
   SavedGamepadMap,
 } from '../types/game';
+import { ACHIEVEMENT_MAP, evaluateUnlockedAchievements } from '../data/achievements';
 
-const SAVE_STORAGE_KEY = 'esoteric_battle_save_v1';
+const SAVE_STORAGE_KEY = 'grimm_mara_save_v2';
+const LEGACY_V1_SAVE_KEY = 'esoteric_battle_save_v1';
 const LEGACY_CONTROLS_KEY = 'esoteric_battle_controls_v1';
 
 const BASE_PALETTES: PaletteId[] = ['original', 'eclipse', 'solar'];
 const ALL_VALID_PALETTES: PaletteId[] = ['original', 'eclipse', 'solar', 'astral', 'nebula'];
+const VALID_CHARACTER_IDS: CharacterId[] = [
+  'lava_knight',
+  'neon_crab',
+  'soul_reaper',
+  'musg',
+  'curupira',
+  'obsidian_titan',
+];
 
 export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
   touchScale: 'md',
@@ -129,14 +141,76 @@ function sanitizePalettes(raw: unknown): PaletteId[] {
   return Array.from(set);
 }
 
-function makeDefaultSave(): SaveDataV1 {
+function sanitizeCharacterList(raw: unknown): CharacterId[] {
+  if (!Array.isArray(raw)) return [];
+  const set = new Set<CharacterId>();
+  for (const item of raw) {
+    if (typeof item === 'string' && (VALID_CHARACTER_IDS as string[]).includes(item)) {
+      set.add(item as CharacterId);
+    }
+  }
+  return Array.from(set);
+}
+
+function sanitizeAchievements(raw: unknown): AchievementId[] {
+  if (!Array.isArray(raw)) return [];
+  const set = new Set<AchievementId>();
+  for (const item of raw) {
+    if (typeof item === 'string' && item in ACHIEVEMENT_MAP) {
+      set.add(item as AchievementId);
+    }
+  }
+  return Array.from(set);
+}
+
+function sanitizePreferences(raw: unknown, fallback: PlayerPreferences): PlayerPreferences {
+  const prefsRaw = (raw ?? {}) as Partial<PlayerPreferences>;
   return {
-    version: 1,
+    bgmVolume:
+      typeof prefsRaw.bgmVolume === 'number' && Number.isFinite(prefsRaw.bgmVolume)
+        ? clamp(prefsRaw.bgmVolume, 0, 1)
+        : fallback.bgmVolume,
+    sfxVolume:
+      typeof prefsRaw.sfxVolume === 'number' && Number.isFinite(prefsRaw.sfxVolume)
+        ? clamp(prefsRaw.sfxVolume, 0, 1)
+        : fallback.sfxVolume,
+    bgmEnabled:
+      typeof prefsRaw.bgmEnabled === 'boolean'
+        ? prefsRaw.bgmEnabled
+        : fallback.bgmEnabled,
+    sfxMuted:
+      typeof prefsRaw.sfxMuted === 'boolean'
+        ? prefsRaw.sfxMuted
+        : fallback.sfxMuted,
+    hapticsEnabled:
+      typeof prefsRaw.hapticsEnabled === 'boolean'
+        ? prefsRaw.hapticsEnabled
+        : fallback.hapticsEnabled,
+    crtEnabled:
+      typeof prefsRaw.crtEnabled === 'boolean'
+        ? prefsRaw.crtEnabled
+        : fallback.crtEnabled,
+    controlSettings: sanitizeControlSettings(prefsRaw.controlSettings),
+    gamepadMap: sanitizeGamepadMap(prefsRaw.gamepadMap),
+    tutorialCompleted: Boolean(prefsRaw.tutorialCompleted),
+  };
+}
+
+function makeDefaultSave(): SaveDataV2 {
+  return {
+    version: 2,
     hordeHighScore: 0,
     hordeMaxStage: 1,
     hordeMaxWave: 1,
     hordeCleared: false,
     totalFightWins: 0,
+    arcadeClearedCharacters: [],
+    bossRushCleared: false,
+    bossRushBestTimeSec: null,
+    unlockedAchievements: [],
+    perfectRounds: 0,
+    totalParries: 0,
+    totalGuardCrushes: 0,
     characterStats: {},
     unlockedPalettes: [...BASE_PALETTES],
     lote03Unlocked: false,
@@ -165,89 +239,139 @@ function readLegacyControls(): ControlSettings | null {
   }
 }
 
-function loadValidatedSave(): SaveDataV1 {
+function reconcileDerivedUnlocks(save: SaveDataV2): SaveDataV2 {
+  const palettes = new Set<PaletteId>(sanitizePalettes(save.unlockedPalettes));
+  let lote03 = save.lote03Unlocked;
+
+  if (
+    save.hordeCleared ||
+    save.totalFightWins >= 3 ||
+    save.arcadeClearedCharacters.length >= 1 ||
+    save.bossRushCleared
+  ) {
+    lote03 = true;
+    palettes.add('astral');
+    palettes.add('nebula');
+  } else if (save.totalFightWins >= 1 || save.hordeHighScore >= 1500) {
+    palettes.add('astral');
+  }
+
+  const next: SaveDataV2 = {
+    ...save,
+    lote03Unlocked: lote03,
+    unlockedPalettes: Array.from(palettes),
+  };
+  next.unlockedAchievements = evaluateUnlockedAchievements(next);
+  return next;
+}
+
+function migrateFromV1(rawV1: Partial<SaveDataV1>, fallback: SaveDataV2): SaveDataV2 {
+  const hydrated: SaveDataV2 = {
+    ...fallback,
+    version: 2,
+    hordeHighScore:
+      typeof rawV1.hordeHighScore === 'number' && Number.isFinite(rawV1.hordeHighScore)
+        ? Math.max(0, Math.floor(rawV1.hordeHighScore))
+        : 0,
+    hordeMaxStage:
+      typeof rawV1.hordeMaxStage === 'number' && Number.isFinite(rawV1.hordeMaxStage)
+        ? clamp(Math.floor(rawV1.hordeMaxStage), 1, 99)
+        : 1,
+    hordeMaxWave:
+      typeof rawV1.hordeMaxWave === 'number' && Number.isFinite(rawV1.hordeMaxWave)
+        ? clamp(Math.floor(rawV1.hordeMaxWave), 1, 99)
+        : 1,
+    hordeCleared: Boolean(rawV1.hordeCleared),
+    totalFightWins:
+      typeof rawV1.totalFightWins === 'number' && Number.isFinite(rawV1.totalFightWins)
+        ? Math.max(0, Math.floor(rawV1.totalFightWins))
+        : 0,
+    characterStats: sanitizeCharacterStats(rawV1.characterStats),
+    unlockedPalettes: sanitizePalettes(rawV1.unlockedPalettes),
+    lote03Unlocked: Boolean(rawV1.lote03Unlocked),
+    preferences: sanitizePreferences(rawV1.preferences, fallback.preferences),
+  };
+  return reconcileDerivedUnlocks(hydrated);
+}
+
+function loadValidatedSave(): SaveDataV2 {
   const fallback = makeDefaultSave();
   if (typeof window === 'undefined') return fallback;
 
   try {
-    const raw = window.localStorage.getItem(SAVE_STORAGE_KEY);
-    if (!raw) {
-      const legacy = readLegacyControls();
-      if (legacy) {
-        fallback.preferences.controlSettings = legacy;
+    const rawV2 = window.localStorage.getItem(SAVE_STORAGE_KEY);
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2) as Partial<SaveDataV2>;
+      if (parsed && typeof parsed === 'object' && parsed.version === 2) {
+        const hydrated: SaveDataV2 = {
+          version: 2,
+          hordeHighScore:
+            typeof parsed.hordeHighScore === 'number' && Number.isFinite(parsed.hordeHighScore)
+              ? Math.max(0, Math.floor(parsed.hordeHighScore))
+              : 0,
+          hordeMaxStage:
+            typeof parsed.hordeMaxStage === 'number' && Number.isFinite(parsed.hordeMaxStage)
+              ? clamp(Math.floor(parsed.hordeMaxStage), 1, 99)
+              : 1,
+          hordeMaxWave:
+            typeof parsed.hordeMaxWave === 'number' && Number.isFinite(parsed.hordeMaxWave)
+              ? clamp(Math.floor(parsed.hordeMaxWave), 1, 99)
+              : 1,
+          hordeCleared: Boolean(parsed.hordeCleared),
+          totalFightWins:
+            typeof parsed.totalFightWins === 'number' && Number.isFinite(parsed.totalFightWins)
+              ? Math.max(0, Math.floor(parsed.totalFightWins))
+              : 0,
+          arcadeClearedCharacters: sanitizeCharacterList(parsed.arcadeClearedCharacters),
+          bossRushCleared: Boolean(parsed.bossRushCleared),
+          bossRushBestTimeSec:
+            typeof parsed.bossRushBestTimeSec === 'number' &&
+            Number.isFinite(parsed.bossRushBestTimeSec) &&
+            parsed.bossRushBestTimeSec > 0
+              ? Math.round(parsed.bossRushBestTimeSec * 10) / 10
+              : null,
+          unlockedAchievements: sanitizeAchievements(parsed.unlockedAchievements),
+          perfectRounds:
+            typeof parsed.perfectRounds === 'number' && Number.isFinite(parsed.perfectRounds)
+              ? Math.max(0, Math.floor(parsed.perfectRounds))
+              : 0,
+          totalParries:
+            typeof parsed.totalParries === 'number' && Number.isFinite(parsed.totalParries)
+              ? Math.max(0, Math.floor(parsed.totalParries))
+              : 0,
+          totalGuardCrushes:
+            typeof parsed.totalGuardCrushes === 'number' && Number.isFinite(parsed.totalGuardCrushes)
+              ? Math.max(0, Math.floor(parsed.totalGuardCrushes))
+              : 0,
+          characterStats: sanitizeCharacterStats(parsed.characterStats),
+          unlockedPalettes: sanitizePalettes(parsed.unlockedPalettes),
+          lote03Unlocked: Boolean(parsed.lote03Unlocked),
+          preferences: sanitizePreferences(parsed.preferences, fallback.preferences),
+        };
+        return reconcileDerivedUnlocks(hydrated);
       }
-      return fallback;
     }
 
-    const parsed = JSON.parse(raw) as Partial<SaveDataV1>;
-    if (!parsed || typeof parsed !== 'object' || parsed.version !== 1) {
-      return fallback;
+    // Migração automática do save v1 sem perda de progresso
+    const rawV1 = window.localStorage.getItem(LEGACY_V1_SAVE_KEY);
+    if (rawV1) {
+      const parsedV1 = JSON.parse(rawV1) as Partial<SaveDataV1>;
+      if (parsedV1 && typeof parsedV1 === 'object' && parsedV1.version === 1) {
+        const migrated = migrateFromV1(parsedV1, fallback);
+        try {
+          window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(migrated));
+        } catch {
+          // Ignora erro de cota
+        }
+        return migrated;
+      }
     }
 
-    const prefsRaw = (parsed.preferences ?? {}) as Partial<PlayerPreferences>;
-    const hydrated: SaveDataV1 = {
-      version: 1,
-      hordeHighScore:
-        typeof parsed.hordeHighScore === 'number' && Number.isFinite(parsed.hordeHighScore)
-          ? Math.max(0, Math.floor(parsed.hordeHighScore))
-          : 0,
-      hordeMaxStage:
-        typeof parsed.hordeMaxStage === 'number' && Number.isFinite(parsed.hordeMaxStage)
-          ? clamp(Math.floor(parsed.hordeMaxStage), 1, 99)
-          : 1,
-      hordeMaxWave:
-        typeof parsed.hordeMaxWave === 'number' && Number.isFinite(parsed.hordeMaxWave)
-          ? clamp(Math.floor(parsed.hordeMaxWave), 1, 99)
-          : 1,
-      hordeCleared: Boolean(parsed.hordeCleared),
-      totalFightWins:
-        typeof parsed.totalFightWins === 'number' && Number.isFinite(parsed.totalFightWins)
-          ? Math.max(0, Math.floor(parsed.totalFightWins))
-          : 0,
-      characterStats: sanitizeCharacterStats(parsed.characterStats),
-      unlockedPalettes: sanitizePalettes(parsed.unlockedPalettes),
-      lote03Unlocked: Boolean(parsed.lote03Unlocked),
-      preferences: {
-        bgmVolume:
-          typeof prefsRaw.bgmVolume === 'number' && Number.isFinite(prefsRaw.bgmVolume)
-            ? clamp(prefsRaw.bgmVolume, 0, 1)
-            : fallback.preferences.bgmVolume,
-        sfxVolume:
-          typeof prefsRaw.sfxVolume === 'number' && Number.isFinite(prefsRaw.sfxVolume)
-            ? clamp(prefsRaw.sfxVolume, 0, 1)
-            : fallback.preferences.sfxVolume,
-        bgmEnabled:
-          typeof prefsRaw.bgmEnabled === 'boolean'
-            ? prefsRaw.bgmEnabled
-            : fallback.preferences.bgmEnabled,
-        sfxMuted:
-          typeof prefsRaw.sfxMuted === 'boolean'
-            ? prefsRaw.sfxMuted
-            : fallback.preferences.sfxMuted,
-        hapticsEnabled:
-          typeof prefsRaw.hapticsEnabled === 'boolean'
-            ? prefsRaw.hapticsEnabled
-            : fallback.preferences.hapticsEnabled,
-        crtEnabled:
-          typeof prefsRaw.crtEnabled === 'boolean'
-            ? prefsRaw.crtEnabled
-            : fallback.preferences.crtEnabled,
-        controlSettings: sanitizeControlSettings(prefsRaw.controlSettings),
-        gamepadMap: sanitizeGamepadMap(prefsRaw.gamepadMap),
-        tutorialCompleted: Boolean(prefsRaw.tutorialCompleted),
-      },
-    };
-
-    // Reavalia desbloqueios coerentes com recordes já salvos
-    if (hydrated.hordeCleared || hydrated.totalFightWins >= 3) {
-      hydrated.lote03Unlocked = true;
-      if (!hydrated.unlockedPalettes.includes('astral')) hydrated.unlockedPalettes.push('astral');
-      if (!hydrated.unlockedPalettes.includes('nebula')) hydrated.unlockedPalettes.push('nebula');
-    } else if (hydrated.totalFightWins >= 1 || hydrated.hordeHighScore >= 1500) {
-      if (!hydrated.unlockedPalettes.includes('astral')) hydrated.unlockedPalettes.push('astral');
+    const legacy = readLegacyControls();
+    if (legacy) {
+      fallback.preferences.controlSettings = legacy;
     }
-
-    return hydrated;
+    return fallback;
   } catch {
     return fallback;
   }
@@ -256,24 +380,37 @@ function loadValidatedSave(): SaveDataV1 {
 export interface MatchOutcomeRecordResult {
   newlyUnlockedLote03: boolean;
   newlyUnlockedPalettes: PaletteId[];
+  newlyUnlockedAchievements: AchievementId[];
 }
 
 class VersionedSaveManager {
-  private data: SaveDataV1 = loadValidatedSave();
-  private listeners = new Set<(save: SaveDataV1) => void>();
+  private data: SaveDataV2 = loadValidatedSave();
+  private listeners = new Set<(save: SaveDataV2) => void>();
+  private achievementListeners = new Set<(achievementId: AchievementId) => void>();
 
-  public getSave(): SaveDataV1 {
+  public getSave(): SaveDataV2 {
     return this.data;
   }
 
-  public subscribe(cb: (save: SaveDataV1) => void): () => void {
+  public subscribe(cb: (save: SaveDataV2) => void): () => void {
     this.listeners.add(cb);
     return () => {
       this.listeners.delete(cb);
     };
   }
 
-  private persistAndNotify(): void {
+  public subscribeAchievements(cb: (achievementId: AchievementId) => void): () => void {
+    this.achievementListeners.add(cb);
+    return () => {
+      this.achievementListeners.delete(cb);
+    };
+  }
+
+  private persistAndNotify(): AchievementId[] {
+    const prevAchievements = new Set<AchievementId>(this.data.unlockedAchievements);
+    this.data = reconcileDerivedUnlocks(this.data);
+    const newlyUnlocked = this.data.unlockedAchievements.filter((id) => !prevAchievements.has(id));
+
     if (typeof window !== 'undefined') {
       try {
         window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(this.data));
@@ -281,10 +418,17 @@ class VersionedSaveManager {
         // Fallback silencioso em WebViews restritas / modo privado sem cota
       }
     }
+
     const snapshot = { ...this.data };
     for (const cb of this.listeners) {
       cb(snapshot);
     }
+    for (const achievementId of newlyUnlocked) {
+      for (const cb of this.achievementListeners) {
+        cb(achievementId);
+      }
+    }
+    return newlyUnlocked;
   }
 
   public getCharacterStats(charId: CharacterId): CharacterProgressStats {
@@ -300,7 +444,11 @@ class VersionedSaveManager {
     return this.data.lote03Unlocked;
   }
 
-  public updatePreferences(patch: Partial<PlayerPreferences>): SaveDataV1 {
+  public isAchievementUnlocked(id: AchievementId): boolean {
+    return this.data.unlockedAchievements.includes(id);
+  }
+
+  public updatePreferences(patch: Partial<PlayerPreferences>): SaveDataV2 {
     const nextPrefs: PlayerPreferences = {
       ...this.data.preferences,
       ...patch,
@@ -374,6 +522,30 @@ class VersionedSaveManager {
     this.persistAndNotify();
   }
 
+  public recordParry(): void {
+    this.data = {
+      ...this.data,
+      totalParries: this.data.totalParries + 1,
+    };
+    this.persistAndNotify();
+  }
+
+  public recordGuardCrush(): void {
+    this.data = {
+      ...this.data,
+      totalGuardCrushes: this.data.totalGuardCrushes + 1,
+    };
+    this.persistAndNotify();
+  }
+
+  public recordPerfectRound(): void {
+    this.data = {
+      ...this.data,
+      perfectRounds: this.data.perfectRounds + 1,
+    };
+    this.persistAndNotify();
+  }
+
   public recordHordeProgress(
     score: number,
     stageOneBased: number,
@@ -390,19 +562,36 @@ class VersionedSaveManager {
 
     if (!betterStage && !betterScore) return;
 
-    const nextPalettes = [...this.data.unlockedPalettes];
-    if (cleanScore >= 1500 && !nextPalettes.includes('astral')) {
-      nextPalettes.push('astral');
-    }
-
     this.data = {
       ...this.data,
       hordeHighScore: Math.max(this.data.hordeHighScore, cleanScore),
       hordeMaxStage: betterStage ? cleanStage : this.data.hordeMaxStage,
       hordeMaxWave: betterStage ? cleanWave : this.data.hordeMaxWave,
-      unlockedPalettes: nextPalettes,
     };
     this.persistAndNotify();
+  }
+
+  public recordArcadeClear(charId: CharacterId): AchievementId[] {
+    const nextArcade = this.data.arcadeClearedCharacters.includes(charId)
+      ? this.data.arcadeClearedCharacters
+      : [...this.data.arcadeClearedCharacters, charId];
+
+    this.data = {
+      ...this.data,
+      arcadeClearedCharacters: nextArcade,
+    };
+    return this.persistAndNotify();
+  }
+
+  public recordBossRushClear(durationSec: number): AchievementId[] {
+    const cleanTime = Math.max(1, Math.round(durationSec * 10) / 10);
+    const prevBest = this.data.bossRushBestTimeSec;
+    this.data = {
+      ...this.data,
+      bossRushCleared: true,
+      bossRushBestTimeSec: prevBest === null ? cleanTime : Math.min(prevBest, cleanTime),
+    };
+    return this.persistAndNotify();
   }
 
   public recordMatchOutcome(params: {
@@ -414,9 +603,12 @@ class VersionedSaveManager {
     stageOneBased?: number;
     waveOneBased?: number;
     hordeCleared?: boolean;
+    arcadeFinalCleared?: boolean;
+    bossRushCleared?: boolean;
+    elapsedSec?: number;
   }): MatchOutcomeRecordResult {
-    const newlyUnlockedPalettes: PaletteId[] = [];
-    let newlyUnlockedLote03 = false;
+    const prevPalettes = new Set<PaletteId>(this.data.unlockedPalettes);
+    const wasLote03 = this.data.lote03Unlocked;
 
     const prevChar = this.getCharacterStats(params.charId);
     const nextChar: CharacterProgressStats = {
@@ -426,7 +618,8 @@ class VersionedSaveManager {
     };
 
     const nextFightWins =
-      this.data.totalFightWins + (params.mode === 'fight' && params.victory ? 1 : 0);
+      this.data.totalFightWins +
+      ((params.mode === 'fight' || params.mode === 'arcade') && params.victory ? 1 : 0);
     const nextHordeCleared = this.data.hordeCleared || Boolean(params.hordeCleared);
     const cleanScore = Math.max(0, Math.floor(params.score));
     const nextHighScore =
@@ -445,26 +638,16 @@ class VersionedSaveManager {
       }
     }
 
-    const nextPalettes = [...this.data.unlockedPalettes];
-    const addPalette = (pal: PaletteId) => {
-      if (!nextPalettes.includes(pal)) {
-        nextPalettes.push(pal);
-        newlyUnlockedPalettes.push(pal);
-      }
-    };
+    const nextArcade =
+      params.arcadeFinalCleared && !this.data.arcadeClearedCharacters.includes(params.charId)
+        ? [...this.data.arcadeClearedCharacters, params.charId]
+        : this.data.arcadeClearedCharacters;
 
-    // Paleta ASTRAL: desbloqueada ao conquistar 1ª vitória ou atingir 1.500 pts no Modo Horda
-    if (nextFightWins >= 1 || nextHighScore >= 1500 || nextHordeCleared) {
-      addPalette('astral');
-    }
-
-    // LOTE 03 (Ruínas Estelares) + Paleta NEBULA: vencer Modo Horda OU acumular 3 vitórias no Fight 1x1
-    let nextLote03 = this.data.lote03Unlocked;
-    if (!nextLote03 && (nextHordeCleared || nextFightWins >= 3)) {
-      nextLote03 = true;
-      newlyUnlockedLote03 = true;
-      addPalette('astral');
-      addPalette('nebula');
+    const nextBossRushCleared = this.data.bossRushCleared || Boolean(params.bossRushCleared);
+    let nextBossRushBest = this.data.bossRushBestTimeSec;
+    if (params.bossRushCleared && typeof params.elapsedSec === 'number' && params.elapsedSec > 0) {
+      const t = Math.round(params.elapsedSec * 10) / 10;
+      nextBossRushBest = nextBossRushBest === null ? t : Math.min(nextBossRushBest, t);
     }
 
     this.data = {
@@ -474,16 +657,24 @@ class VersionedSaveManager {
       hordeMaxWave: nextWave,
       hordeCleared: nextHordeCleared,
       totalFightWins: nextFightWins,
+      arcadeClearedCharacters: nextArcade,
+      bossRushCleared: nextBossRushCleared,
+      bossRushBestTimeSec: nextBossRushBest,
       characterStats: {
         ...this.data.characterStats,
         [params.charId]: nextChar,
       },
-      unlockedPalettes: nextPalettes,
-      lote03Unlocked: nextLote03,
     };
-    this.persistAndNotify();
 
-    return { newlyUnlockedLote03, newlyUnlockedPalettes };
+    const newlyUnlockedAchievements = this.persistAndNotify();
+    const newlyUnlockedPalettes = this.data.unlockedPalettes.filter((p) => !prevPalettes.has(p));
+    const newlyUnlockedLote03 = !wasLote03 && this.data.lote03Unlocked;
+
+    return {
+      newlyUnlockedLote03,
+      newlyUnlockedPalettes,
+      newlyUnlockedAchievements,
+    };
   }
 }
 

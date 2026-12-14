@@ -85,4 +85,17 @@ export const STAGE_HAZARDS: Record<ArenaTheme, StageHazardConfig> = {
     eruptionsEnabled: true,
     eruptionInterval: 6.4,
   },
+  enchanted_igapo: {
+    platforms: [
+      { x: -160, y: -66, width: 96 },
+      { x: 160, y: -66, width: 96 },
+      { x: 0, y: -114, width: 84 },
+    ],
+    crystalPositions: [
+      { x: -236, reward: 'heal' },
+      { x: 236, reward: 'cooldown_reset' },
+    ],
+    eruptionsEnabled: false,
+    eruptionInterval: 8.5,
+  },
 };

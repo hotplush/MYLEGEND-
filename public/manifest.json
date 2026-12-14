@@ -1,7 +1,7 @@
 {
-  "name": "ESOTERIC BATTLE — Arena Fighter",
-  "short_name": "ESOTERIC BATTLE",
-  "description": "Combate 2D Alienígena-Medieval em 60 FPS com interface Y2K Chrome / Dorfic 3D.",
+  "name": "GRIMM MARÃ — The Cursed Bestiary",
+  "short_name": "GRIMM MARÃ",
+  "description": "Combate 2D Folclórico e Gótico em 60 FPS com 7 Biomas, Modo Arcade, Horda e Boss Rush.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "fullscreen",

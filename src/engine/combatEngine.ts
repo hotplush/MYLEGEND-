@@ -32,9 +32,10 @@ import {
   type PixelShadowSpec,
 } from '../renderer/pixelArenaRenderer';
 import { PixelVfxSystem, type VfxHitPayload } from './vfxSystem';
+import { getOptionalImage } from './energyVfx';
 import { inputManager } from './inputManager';
 import { saveManager } from './saveManager';
-import { HORDE_UPGRADES, STAGES, StageManager } from '../modes/stageManager';
+import { BOSS_RUSH_STAGES, HORDE_UPGRADES, STAGES, StageManager } from '../modes/stageManager';
 import { FIGHT_BALANCE_RULES, FightBalancer } from '../modes/fightBalancer';
 import { evaluateModularAI } from '../modes/aiProfiles';
 import { soundEngine } from '../audio/soundEngine';
@@ -112,6 +113,7 @@ export interface PixelCombatConfig {
   p2Id: CharacterId;
   p1Palette: PaletteId;
   p2Palette: PaletteId;
+  arcadeIsFinal?: boolean;
   onSnapshot: (snap: CombatSnapshot) => void;
   onRequestPause?: () => void;
   onCombatMilestone?: (event: CombatMilestoneEvent) => void;
@@ -133,7 +135,7 @@ function computeComboRank(combo: number): ComboRank {
  * - SKILL_MODULES (Melee Launcher, Projétil Reto/Arco/Teleguiado, Beam, Ground Hazard,
  *   Status Effects burn/slow/stun/superArmor/lifesteal, Summon)
  * - Block, Parry (10f), Guard Gauge + Guard Crush (45f), Throw/Throw Tech (7f) & Air Tech (10f i-frames)
- * - Sistema Competitivo Melhor de 3 Rounds no Fight 1x1 com banners pixel-art animados
+ * - Sistema Competitivo Melhor de 3 Rounds no Fight 1x1 / Arcade com banners PNG animados
  * - AI_PROFILES modulares (rushdown, zoner, bruiser, boss_multiphase 60%/30%)
  * - STAGE_HAZARDS (plataformas atravessáveis, cristais destrutíveis, erupções, câmera 1v1)
  * - TEST_ARENA (Modo Sandbox / Treino Rápido com telemetria e reset instantâneo)
@@ -147,7 +149,7 @@ export class PixelCombatEngine {
 
   private arena = new PixelArenaRenderer();
   private vfx = new PixelVfxSystem();
-  private stageManager = new StageManager();
+  private stageManager: StageManager;
 
   private rafId: number | null = null;
   private lastTimestamp = 0;
@@ -167,7 +169,7 @@ export class PixelCombatEngine {
   private padWasAttackHeld: [boolean, boolean] = [false, false];
   private padWasBlockHeld: [boolean, boolean] = [false, false];
 
-  // Sistema Competitivo Melhor de 3 Rounds (exclusivo do modo Fight 1x1)
+  // Sistema Competitivo Melhor de 3 Rounds (Fight 1x1 e Arcade)
   private fightRoundNumber = 1;
   private p1RoundWins = 0;
   private p2RoundWins = 0;
@@ -176,6 +178,7 @@ export class PixelCombatEngine {
   private fightBannerTitle = '';
   private fightBannerSubtitle = '';
   private fightGoAnnounced = false;
+  private fightRoundPerfect = false;
 
   // Câmera dinâmica (horizontal, vertical e zoom suave 1v1), Hitstop, Cinema & Slow-Mo
   private cameraX = 0;
@@ -247,18 +250,22 @@ export class PixelCombatEngine {
     this.fxScratchCtx.imageSmoothingEnabled = false;
 
     this.config = config;
+    this.stageManager = new StageManager(
+      config.mode === 'boss_rush' ? BOSS_RUSH_STAGES : STAGES,
+      config.mode === 'boss_rush'
+    );
 
     this.p1 = this.createActor(
       'p1',
       config.p1Id,
       'p1',
-      config.mode === 'horde' ? 0 : -115,
+      this.isWaveMode() ? 0 : -115,
       1,
       false,
       config.p1Palette
     );
 
-    if (config.mode === 'fight') {
+    if (this.isDuelMode()) {
       const resolvedP2Pal: PaletteId =
         config.p2Id === config.p1Id && config.p2Palette === config.p1Palette
           ? config.p1Palette === 'original'
@@ -286,8 +293,16 @@ export class PixelCombatEngine {
     this.emitSnapshot();
   }
 
+  private isDuelMode(): boolean {
+    return this.config.mode === 'fight' || this.config.mode === 'arcade';
+  }
+
+  private isWaveMode(): boolean {
+    return this.config.mode === 'horde' || this.config.mode === 'boss_rush';
+  }
+
   private getActiveTheme(): ArenaTheme {
-    if (this.config.mode === 'horde') {
+    if (this.isWaveMode()) {
       return this.stageManager.currentStage.arenaTheme;
     }
     return this.config.fightTheme;
@@ -316,11 +331,11 @@ export class PixelCombatEngine {
   ): FighterActor {
     const spec = CHARACTERS_DB[characterId];
     let maxHp = FightBalancer.getNormalizedHp(
-      this.config.mode === 'training' ? 'fight' : this.config.mode,
+      this.isWaveMode() ? 'horde' : 'fight',
       characterId,
       isBoss
     );
-    if (this.config.mode === 'horde' && team === 'p2') {
+    if (this.isWaveMode() && team === 'p2') {
       maxHp = Math.round(maxHp * DIFFICULTY_TUNING[this.config.difficulty].enemyHpMult);
     }
     return {
@@ -613,6 +628,7 @@ export class PixelCombatEngine {
     this.fightRoundPhase = 'intro';
     this.fightPhaseTimer = 1.68;
     this.fightGoAnnounced = false;
+    this.fightRoundPerfect = false;
     const isFinal = this.p1RoundWins === 1 && this.p2RoundWins === 1;
     this.fightBannerTitle = isFinal ? 'FINAL ROUND' : `ROUND ${roundNum}`;
     this.fightBannerSubtitle = isFinal
@@ -786,7 +802,7 @@ export class PixelCombatEngine {
     soundEngine.setMusicIntensity(
       hasBossAlive || p1Critical || this.p1Combo >= 10
         ? 2
-        : this.p1Combo >= 4 || this.config.mode === 'fight'
+        : this.p1Combo >= 4 || this.isDuelMode()
           ? 1
           : 0
     );
@@ -805,8 +821,8 @@ export class PixelCombatEngine {
       }
     }
 
-    // Transição de Rounds Melhor de 3 no Modo Fight 1x1 (bloqueio temporário de inputs!)
-    if (this.config.mode === 'fight' && !this.outcome) {
+    // Transição de Rounds Melhor de 3 no Modo Fight 1x1 e Arcade
+    if (this.isDuelMode() && !this.outcome) {
       if (this.fightRoundPhase === 'intro') {
         this.fightPhaseTimer = Math.max(0, this.fightPhaseTimer - rawDt);
         this.updateActorAnimationOnly(this.p1, rawDt);
@@ -851,12 +867,15 @@ export class PixelCombatEngine {
             const finalRank = computeComboRank(this.p1MaxCombo);
             const finalScore = this.p1Score + (p1Champion ? 2500 : 0);
             const rec = saveManager.recordMatchOutcome({
-              mode: 'fight',
+              mode: this.config.mode,
               charId: this.config.p1Id,
               victory: p1Champion,
               score: finalScore,
               maxCombo: this.p1MaxCombo,
+              arcadeFinalCleared:
+                this.config.mode === 'arcade' && Boolean(this.config.arcadeIsFinal) && p1Champion,
             });
+            soundEngine.playCharacterVoice(this.config.p1Id, p1Champion ? 'win' : 'lose');
             const unlockTag = rec.newlyUnlockedLote03
               ? ' ★ LOTE 03 & PALETAS ASTRAIS DESBLOQUEADAS!'
               : rec.newlyUnlockedPalettes.length > 0
@@ -964,15 +983,15 @@ export class PixelCombatEngine {
       this.updateActor(ally, dt, hazardCfg.platforms);
     }
 
-    if (this.config.mode === 'horde') {
+    if (this.isWaveMode()) {
       this.updateHordeSpawns(dt);
       for (const mob of this.enemies) {
         if (mob.state !== 'death') {
           this.runModularAI(mob, this.p1, dt, DIFFICULTY_TUNING[this.config.difficulty].aiThinkScale);
         }
       }
-    } else if (this.config.mode === 'fight' && this.enemies[0]) {
-      if (this.config.opponentType === 'p2') {
+    } else if (this.isDuelMode() && this.enemies[0]) {
+      if (this.config.mode === 'fight' && this.config.opponentType === 'p2') {
         this.applyPlayerControls(this.enemies[0], this.p2Input, this.p2CoyoteTimer > 0, dt);
         this.decayBuffer(this.p2Input, rawDt);
       } else {
@@ -1008,7 +1027,7 @@ export class PixelCombatEngine {
       this.updateActor(enemy, dt, hazardCfg.platforms);
     }
 
-    if (this.config.mode === 'horde') {
+    if (this.isWaveMode()) {
       this.enemies = this.enemies.filter((e) => !(e.state === 'death' && e.deathHoldTimer <= 0));
     }
 
@@ -1062,7 +1081,7 @@ export class PixelCombatEngine {
 
     // Câmera Dinâmica (Zoom IN cinematográfico em Ultimates/SlowMo/Carga + Zoom OUT em 1v1 afastado!)
     const targetCamX =
-      (this.config.mode === 'fight' || this.config.mode === 'training') && this.enemies[0]
+      (this.isDuelMode() || this.config.mode === 'training') && this.enemies[0]
         ? (this.p1.x + this.enemies[0].x) * 0.5
         : this.p1.x;
     const clampedCam = Math.max(
@@ -1076,7 +1095,7 @@ export class PixelCombatEngine {
       targetZoom = 1.15;
     } else if (this.p1.state === 'heavy' || this.p1.state === 'special3') {
       targetZoom = 1.09;
-    } else if (this.config.mode === 'fight' && this.enemies[0]) {
+    } else if (this.isDuelMode() && this.enemies[0]) {
       const sep = Math.abs(this.p1.x - this.enemies[0].x);
       if (sep > 260) {
         targetZoom = Math.max(0.86, 1 - ((sep - 260) / 360) * 0.14);
@@ -1247,7 +1266,7 @@ export class PixelCombatEngine {
     grabbed.parryWindowFrames = 0;
     grabbed.consecutiveBlockTime = 0;
 
-    const throwDmg = this.config.mode === 'fight' ? 95 : Math.round(115 * this.p1DamageBonus);
+    const throwDmg = this.isDuelMode() ? 95 : Math.round(115 * this.p1DamageBonus);
     const dir = attacker.facing;
     grabbed.hp = grabbed.isTrainingDummy
       ? Math.max(1, grabbed.hp - throwDmg)
@@ -1283,7 +1302,7 @@ export class PixelCombatEngine {
 
     this.hitstopFrames = 5;
     this.triggerScreenShake(7, 4);
-    this.vfx.spawnHitspark(grabbed.x, grabbed.y - 32, dir, '#FF3864', '#FFD966', true);
+    this.vfx.spawnHitspark(grabbed.x, grabbed.y - 32, dir, '#FF3864', '#FFD966', true, 'heavy');
     this.vfx.spawnDirectionalSparks(grabbed.x, grabbed.y - 32, dir, '#FF3864', '#FFD966', 12);
     this.vfx.spawnGroundDecal(grabbed.x, 'crack', 22, '#FF3864');
     this.vfx.spawnDamageNumber(grabbed.x, grabbed.y - 68, `AGARRÃO! -${throwDmg}`, '#FF70C2');
@@ -2094,7 +2113,7 @@ export class PixelCombatEngine {
     const dmgBonus =
       attacker.team === 'p1'
         ? this.p1DamageBonus
-        : this.config.mode === 'horde'
+        : this.isWaveMode()
           ? DIFFICULTY_TUNING[this.config.difficulty].enemyDmgMult
           : 1.0;
     const rawDamage = Math.round(spec.attackDamage * comboMult * dmgBonus);
@@ -2163,13 +2182,14 @@ export class PixelCombatEngine {
       this.pushAfterimage(target, '#54FFE8');
       this.hitstopFrames = 5;
       this.slowMoTimer = Math.max(this.slowMoTimer, 0.14);
-      this.vfx.spawnHitspark(target.x, target.y - 34, target.facing, '#54FFE8', '#FFD966', true);
+      this.vfx.spawnHitspark(target.x, target.y - 34, target.facing, '#54FFE8', '#FFD966', true, 'parry');
       this.vfx.spawnDirectionalSparks(target.x, target.y - 34, target.facing, '#54FFE8', '#FFFFFF', 10);
       this.vfx.spawnBurst(target.x, target.y - 34, '#54FFE8', '#FFFFFF', 14);
       this.vfx.spawnDamageNumber(target.x, target.y - 72, 'PARRY! +15', '#54FFE8');
       soundEngine.playParry(this.getSpatialPan(target.x));
       inputManager.rumble('parry', target.team === 'p2' ? 1 : 0);
       if (target.team === 'p1') {
+        saveManager.recordParry();
         this.config.onCombatMilestone?.('parry');
       }
       if (attacker && attacker.state !== 'death') {
@@ -2181,7 +2201,7 @@ export class PixelCombatEngine {
 
     const attackerId: CharacterId = attacker ? attacker.characterId : 'lava_knight';
     const resolved = FightBalancer.resolveImpact({
-      mode: this.config.mode === 'training' ? 'fight' : this.config.mode,
+      mode: this.isWaveMode() ? 'horde' : 'fight',
       attackerId,
       target,
       rawDamage,
@@ -2210,13 +2230,24 @@ export class PixelCombatEngine {
         this.hitstopFrames = 6;
         this.triggerScreenShake(8, 4);
         const crashDir: 1 | -1 = attacker ? attacker.facing : 1;
-        this.vfx.spawnHitspark(target.x, target.y - 34, crashDir, '#FF3864', '#7CF9FF', true);
+        this.vfx.spawnHitspark(
+          target.x,
+          target.y - 34,
+          crashDir,
+          '#FF3864',
+          '#7CF9FF',
+          true,
+          'guard_crush'
+        );
         this.vfx.spawnDirectionalSparks(target.x, target.y - 34, crashDir, '#7CF9FF', '#FF3864', 16);
         this.vfx.spawnBurst(target.x, target.y - 34, '#FF3864', '#FFFFFF', 16);
         this.vfx.spawnGroundDecal(target.x, 'crack', 24, '#FF3864');
         this.vfx.spawnDamageNumber(target.x, target.y - 76, 'GUARD CRUSH!', '#FF3864');
         soundEngine.playGuardCrush(this.getSpatialPan(target.x));
         inputManager.rumble('guardBreak', target.team === 'p2' ? 1 : 0);
+        if (attacker?.team === 'p1') {
+          saveManager.recordGuardCrush();
+        }
         return;
       }
 
@@ -2312,7 +2343,8 @@ export class PixelCombatEngine {
       dir,
       accentColor,
       CHARACTERS_DB[attackerId].secondaryColor,
-      isHeavy
+      isHeavy,
+      isHeavy ? 'heavy' : 'light'
     );
     this.vfx.spawnDirectionalSparks(
       contactX,
@@ -2385,7 +2417,7 @@ export class PixelCombatEngine {
     target.deathHoldTimer = 0.72;
 
     const isDramaticKo =
-      this.config.mode === 'fight' || target.isBoss || target.team === 'p1';
+      this.isDuelMode() || target.isBoss || target.team === 'p1';
     if (isDramaticKo) {
       this.slowMoTimer = 0.44;
       this.hitstopFrames = 6;
@@ -2397,7 +2429,7 @@ export class PixelCombatEngine {
       inputManager.rumble('ko', 0);
     }
 
-    if (this.config.mode === 'horde' && target.team === 'p2') {
+    if (this.isWaveMode() && target.team === 'p2') {
       this.stageManager.kills += 1;
       this.p1Score += target.isBoss ? 2500 : 350;
       const roll = Math.random();
@@ -2480,11 +2512,17 @@ export class PixelCombatEngine {
         this.vfx.spawnDamageNumber(this.p1.x, -66, `+${heal}`, '#FF4E78');
       }
       soundEngine.playWaveClear();
-      saveManager.recordHordeProgress(
-        this.p1Score,
-        this.stageManager.stageIndex + 1,
-        this.stageManager.waveIndex + 1
-      );
+      const nextTheme = this.getActiveTheme();
+      if (this.loadedHazardTheme !== nextTheme) {
+        this.setupStageHazards(nextTheme);
+      }
+      if (this.config.mode === 'horde') {
+        saveManager.recordHordeProgress(
+          this.p1Score,
+          this.stageManager.stageIndex + 1,
+          this.stageManager.waveIndex + 1
+        );
+      }
       this.emitSnapshot();
     }
   }
@@ -2492,8 +2530,8 @@ export class PixelCombatEngine {
   private checkOutcome(): void {
     if (this.config.mode === 'training') return;
 
-    // MODO FIGHT 1x1: Melhor de 3 Rounds (primeiro a vencer 2 rounds ganha a luta!)
-    if (this.config.mode === 'fight') {
+    // MODO FIGHT 1x1 & ARCADE: Melhor de 3 Rounds (primeiro a vencer 2 rounds ganha a luta!)
+    if (this.isDuelMode()) {
       if (this.fightRoundPhase !== 'fighting') return;
       const p2 = this.enemies[0];
       if (!p2) return;
@@ -2507,16 +2545,26 @@ export class PixelCombatEngine {
       this.p2Input = createBufferedInput();
 
       if (p1Dead && p2Dead) {
+        this.fightRoundPerfect = false;
         if (this.p1RoundWins < 1) this.p1RoundWins += 1;
         if (this.p2RoundWins < 1) this.p2RoundWins += 1;
         this.fightBannerTitle = 'DOUBLE K.O.!';
         this.fightBannerSubtitle = `EMPATE NO ROUND ${this.fightRoundNumber}`;
       } else if (p2Dead) {
+        const isPerfect = this.p1.hp >= this.p1.maxHp;
+        this.fightRoundPerfect = isPerfect;
         this.p1RoundWins += 1;
-        this.p1Score += 1000;
-        this.fightBannerTitle = 'K.O.!';
-        this.fightBannerSubtitle = `${CHARACTERS_DB[this.config.p1Id].name} VENCEU O ROUND!`;
+        this.p1Score += isPerfect ? 1500 : 1000;
+        if (isPerfect) {
+          saveManager.recordPerfectRound();
+          this.fightBannerTitle = 'PERFECT!';
+          this.fightBannerSubtitle = `${CHARACTERS_DB[this.config.p1Id].name} INTACTO NO ROUND!`;
+        } else {
+          this.fightBannerTitle = 'K.O.!';
+          this.fightBannerSubtitle = `${CHARACTERS_DB[this.config.p1Id].name} VENCEU O ROUND!`;
+        }
       } else {
+        this.fightRoundPerfect = false;
         this.p2RoundWins += 1;
         this.fightBannerTitle = 'K.O.!';
         this.fightBannerSubtitle = `${CHARACTERS_DB[this.config.p2Id].name} VENCEU O ROUND!`;
@@ -2530,7 +2578,7 @@ export class PixelCombatEngine {
     const finalRank = computeComboRank(this.p1MaxCombo);
     if (this.p1.hp <= 0) {
       const rec = saveManager.recordMatchOutcome({
-        mode: 'horde',
+        mode: this.config.mode,
         charId: this.config.p1Id,
         victory: false,
         score: this.p1Score,
@@ -2539,13 +2587,14 @@ export class PixelCombatEngine {
         waveOneBased: this.stageManager.waveIndex + 1,
         hordeCleared: false,
       });
+      soundEngine.playCharacterVoice(this.config.p1Id, 'lose');
       const unlockTag =
         rec.newlyUnlockedPalettes.length > 0 ? ' ★ PALETA ESTELAR DESBLOQUEADA!' : '';
       this.outcome = {
         victory: false,
-        headline: 'GAME OVER',
+        headline: this.config.mode === 'boss_rush' ? 'DERROTADO PELO CHEFE' : 'GAME OVER',
         detail:
-          `FASE ${this.stageManager.stageIndex + 1} · ONDA ${this.stageManager.waveIndex + 1} · ${this.stageManager.kills} ABATES` +
+          `FASE ${this.stageManager.stageIndex + 1}/${this.stageManager.totalStages} · ONDA ${this.stageManager.waveIndex + 1} · ${this.stageManager.kills} ABATES` +
           unlockTag,
         rank: finalRank,
         score: this.p1Score,
@@ -2554,18 +2603,22 @@ export class PixelCombatEngine {
       return;
     }
 
-    if (this.config.mode === 'horde' && this.stageManager.allStagesCleared) {
-      const finalScore = this.p1Score + 5000;
+    if (this.isWaveMode() && this.stageManager.allStagesCleared) {
+      const isBossRush = this.config.mode === 'boss_rush';
+      const finalScore = this.p1Score + (isBossRush ? 7500 : 5000);
       const rec = saveManager.recordMatchOutcome({
-        mode: 'horde',
+        mode: this.config.mode,
         charId: this.config.p1Id,
         victory: true,
         score: finalScore,
         maxCombo: this.p1MaxCombo,
-        stageOneBased: STAGES.length,
-        waveOneBased: STAGES[STAGES.length - 1]?.waves.length ?? 3,
-        hordeCleared: true,
+        stageOneBased: this.stageManager.totalStages,
+        waveOneBased: this.stageManager.currentStage.waves.length,
+        hordeCleared: !isBossRush,
+        bossRushCleared: isBossRush,
+        elapsedSec: this.matchSeconds,
       });
+      soundEngine.playCharacterVoice(this.config.p1Id, 'win');
       const unlockTag = rec.newlyUnlockedLote03
         ? ' ★ LOTE 03 & PALETAS ASTRAIS DESBLOQUEADAS!'
         : rec.newlyUnlockedPalettes.length > 0
@@ -2573,8 +2626,10 @@ export class PixelCombatEngine {
           : '';
       this.outcome = {
         victory: true,
-        headline: 'HORDAS ANIQUILADAS!',
-        detail: `TODAS AS ${STAGES.length} FASES VENCIDAS · ${this.stageManager.kills} ABATES${unlockTag}`,
+        headline: isBossRush ? 'BOSS RUSH DOMINADO!' : 'HORDAS ANIQUILADAS!',
+        detail: isBossRush
+          ? `4 CHEFES VENCIDOS EM ${this.matchSeconds.toFixed(1)}s${unlockTag}`
+          : `TODAS AS ${this.stageManager.totalStages} FASES VENCIDAS · ${this.stageManager.kills} ABATES${unlockTag}`,
         rank: finalRank,
         score: finalScore,
       };
@@ -2586,7 +2641,7 @@ export class PixelCombatEngine {
   private emitSnapshot(): void {
     const p1Spec = CHARACTERS_DB[this.p1.characterId];
     const p2Actor =
-      this.config.mode === 'fight' || this.config.mode === 'training'
+      this.isDuelMode() || this.config.mode === 'training'
         ? this.enemies[0]
         : undefined;
     const stage = this.stageManager.currentStage;
@@ -2646,7 +2701,7 @@ export class PixelCombatEngine {
           }
         : undefined,
       fight:
-        this.config.mode === 'fight'
+        this.isDuelMode()
           ? {
               roundNumber: this.fightRoundNumber,
               maxRounds: 3,
@@ -2656,12 +2711,13 @@ export class PixelCombatEngine {
               bannerTitle: this.fightBannerTitle,
               bannerSubtitle: this.fightBannerSubtitle,
               bannerTimer: this.fightPhaseTimer,
+              perfectRound: this.fightRoundPerfect,
             }
           : undefined,
       horde: {
         stageIndex: this.stageManager.stageIndex,
         stageName: stage.name,
-        totalStages: STAGES.length,
+        totalStages: this.stageManager.totalStages,
         waveIndex: this.stageManager.waveIndex,
         totalWaves: stage.waves.length,
         kills: this.stageManager.kills,
@@ -2670,6 +2726,7 @@ export class PixelCombatEngine {
         bannerTimer: this.stageManager.bannerTimer,
         pendingUpgrade: this.stageManager.pendingStageUpgrade,
         upgradeChoices: HORDE_UPGRADES,
+        isBossWave: this.stageManager.currentWaveHasBoss,
       },
       training:
         this.config.mode === 'training'
@@ -2731,13 +2788,15 @@ export class PixelCombatEngine {
         ? '#C77DFF'
         : theme === 'gothic_jungle'
           ? '#54FFE8'
-          : theme === 'gothic_oasis'
-            ? '#E8C47A'
-            : theme === 'crystal_cavern'
-              ? '#54FFE8'
-              : theme === 'sunset_abyss'
-                ? '#FF7B24'
-                : '#FFD166';
+          : theme === 'enchanted_igapo'
+            ? '#4DFFF0'
+            : theme === 'gothic_oasis'
+              ? '#E8C47A'
+              : theme === 'crystal_cavern'
+                ? '#54FFE8'
+                : theme === 'sunset_abyss'
+                  ? '#FF7B24'
+                  : '#FFD166';
     this.vfx.renderPlatforms(ctx, camInt, hazardCfg.platforms, platAccent, theme);
     this.vfx.renderDecals(ctx, camInt);
 
@@ -2862,22 +2921,27 @@ export class PixelCombatEngine {
     }
 
     if (this.screenSmokeTimer > 0) {
-      const smokeAlpha = Math.min(0.46, (this.screenSmokeTimer / Math.max(0.1, this.screenSmokeMax)) * 0.65);
+      const smokeProgress = this.screenSmokeTimer / Math.max(0.1, this.screenSmokeMax);
+      const smokeAlpha = Math.min(0.62, smokeProgress * 0.78);
+      const fogImg = getOptionalImage('./sprites/curupira/curupira_fog.png');
       ctx.save();
-      ctx.globalAlpha = smokeAlpha;
-      ctx.fillStyle = '#0D331B';
-      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-      // Textura de fumaça pixelada 32-bit em movimento na tela toda!
-      const driftX = Math.round((this.matchSeconds * 42) % 32);
-      const driftY = Math.round(Math.sin(this.matchSeconds * 3.5) * 8);
-      ctx.fillStyle = this.screenSmokeColor;
-      for (let sy = -16; sy < LOGICAL_HEIGHT + 16; sy += 24) {
-        for (let sx = -32; sx < LOGICAL_WIDTH + 32; sx += 32) {
-          const px = sx + driftX + ((sy / 24) % 2 === 0 ? 12 : 0);
-          const py = sy + driftY;
-          ctx.fillRect(px, py, 16, 8);
-          ctx.fillRect(px + 6, py - 4, 8, 14);
-        }
+      if (fogImg && fogImg.complete && fogImg.naturalWidth > 0) {
+        const scrollX = Math.round((this.matchSeconds * 54) % LOGICAL_WIDTH);
+        const swayY = Math.round(Math.sin(this.matchSeconds * 2.2) * 6);
+        ctx.globalAlpha = smokeAlpha * 0.42;
+        ctx.fillStyle = '#071B10';
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+        ctx.globalAlpha = smokeAlpha;
+        ctx.drawImage(fogImg, -scrollX, swayY, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+        ctx.drawImage(fogImg, LOGICAL_WIDTH - scrollX, swayY, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+      } else {
+        const grad = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
+        grad.addColorStop(0, '#071B10');
+        grad.addColorStop(0.5, this.screenSmokeColor);
+        grad.addColorStop(1, '#071B10');
+        ctx.globalAlpha = smokeAlpha * 0.45;
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
       }
       ctx.restore();
     }

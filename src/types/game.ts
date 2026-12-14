@@ -1,6 +1,13 @@
-export type GameScene = 'title' | 'select' | 'vs' | 'combat';
+export type GameScene =
+  | 'title'
+  | 'select'
+  | 'vs'
+  | 'combat'
+  | 'arcade_story'
+  | 'arcade_ending'
+  | 'gallery';
 
-export type GameMode = 'horde' | 'fight' | 'training';
+export type GameMode = 'horde' | 'fight' | 'training' | 'arcade' | 'boss_rush';
 
 export type InputDeviceType = 'touch' | 'keyboard' | 'gamepad';
 
@@ -159,6 +166,18 @@ export interface PlayerPreferences {
   tutorialCompleted: boolean;
 }
 
+export type AchievementId =
+  | 'first_blood'
+  | 'combo_master'
+  | 'perfect_parry'
+  | 'guard_breaker'
+  | 'perfect_round'
+  | 'horde_conqueror'
+  | 'arcade_champion'
+  | 'folklore_hero'
+  | 'boss_slayer'
+  | 'bestiary_scholar';
+
 export interface SaveDataV1 {
   version: 1;
   hordeHighScore: number;
@@ -166,6 +185,26 @@ export interface SaveDataV1 {
   hordeMaxWave: number;
   hordeCleared: boolean;
   totalFightWins: number;
+  characterStats: Record<string, CharacterProgressStats>;
+  unlockedPalettes: PaletteId[];
+  lote03Unlocked: boolean;
+  preferences: PlayerPreferences;
+}
+
+export interface SaveDataV2 {
+  version: 2;
+  hordeHighScore: number;
+  hordeMaxStage: number;
+  hordeMaxWave: number;
+  hordeCleared: boolean;
+  totalFightWins: number;
+  arcadeClearedCharacters: CharacterId[];
+  bossRushCleared: boolean;
+  bossRushBestTimeSec: number | null;
+  unlockedAchievements: AchievementId[];
+  perfectRounds: number;
+  totalParries: number;
+  totalGuardCrushes: number;
   characterStats: Record<string, CharacterProgressStats>;
   unlockedPalettes: PaletteId[];
   lote03Unlocked: boolean;
@@ -204,7 +243,8 @@ export type ArenaTheme =
   | 'gothic_oasis'
   | 'crimson_citadel'
   | 'crystal_cavern'
-  | 'sunset_abyss';
+  | 'sunset_abyss'
+  | 'enchanted_igapo';
 
 export type VfxKind =
   | 'magma_beam'
@@ -458,8 +498,10 @@ export interface PixelParticle {
   gravity: number;
 }
 
+export type HitsparkKind = 'light' | 'heavy' | 'parry' | 'guard_crush';
+
 /**
- * Hitspark direcional pixel-art (3 quadros nítidos no exato ponto do impacto)
+ * Hitspark direcional pixel-art (4 quadros nítidos no exato ponto do impacto)
  */
 export interface PixelHitspark {
   x: number;
@@ -468,6 +510,7 @@ export interface PixelHitspark {
   color: string;
   secondaryColor: string;
   heavy: boolean;
+  kind?: HitsparkKind;
   frame: number;
   timer: number;
 }
@@ -633,6 +676,7 @@ export interface FightRoundSnapshot {
   bannerTitle: string;
   bannerSubtitle: string;
   bannerTimer: number;
+  perfectRound?: boolean;
 }
 
 export interface CombatSnapshot {
@@ -687,6 +731,7 @@ export interface CombatSnapshot {
     bannerTimer: number;
     pendingUpgrade: boolean;
     upgradeChoices: HordeUpgradeChoice[];
+    isBossWave?: boolean;
   };
   training?: {
     lastHitDamage: number;

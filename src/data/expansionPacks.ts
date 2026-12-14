@@ -53,10 +53,10 @@ export const EXPANSION_PACKS: ExpansionPackSpec[] = [
     maxSlots: 5,
     characterIds: [],
     unlockRequirement: {
-      label: 'VENÇA O MODO HORDA OU ACUMULE 3 VITÓRIAS NO FIGHT 1x1',
+      label: 'VENÇA A HORDA, ZERE O MODO ARCADE OU ACUMULE 3 VITÓRIAS 1x1',
       targetFightWins: 3,
       orHordeClear: true,
-      rewardSummary: 'LIBERA PALETAS ASTRAIS (ESTELAR & NEBULOSA) PARA TODAS AS LENDAS + SELO LOTE 03',
+      rewardSummary: 'LIBERA BOSS RUSH, SELEÇÃO DAS 7 ARENAS NO 1x1 & PALETAS ASTRAIS (ESTELAR / NEBULOSA)',
       unlockedPalettes: ['astral', 'nebula'],
     },
   },

@@ -12,6 +12,7 @@ interface VsSceneProps {
   mode: GameMode;
   opponentType: FightOpponentType;
   fightTheme: ArenaTheme;
+  arcadeStageLabel?: string;
   p1Id: CharacterId;
   p2Id: CharacterId;
   p1Palette: PaletteId;
@@ -21,23 +22,23 @@ interface VsSceneProps {
 
 /**
  * Tela Arcade de Confronto / Carregamento ("VS Screen"):
- * - Pré-carrega os sprites normalizados antes de entrar na arena
- * - Exibe os GIFs animados de cada personagem frente a frente (com fallback automático para o Tile estático salvo)
- * - Sistema automático de espelhamento (`shouldMirrorFighterMedia`):
- *   - Personagem da esquerda (P1) olha sempre para a DIREITA (→)
- *   - Personagem da direita (P2/CPU) espelha automaticamente (`scaleX(-1)`) olhando para a ESQUERDA (←)
+ * - Pré-carrega os sprites normalizados antes de entrar na arena e toca a voz introdutória
+ * - Exibe os GIFs animados de cada personagem frente a frente (com fallback para Tile estático)
+ * - Sistema automático de espelhamento (`shouldMirrorFighterMedia`)
  */
 export const VsScene: React.FC<VsSceneProps> = ({
   mode,
   opponentType,
   fightTheme,
+  arcadeStageLabel,
   p1Id,
   p2Id,
   p1Palette,
   p2Palette,
   onComplete,
 }) => {
-  const effectiveP2: CharacterId = mode === 'horde' ? 'obsidian_titan' : p2Id;
+  const isWave = mode === 'horde' || mode === 'boss_rush';
+  const effectiveP2: CharacterId = isWave ? 'obsidian_titan' : p2Id;
   const specP1 = CHARACTERS_DB[p1Id];
   const specP2 = CHARACTERS_DB[effectiveP2];
 
@@ -58,6 +59,7 @@ export const VsScene: React.FC<VsSceneProps> = ({
 
   useEffect(() => {
     void spriteNormalizer.preloadAll();
+    soundEngine.playCharacterVoice(p1Id, 'intro');
     const timer = window.setTimeout(() => {
       onComplete();
     }, 2600);
@@ -74,11 +76,12 @@ export const VsScene: React.FC<VsSceneProps> = ({
       window.clearTimeout(timer);
       window.removeEventListener('keydown', onKey);
     };
-  }, [onComplete]);
+  }, [onComplete, p1Id]);
 
   const mapTitleMap: Record<ArenaTheme, string> = {
     gothic_castle: 'ARENA: CASTELO ARCANO',
     gothic_jungle: 'ARENA: SELVA GÓTICA',
+    enchanted_igapo: 'ARENA: IGAPÓ ASSOMBRADO',
     gothic_oasis: 'ARENA: OÁSIS CREPUSCULAR',
     crimson_citadel: 'ARENA: CIDADELA CARMESIM',
     crystal_cavern: 'ARENA: CAVERNA DE CRISTAIS',
@@ -87,10 +90,14 @@ export const VsScene: React.FC<VsSceneProps> = ({
 
   const arenaLabel =
     mode === 'horde'
-      ? 'MODO HORDA · 3 BIOMAS GÓTICOS'
-      : mode === 'training'
-        ? `SANDBOX · ${mapTitleMap[fightTheme]}`
-        : mapTitleMap[fightTheme];
+      ? 'MODO HORDA · 7 BIOMAS DE GRIMM MARÃ'
+      : mode === 'boss_rush'
+        ? 'BOSS RUSH · 4 CHEFES CONSECUTIVOS'
+        : mode === 'arcade'
+          ? `${arcadeStageLabel ?? 'MODO ARCADE'} · ${mapTitleMap[fightTheme]}`
+          : mode === 'training'
+            ? `SANDBOX · ${mapTitleMap[fightTheme]}`
+            : mapTitleMap[fightTheme];
 
   return (
     <div
@@ -173,12 +180,16 @@ export const VsScene: React.FC<VsSceneProps> = ({
             title={mode === 'training' ? 'SANDBOX' : 'VS'}
             subtitle={
               mode === 'horde'
-                ? 'SOBREVIVÊNCIA'
-                : mode === 'training'
-                  ? 'TREINO LIVRE'
-                  : opponentType === 'p2'
-                    ? '1P VS 2P'
-                    : '1P VS CPU'
+                ? '7 BIOMAS'
+                : mode === 'boss_rush'
+                  ? 'BOSS RUSH'
+                  : mode === 'arcade'
+                    ? arcadeStageLabel ?? 'ARCADE'
+                    : mode === 'training'
+                      ? 'TREINO LIVRE'
+                      : opponentType === 'p2'
+                        ? '1P VS 2P'
+                        : '1P VS CPU'
             }
             size="hero"
           />
@@ -197,19 +208,23 @@ export const VsScene: React.FC<VsSceneProps> = ({
           <div className="vs-nameplate is-p2">
             <span className="vs-np-name font-arcade" style={{ color: specP2.primaryColor }}>
               {mode === 'horde'
-                ? 'HORDA ABISSAL'
-                : mode === 'training'
-                  ? `BONECO · ${specP2.shortCode}`
-                  : specP2.name}
+                ? 'HORDA DE GRIMM MARÃ'
+                : mode === 'boss_rush'
+                  ? 'GUARDIÕES & TITÃ'
+                  : mode === 'training'
+                    ? `BONECO · ${specP2.shortCode}`
+                    : specP2.name}
             </span>
             <span className="vs-np-tag font-arcade">
-              {mode === 'horde'
+              {isWave
                 ? 'BOSS'
                 : mode === 'training'
                   ? 'DUMMY'
-                  : opponentType === 'p2'
-                    ? 'P2'
-                    : 'CPU'}
+                  : mode === 'arcade'
+                    ? 'ARCADE'
+                    : opponentType === 'p2'
+                      ? 'P2'
+                      : 'CPU'}
             </span>
           </div>
         </div>

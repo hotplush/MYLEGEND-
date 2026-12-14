@@ -5,6 +5,7 @@ import type {
   FloatingPixelNumber,
   GroundDecal,
   GroundHazardZone,
+  HitsparkKind,
   PixelHitspark,
   PixelLootDrop,
   PixelParticle,
@@ -137,7 +138,8 @@ export class PixelVfxSystem {
     facing: 1 | -1,
     color: string,
     secondaryColor: string,
-    heavy: boolean
+    heavy: boolean,
+    kind?: HitsparkKind
   ): void {
     this.hitsparks.push({
       x: Math.round(x),
@@ -146,6 +148,7 @@ export class PixelVfxSystem {
       color,
       secondaryColor,
       heavy,
+      kind: kind ?? (heavy ? 'heavy' : 'light'),
       frame: 0,
       timer: 0,
     });
@@ -693,12 +696,12 @@ export class PixelVfxSystem {
       if (this.decals[i].life <= 0) this.decals.splice(i, 1);
     }
 
-    // 6. Hitsparks Direcionais (3 quadros nítidos a 22 FPS)
+    // 6. Hitsparks Direcionais (4 quadros nítidos a 24 FPS para tiras 4x1)
     for (let i = this.hitsparks.length - 1; i >= 0; i--) {
       const hs = this.hitsparks[i];
       hs.timer += dt;
-      hs.frame = Math.floor(hs.timer * 22);
-      if (hs.frame >= 3) this.hitsparks.splice(i, 1);
+      hs.frame = Math.floor(hs.timer * 24);
+      if (hs.frame >= 4) this.hitsparks.splice(i, 1);
     }
 
     // 7. Loot Drops
@@ -835,12 +838,30 @@ export class PixelVfxSystem {
       drawFloatingCrystal(ctx, toScreenX(c.x), this.lightTime, c.id, c.color, c.hitFlash, c.reward);
     }
 
-    // 1. Loot Drops
+    // 1. Loot Drops (sprites 1x1 / 4x1 auto-detectados com flutuação suave e fallback pixel-art)
     for (const d of this.lootDrops) {
       if (d.life < 2 && Math.floor(d.life * 10) % 2 === 0) continue;
       const sx = toScreenX(d.x);
-      const bob = d.y === 0 ? Math.round(Math.sin(d.bobPhase) * 2) : 0;
-      const sy = Math.round(GROUND_Y + d.y - 10 + bob);
+      const bob = d.y === 0 ? Math.round(Math.sin(d.bobPhase) * 2.5) : 0;
+      const sy = Math.round(GROUND_Y + d.y - 11 + bob);
+      const dropSrc =
+        d.kind === 'health_heart'
+          ? './sprites/stage/drop_heart.png'
+          : './sprites/stage/drop_energy.png';
+      const strip = spriteNormalizer.getVfxStrip(dropSrc);
+
+      if (strip && strip.length > 0) {
+        const frameIdx = strip.length > 1 ? Math.floor(d.bobPhase * 2.5) % strip.length : 0;
+        const frameCanvas = strip[frameIdx];
+        const targetH = d.kind === 'health_heart' ? 18 : 20;
+        const targetW = Math.max(12, Math.round((frameCanvas.width / Math.max(1, frameCanvas.height)) * targetH));
+        ctx.save();
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
+        ctx.fillRect(sx - Math.round(targetW * 0.42), GROUND_Y + 1, Math.round(targetW * 0.84), 3);
+        ctx.drawImage(frameCanvas, sx - Math.round(targetW / 2), sy - Math.round(targetH / 2), targetW, targetH);
+        ctx.restore();
+        continue;
+      }
 
       if (d.kind === 'health_heart') {
         ctx.fillStyle = '#000000';
@@ -919,17 +940,33 @@ export class PixelVfxSystem {
       }
     }
 
-    // 4. Hitsparks Direcionais Pixel-Art
+    // 4. Hitsparks Direcionais (tiras 4x1 com chroma-key e fallback Pixel-Art)
     for (const hs of this.hitsparks) {
       const sx = toScreenX(hs.x);
       const sy = Math.round(GROUND_Y + hs.y);
+      const kind = hs.kind ?? (hs.heavy ? 'heavy' : 'light');
+      const strip = spriteNormalizer.getVfxStrip(`./sprites/vfx/hitspark_${kind}.png`);
+
+      if (strip && strip.length > 0) {
+        const frameIdx = Math.min(strip.length - 1, Math.max(0, hs.frame));
+        const frameCanvas = strip[frameIdx];
+        const size = kind === 'light' ? 44 : 62;
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.scale(hs.facing, 1);
+        ctx.drawImage(frameCanvas, -Math.round(size / 2), -Math.round(size / 2), size, size);
+        ctx.restore();
+        continue;
+      }
+
       const scale = hs.heavy ? 1.55 : 1.0;
+      const fallbackFrame = Math.min(2, hs.frame);
 
       ctx.save();
       ctx.translate(sx, sy);
       ctx.scale(hs.facing, 1);
 
-      if (hs.frame === 0) {
+      if (fallbackFrame === 0) {
         const arm = Math.round(14 * scale);
         ctx.fillStyle = '#000000';
         ctx.fillRect(-arm - 1, -3, arm * 2 + 2, 6);
@@ -941,7 +978,7 @@ export class PixelVfxSystem {
         for (let d = -arm; d <= arm; d += 3) {
           ctx.fillRect(d, -Math.round(d * 0.6), 3, 3);
         }
-      } else if (hs.frame === 1) {
+      } else if (fallbackFrame === 1) {
         const r = Math.round(11 * scale);
         ctx.fillStyle = hs.color;
         ctx.fillRect(r - 2, -r, 4, 4);
@@ -1135,6 +1172,11 @@ export class PixelVfxSystem {
       for (const h of this.hazards) {
         const fade = Math.min(1, h.duration / 0.55);
         drawLightHalo(toScreenX(h.x), GROUND_Y - 4, Math.round(h.radius * 0.85), h.color, 0.24 * fade, true);
+      }
+      for (const d of this.lootDrops) {
+        const sy = Math.round(GROUND_Y + d.y - 10);
+        const dropColor = d.kind === 'health_heart' ? '#FF3A6E' : '#FFD447';
+        drawLightHalo(toScreenX(d.x), sy, 18, dropColor, 0.28, true);
       }
     }
 

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 export type GothicIconKind =
   | 'heart'
@@ -235,19 +235,19 @@ export const GothicCornerClasp: React.FC<{
       style={{ transform: `scale(${sx}, ${sy})` }}
       aria-hidden="true"
     >
-      {/* Placa metálica de ferro sombreado */}
-      <path d="M0 0H32L26 7H12L7 12V26L0 32V0Z" fill="#0D0917" />
-      <path d="M1.5 1.5H29L24.5 6H11.5L6 11.5V24.5L1.5 29V1.5Z" fill="#46425C" />
-      {/* Filigrana dourada em relevo */}
-      <path d="M2 2H27L23.5 5H10.5L5 10.5V23.5L2 27V2Z" fill="#C9974B" />
-      <path d="M3 3H25L22.5 4.4H9.8L4.4 9.8V22.5L3 25V3Z" fill="#F3CE84" />
+      {/* Placa metálica de ferro sombreado (#12101c) */}
+      <path d="M0 0H32L26 7H12L7 12V26L0 32V0Z" fill="#12101c" />
+      <path d="M1.5 1.5H29L24.5 6H11.5L6 11.5V24.5L1.5 29V1.5Z" fill="#3a334e" />
+      {/* Filigrana ouro envelhecido (#c89d54) */}
+      <path d="M2 2H27L23.5 5H10.5L5 10.5V23.5L2 27V2Z" fill="#c89d54" />
+      <path d="M3 3H25L22.5 4.4H9.8L4.4 9.8V22.5L3 25V3Z" fill="#f3ce84" />
       {/* Seta / espiral interna dourada */}
       <path d="M13 13L18 9L15 15L9 18L13 13Z" fill="#8B5E26" />
-      <path d="M12.5 12.5L16.5 9.5L14 14L9.5 16.5L12.5 12.5Z" fill="#F3CE84" />
-      {/* Grande Gema Ametista Facetada no canto */}
+      <path d="M12.5 12.5L16.5 9.5L14 14L9.5 16.5L12.5 12.5Z" fill="#c89d54" />
+      {/* Grande Gema Ametista Facetada (#8b5cf6) no canto */}
       <polygon points="3,3 14,3 15,8 8,15 3,14" fill="#170826" />
-      <polygon points="4.2,4.2 12.8,4.2 13.4,7.6 7.6,13.4 4.2,12.8" fill="#7C22CC" />
-      <polygon points="4.2,4.2 12.8,4.2 8.4,8.4 4.2,12.8" fill="#D580FF" />
+      <polygon points="4.2,4.2 12.8,4.2 13.4,7.6 7.6,13.4 4.2,12.8" fill="#8b5cf6" />
+      <polygon points="4.2,4.2 12.8,4.2 8.4,8.4 4.2,12.8" fill="#d580ff" />
       <polygon points="5.2,5.2 10.5,5.2 7.5,7.5 5.2,10.5" fill="#F8DBFF" />
     </svg>
   );
@@ -255,7 +255,7 @@ export const GothicCornerClasp: React.FC<{
 
 /**
  * Painel / Janela Esculpida Gótica-Futurista (substitui caixas retangulares simples!)
- * Possui moldura metálica dupla em ferro/bronze, 4 fechos de filigrana + ametista e gemas centrais.
+ * Possui moldura metálica dupla em ferro/ouro envelhecido, 4 fechos de filigrana + ametista e gemas centrais.
  */
 export const GothicPanel: React.FC<{
   children: React.ReactNode;
@@ -294,15 +294,15 @@ export const GothicBannerCrest: React.FC<{
   <div className={`goth-banner-crest is-${size}`}>
     {/* Aglomerado de Cristais Ametista Esquerdo */}
     <svg viewBox="0 0 58 64" className="goth-banner-wing is-left" aria-hidden="true">
-      <polygon points="56,32 10,20 2,32 10,44" fill="#180828" />
-      <polygon points="52,24 22,6 16,18 46,30" fill="#180828" />
-      <polygon points="52,40 22,58 16,46 46,34" fill="#180828" />
-      <polygon points="54,32 14,22 6,32 14,42" fill="#9D4EDD" />
-      <polygon points="54,32 14,22 6,32 32,32" fill="#E8B0FF" />
-      <polygon points="50,24 25,9 20,18 44,28" fill="#B54CFF" />
-      <polygon points="50,40 25,55 20,46 44,36" fill="#7E22CE" />
+      <polygon points="56,32 10,20 2,32 10,44" fill="#12101c" />
+      <polygon points="52,24 22,6 16,18 46,30" fill="#12101c" />
+      <polygon points="52,40 22,58 16,46 46,34" fill="#12101c" />
+      <polygon points="54,32 14,22 6,32 14,42" fill="#8b5cf6" />
+      <polygon points="54,32 14,22 6,32 32,32" fill="#e8b0ff" />
+      <polygon points="50,24 25,9 20,18 44,28" fill="#a855f7" />
+      <polygon points="50,40 25,55 20,46 44,36" fill="#6d28d9" />
       {/* Ponta dourada da moldura */}
-      <polygon points="58,10 38,32 58,54 58,45 46,32 58,19" fill="#C9974B" />
+      <polygon points="58,10 38,32 58,54 58,45 46,32 58,19" fill="#c89d54" />
       <polygon points="58,13 41,32 58,51 58,46 45,32 58,18" fill="#F3CE84" />
     </svg>
 
@@ -310,10 +310,10 @@ export const GothicBannerCrest: React.FC<{
     <div className="goth-banner-core">
       <div className="goth-banner-crown" aria-hidden="true">
         <svg viewBox="0 0 88 22" width="100%" height="100%">
-          <polygon points="44,0 54,14 44,22 34,14" fill="#140822" />
+          <polygon points="44,0 54,14 44,22 34,14" fill="#12101c" />
           <polygon points="24,18 36,6 44,12 52,6 64,18" fill="#8B5E26" />
-          <polygon points="27,18 37,8 44,13 51,8 61,18" fill="#F3CE84" />
-          <polygon points="44,2 51,13 44,20 37,13" fill="#A845F7" />
+          <polygon points="27,18 37,8 44,13 51,8 61,18" fill="#c89d54" />
+          <polygon points="44,2 51,13 44,20 37,13" fill="#8b5cf6" />
           <polygon points="44,2 44,20 37,13" fill="#F0C4FF" />
         </svg>
       </div>
@@ -328,18 +328,126 @@ export const GothicBannerCrest: React.FC<{
 
     {/* Aglomerado de Cristais Ametista Direito (espelhado) */}
     <svg viewBox="0 0 58 64" className="goth-banner-wing is-right" aria-hidden="true">
-      <polygon points="2,32 48,20 56,32 48,44" fill="#180828" />
-      <polygon points="6,24 36,6 42,18 12,30" fill="#180828" />
-      <polygon points="6,40 36,58 42,46 12,34" fill="#180828" />
-      <polygon points="4,32 44,22 52,32 44,42" fill="#9D4EDD" />
-      <polygon points="4,32 44,22 52,32 26,32" fill="#E8B0FF" />
-      <polygon points="8,24 33,9 38,18 14,28" fill="#B54CFF" />
-      <polygon points="8,40 33,55 38,46 14,36" fill="#7E22CE" />
-      <polygon points="0,10 20,32 0,54 0,45 12,32 0,19" fill="#C9974B" />
+      <polygon points="2,32 48,20 56,32 48,44" fill="#12101c" />
+      <polygon points="6,24 36,6 42,18 12,30" fill="#12101c" />
+      <polygon points="6,40 36,58 42,46 12,34" fill="#12101c" />
+      <polygon points="4,32 44,22 52,32 44,42" fill="#8b5cf6" />
+      <polygon points="4,32 44,22 52,32 26,32" fill="#e8b0ff" />
+      <polygon points="8,24 33,9 38,18 14,28" fill="#a855f7" />
+      <polygon points="8,40 33,55 38,46 14,36" fill="#6d28d9" />
+      <polygon points="0,10 20,32 0,54 0,45 12,32 0,19" fill="#c89d54" />
       <polygon points="0,13 17,32 0,51 0,46 13,32 0,18" fill="#F3CE84" />
     </svg>
   </div>
 );
+
+/**
+ * Brasão Oficial da Tela Título (`GRIMM MARÃ — THE CURSED BESTIARY`) em SVG esculpido.
+ * Suporte opcional futuro para `/ui/logo_grimm_mara.png` via prop `customLogoSrc`.
+ */
+export const TitleLogoEmblem: React.FC<{ customLogoSrc?: string }> = ({ customLogoSrc }) => {
+  const [customImgOk, setCustomImgOk] = useState(Boolean(customLogoSrc));
+
+  if (customLogoSrc && customImgOk) {
+    return (
+      <div className="gm-logo-emblem-wrap is-custom">
+        <img
+          src={customLogoSrc}
+          alt="GRIMM MARÃ — The Cursed Bestiary"
+          className="gm-logo-custom-img"
+          onError={() => setCustomImgOk(false)}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="gm-logo-emblem-wrap" role="img" aria-label="GRIMM MARÃ — The Cursed Bestiary">
+      <svg viewBox="0 0 560 138" className="gm-logo-svg">
+        <defs>
+          <linearGradient id="gmGoldGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#FFF4D2" />
+            <stop offset="45%" stopColor="#E6BA6E" />
+            <stop offset="100%" stopColor="#9E6F2B" />
+          </linearGradient>
+          <linearGradient id="gmIronGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#26203a" />
+            <stop offset="55%" stopColor="#12101c" />
+            <stop offset="100%" stopColor="#090710" />
+          </linearGradient>
+          <linearGradient id="gmAmethystGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#E9C7FF" />
+            <stop offset="50%" stopColor="#8b5cf6" />
+            <stop offset="100%" stopColor="#4c1d95" />
+          </linearGradient>
+        </defs>
+
+        {/* Asas de Cristal Ametista + Lâminas Douradas */}
+        <polygon points="56,58 10,44 2,58 12,72" fill="#12101c" stroke="#c89d54" strokeWidth="1.5" />
+        <polygon points="52,58 16,49 8,58 16,67" fill="url(#gmAmethystGrad)" />
+        <polygon points="504,58 550,44 558,58 548,72" fill="#12101c" stroke="#c89d54" strokeWidth="1.5" />
+        <polygon points="508,58 544,49 552,58 544,67" fill="url(#gmAmethystGrad)" />
+
+        {/* Placa Esculpida Chanfrada Central */}
+        <polygon
+          points="72,22 254,22 280,8 306,22 488,22 512,48 494,92 280,104 66,92 48,48"
+          fill="url(#gmIronGrad)"
+          stroke="#c89d54"
+          strokeWidth="3"
+        />
+        <polygon
+          points="78,28 256,28 280,15 304,28 482,28 502,49 486,86 280,96 74,86 58,49"
+          fill="none"
+          stroke="#8b5cf6"
+          strokeWidth="1.4"
+          opacity="0.7"
+        />
+
+        {/* Coroa Superior com Gema Central */}
+        <polygon points="280,4 294,20 280,32 266,20" fill="#12101c" stroke="#c89d54" strokeWidth="2" />
+        <polygon points="280,8 289,20 280,28 271,20" fill="url(#gmAmethystGrad)" />
+
+        {/* Letreiro Esculpido GRIMM MARÃ com til nítido */}
+        <text
+          x="280"
+          y="74"
+          textAnchor="middle"
+          fontFamily="'Georgia', 'Palatino Linotype', serif"
+          fontWeight="900"
+          fontSize="44"
+          letterSpacing="5"
+          stroke="#080510"
+          strokeWidth="6"
+          paintOrder="stroke fill"
+          fill="url(#gmGoldGrad)"
+        >
+          GRIMM MARÃ
+        </text>
+
+        {/* Estandarte Inferior: THE CURSED BESTIARY */}
+        <polygon
+          points="146,96 414,96 428,110 414,126 146,126 132,110"
+          fill="#12101c"
+          stroke="#c89d54"
+          strokeWidth="2.2"
+        />
+        <polygon points="154,111 161,105 168,111 161,117" fill="#8b5cf6" />
+        <polygon points="392,111 399,105 406,111 399,117" fill="#8b5cf6" />
+        <text
+          x="280"
+          y="116"
+          textAnchor="middle"
+          fontFamily="'Press Start 2P', monospace"
+          fontSize="10.5"
+          letterSpacing="2"
+          fill="#F4E7FF"
+        >
+          THE CURSED BESTIARY
+        </text>
+      </svg>
+    </div>
+  );
+};
 
 /**
  * Botão Hexagonal Chanfrado Esculpido em 3 Peças (`ACTION BUTTONS & TABS` do Master Visual Identity!).

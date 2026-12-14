@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { GameMode, InputDeviceType, SaveDataV1 } from '../types/game';
+import type { GameMode, InputDeviceType, SaveDataV2 } from '../types/game';
+import { ACHIEVEMENTS } from '../data/achievements';
 import {
   GROUND_Y,
   LOGICAL_HEIGHT,
@@ -11,34 +12,87 @@ import { inputManager } from '../engine/inputManager';
 import { saveManager } from '../engine/saveManager';
 import { soundEngine } from '../audio/soundEngine';
 import {
-  GothicBannerCrest,
   GothicDivider,
   GothicGem,
-  GothicHexButton,
-  GothicPanel,
   GothicPixelIcon,
+  TitleLogoEmblem,
+  type GothicIconKind,
 } from '../components/pixel-ui/GothicChrome';
 
 interface TitleSceneProps {
   onChooseMode: (mode: GameMode) => void;
+  onOpenGallery: () => void;
 }
 
-const MENU_MODES: GameMode[] = ['horde', 'fight', 'training'];
+type TitleMenuAction = GameMode | 'gallery';
+
+interface TitleMenuEntry {
+  id: TitleMenuAction;
+  label: string;
+  tag: string;
+  icon: GothicIconKind;
+  variant: 'primary' | 'gold' | 'amethyst' | 'obsidian';
+}
+
+const MENU_ENTRIES: TitleMenuEntry[] = [
+  {
+    id: 'horde',
+    label: 'MODO HORDA · 7 BIOMAS',
+    tag: 'CAMPANHA',
+    icon: 'crown',
+    variant: 'primary',
+  },
+  {
+    id: 'arcade',
+    label: 'MODO ARCADE · 5 LUTAS',
+    tag: 'HISTÓRIA',
+    icon: 'play',
+    variant: 'amethyst',
+  },
+  {
+    id: 'fight',
+    label: 'FIGHT 1x1 · CPU OU P2',
+    tag: 'VERSUS',
+    icon: 'sword',
+    variant: 'gold',
+  },
+  {
+    id: 'boss_rush',
+    label: 'BOSS RUSH · 4 CHEFES',
+    tag: 'LOTE 03',
+    icon: 'claw',
+    variant: 'obsidian',
+  },
+  {
+    id: 'training',
+    label: 'TREINO SANDBOX',
+    tag: 'DOJO',
+    icon: 'shield',
+    variant: 'obsidian',
+  },
+  {
+    id: 'gallery',
+    label: 'GALERIA & TROFÉUS',
+    tag: 'ACERVO',
+    icon: 'crystal',
+    variant: 'obsidian',
+  },
+];
 
 /**
- * Menu Inicial Esculpido Gothic-Futuristic 32-Bit:
- * - Fundo vivo Castelo do Crepúsculo com os 3 lutadores jogáveis respirando em idle 7 FPS
- * - Banner Superior com Aglomerado de Cristais Ametista (`GothicBannerCrest`)
- * - Painel discreto de Recordes / Progresso persistido (`saveManager`)
- * - Navegação completa por Touch, Teclado e Gamepad (D-Pad / Analógico / A / Start)
+ * Menu Inicial Esculpido GRIMM MARÃ — The Cursed Bestiary:
+ * - Arena viva em tela cheia com vinheta atmosférica e 4 lutadores respirando em 7 FPS
+ * - Emblema SVG esculpido (`TitleLogoEmblem`) em ferro escuro, ouro envelhecido e ametista
+ * - Botões assimétricos em lâmina/estandarte cobrindo Horda, Arcade, 1x1, Boss Rush, Treino e Galeria
  */
-export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
+export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode, onOpenGallery }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [focusIdx, setFocusIdx] = useState<number>(0);
+  const [lockNotice, setLockNotice] = useState<string | null>(null);
   const [activeDevice, setActiveDevice] = useState<InputDeviceType>(() =>
     inputManager.getActiveDevice()
   );
-  const [saveData, setSaveData] = useState<SaveDataV1>(() => saveManager.getSave());
+  const [saveData, setSaveData] = useState<SaveDataV2>(() => saveManager.getSave());
 
   useEffect(() => {
     const unsubDev = inputManager.subscribeDevice(setActiveDevice);
@@ -49,21 +103,35 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
     };
   }, []);
 
+  const activateEntry = (entry: TitleMenuEntry) => {
+    if (entry.id === 'boss_rush' && !saveData.lote03Unlocked) {
+      soundEngine.playUiClick();
+      setLockNotice('DESBLOQUEIE O LOTE 03 (VENÇA A HORDA, ZERE O ARCADE OU 3 VITÓRIAS 1x1)');
+      return;
+    }
+    soundEngine.playUiConfirm();
+    setLockNotice(null);
+    if (entry.id === 'gallery') {
+      onOpenGallery();
+    } else {
+      onChooseMode(entry.id);
+    }
+  };
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       soundEngine.startMenuBgm();
       if (e.code === 'ArrowUp' || e.code === 'KeyW') {
         e.preventDefault();
         soundEngine.playUiClick();
-        setFocusIdx((i) => (i - 1 + MENU_MODES.length) % MENU_MODES.length);
+        setFocusIdx((i) => (i - 1 + MENU_ENTRIES.length) % MENU_ENTRIES.length);
       } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
         e.preventDefault();
         soundEngine.playUiClick();
-        setFocusIdx((i) => (i + 1) % MENU_MODES.length);
+        setFocusIdx((i) => (i + 1) % MENU_ENTRIES.length);
       } else if (e.code === 'Enter' || e.code === 'Space') {
         e.preventDefault();
-        soundEngine.playUiConfirm();
-        onChooseMode(MENU_MODES[focusIdx]);
+        activateEntry(MENU_ENTRIES[focusIdx]);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -71,20 +139,19 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
       soundEngine.startMenuBgm();
       if (act === 'up') {
         soundEngine.playUiClick();
-        setFocusIdx((i) => (i - 1 + MENU_MODES.length) % MENU_MODES.length);
+        setFocusIdx((i) => (i - 1 + MENU_ENTRIES.length) % MENU_ENTRIES.length);
       } else if (act === 'down') {
         soundEngine.playUiClick();
-        setFocusIdx((i) => (i + 1) % MENU_MODES.length);
+        setFocusIdx((i) => (i + 1) % MENU_ENTRIES.length);
       } else if (act === 'confirm' || act === 'pause') {
-        soundEngine.playUiConfirm();
-        onChooseMode(MENU_MODES[focusIdx]);
+        activateEntry(MENU_ENTRIES[focusIdx]);
       }
     });
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       unsubPad();
     };
-  }, [focusIdx, onChooseMode]);
+  });
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -120,7 +187,6 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
       const crab = spriteNormalizer.getCharacter('neon_crab');
       const fIdx = Math.floor(elapsed * 7);
 
-      // Lado esquerdo olhando para a direita (→)
       if (curupira) {
         const fr = curupira.sheets.idle.frames[fIdx % curupira.sheets.idle.frames.length];
         if (fr) {
@@ -141,7 +207,6 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
           ctx.restore();
         }
       }
-      // Lado direito olhando para a esquerda (←)
       if (reaper) {
         const fr = reaper.sheets.idle.frames[fIdx % reaper.sheets.idle.frames.length];
         if (fr) {
@@ -187,93 +252,88 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
         height={LOGICAL_HEIGHT}
         className="pixel-canvas"
       />
-      <div className="title-overlay" onPointerDown={() => soundEngine.startMenuBgm()}>
-        <div className="title-hero-stack">
-          <GothicBannerCrest
-            title="ESOTERIC BATTLE"
-            subtitle="GOTHIC ARENA · 32-BIT · 60 FPS"
-            size="hero"
-          />
+      <div className="gm-title-vignette" aria-hidden="true" />
 
-          <GothicPanel className="title-menu-panel" cornerSize={30}>
-            <div className="title-menu-stack">
-              <GothicHexButton
-                variant="amethyst"
-                size="lg"
-                className={focusIdx === 0 ? 'is-nav-focused' : ''}
-                onClick={() => {
-                  setFocusIdx(0);
-                  soundEngine.playUiConfirm();
-                  onChooseMode('horde');
-                }}
-              >
-                <GothicPixelIcon kind="crown" size={18} />
-                <span>MODO HORDA · 3 BIOMAS</span>
-              </GothicHexButton>
+      <div className="title-overlay gm-title-overlay" onPointerDown={() => soundEngine.startMenuBgm()}>
+        <div className="gm-title-stage-stack">
+          <div className="gm-title-logo-float">
+            <TitleLogoEmblem />
+          </div>
 
-              <GothicHexButton
-                variant="gold"
-                size="lg"
-                className={focusIdx === 1 ? 'is-nav-focused' : ''}
-                onClick={() => {
-                  setFocusIdx(1);
-                  soundEngine.playUiConfirm();
-                  onChooseMode('fight');
-                }}
-              >
-                <GothicPixelIcon kind="sword" size={18} />
-                <span>FIGHT 1x1 · CPU OU P2</span>
-              </GothicHexButton>
+          <div className="gm-title-menu-frame">
+            <div className="gm-blade-menu" role="menu" aria-label="Menu Principal">
+              {MENU_ENTRIES.map((entry, idx) => {
+                const locked = entry.id === 'boss_rush' && !saveData.lote03Unlocked;
+                const focused = focusIdx === idx;
+                const badgeText =
+                  entry.id === 'gallery'
+                    ? `${saveData.unlockedAchievements.length}/${ACHIEVEMENTS.length}`
+                    : locked
+                      ? '🔒'
+                      : entry.tag;
 
-              <GothicHexButton
-                variant="obsidian"
-                size="md"
-                className={focusIdx === 2 ? 'is-nav-focused' : ''}
-                onClick={() => {
-                  setFocusIdx(2);
-                  soundEngine.playUiConfirm();
-                  onChooseMode('training');
-                }}
-              >
-                <GothicPixelIcon kind="shield" size={16} />
-                <span>TREINO SANDBOX</span>
-              </GothicHexButton>
-
-              {/* Painel discreto de Recordes & Progresso persistido (saveManager v1) */}
-              <div className="title-records-strip" aria-label="Recordes e Progresso">
-                <div className="title-record-cell">
-                  <span className="title-rec-lbl font-pixel">RECORDE HORDA</span>
-                  <span className="title-rec-val font-arcade tabular-nums">
-                    {saveData.hordeHighScore.toLocaleString('pt-BR')} · F{saveData.hordeMaxStage}-O
-                    {saveData.hordeMaxWave}
-                  </span>
-                </div>
-                <div className="title-record-cell">
-                  <span className="title-rec-lbl font-pixel">VITÓRIAS 1x1 · COMBO</span>
-                  <span className="title-rec-val font-arcade tabular-nums">
-                    {saveData.totalFightWins}V · MAX {bestOverallCombo}H
-                  </span>
-                </div>
-                <div className="title-record-cell">
-                  <span className="title-rec-lbl font-pixel">LOTE 03 ASTRAL</span>
-                  <span
-                    className={`title-rec-val font-arcade tabular-nums ${
-                      saveData.lote03Unlocked ? 'is-unlocked' : ''
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    role="menuitem"
+                    className={`gm-blade-btn is-${entry.variant} ${focused ? 'is-focused' : ''} ${
+                      locked ? 'is-locked' : ''
                     }`}
+                    onMouseEnter={() => setFocusIdx(idx)}
+                    onClick={() => {
+                      setFocusIdx(idx);
+                      activateEntry(entry);
+                    }}
                   >
-                    <GothicGem color={saveData.lote03Unlocked ? 'gold' : 'amethyst'} size={10} />{' '}
-                    {saveData.lote03Unlocked
-                      ? 'LIBERADO!'
-                      : `${Math.min(3, saveData.totalFightWins)}/3 1x1`}
-                  </span>
-                </div>
-              </div>
-
-              <GothicDivider />
-
-              <div className="goth-controls-strip font-pixel">{hints.controlsStrip}</div>
+                    <span className="gm-blade-lead" aria-hidden="true">
+                      <GothicPixelIcon kind={locked ? 'lock' : entry.icon} size={15} />
+                    </span>
+                    <span className="gm-blade-label font-arcade">{entry.label}</span>
+                    <span className="gm-blade-tag font-arcade tabular-nums">{badgeText}</span>
+                  </button>
+                );
+              })}
             </div>
-          </GothicPanel>
+
+            {lockNotice && (
+              <div className="gm-title-lock-notice font-pixel" role="status">
+                {lockNotice}
+              </div>
+            )}
+
+            <div className="title-records-strip gm-records-strip" aria-label="Recordes e Progresso">
+              <div className="title-record-cell">
+                <span className="title-rec-lbl font-pixel">HORDA (7 BIOMAS)</span>
+                <span className="title-rec-val font-arcade tabular-nums">
+                  {saveData.hordeHighScore.toLocaleString('pt-BR')} · F{saveData.hordeMaxStage}-O
+                  {saveData.hordeMaxWave}
+                </span>
+              </div>
+              <div className="title-record-cell">
+                <span className="title-rec-lbl font-pixel">1x1 · ARCADE · MAX</span>
+                <span className="title-rec-val font-arcade tabular-nums">
+                  {saveData.totalFightWins}V · {saveData.arcadeClearedCharacters.length}/4 · {bestOverallCombo}H
+                </span>
+              </div>
+              <div className="title-record-cell">
+                <span className="title-rec-lbl font-pixel">LOTE 03 &amp; TROFÉUS</span>
+                <span
+                  className={`title-rec-val font-arcade tabular-nums ${
+                    saveData.lote03Unlocked ? 'is-unlocked' : ''
+                  }`}
+                >
+                  <GothicGem color={saveData.lote03Unlocked ? 'gold' : 'amethyst'} size={10} />{' '}
+                  {saveData.lote03Unlocked
+                    ? `ABERTO (${saveData.unlockedAchievements.length}/${ACHIEVEMENTS.length})`
+                    : `${Math.min(3, saveData.totalFightWins)}/3 1x1`}
+                </span>
+              </div>
+            </div>
+
+            <GothicDivider />
+            <div className="goth-controls-strip font-pixel">{hints.controlsStrip}</div>
+          </div>
         </div>
       </div>
     </>

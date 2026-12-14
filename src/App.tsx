@@ -8,11 +8,18 @@ import type {
   GameScene,
   PaletteId,
 } from './types/game';
+import { getArcadeRoute } from './data/arcadeStory';
 import { PLAYABLE_CHARACTERS } from './data/charactersDb';
 import { TitleScene } from './scenes/TitleScene';
 import { SelectScene } from './scenes/SelectScene';
 import { VsScene } from './scenes/VsScene';
 import { CombatScene } from './scenes/CombatScene';
+import { GalleryScene } from './scenes/GalleryScene';
+import {
+  ArcadeEpilogueOverlay,
+  StoryDialogueBox,
+} from './components/pixel-ui/StoryDialogueBox';
+import { AchievementToast } from './components/pixel-ui/AchievementToast';
 import { soundEngine } from './audio/soundEngine';
 import { saveManager } from './engine/saveManager';
 
@@ -26,6 +33,7 @@ export const App: React.FC = () => {
   const [p2Id, setP2Id] = useState<CharacterId>('neon_crab');
   const [p1Palette, setP1Palette] = useState<PaletteId>('original');
   const [p2Palette, setP2Palette] = useState<PaletteId>('original');
+  const [arcadeStageIdx, setArcadeStageIdx] = useState<number>(0);
   const [crtEnabled, setCrtEnabled] = useState<boolean>(
     () => saveManager.getSave().preferences.crtEnabled
   );
@@ -34,6 +42,26 @@ export const App: React.FC = () => {
     const idx = PLAYABLE_CHARACTERS.findIndex((c) => c.id === p1Id);
     const next = PLAYABLE_CHARACTERS[(idx + 1) % PLAYABLE_CHARACTERS.length];
     if (next) setP1Id(next.id);
+  };
+
+  const arcadeRoute = getArcadeRoute(p1Id);
+  const activeArcadeStage =
+    arcadeRoute.stages[Math.min(arcadeStageIdx, Math.max(0, arcadeRoute.stages.length - 1))];
+  const isArcadeFinalStage = arcadeStageIdx >= arcadeRoute.stages.length - 1;
+
+  const handleArcadeVictoryAdvance = () => {
+    if (isArcadeFinalStage) {
+      setScene('arcade_ending');
+      return;
+    }
+    const nextIdx = arcadeStageIdx + 1;
+    const nextStage = arcadeRoute.stages[nextIdx];
+    setArcadeStageIdx(nextIdx);
+    setP2Id(nextStage.opponentId);
+    setP2Palette('original');
+    setOpponentType('cpu');
+    setFightTheme(nextStage.theme);
+    setScene('arcade_story');
   };
 
   return (
@@ -60,8 +88,11 @@ export const App: React.FC = () => {
               setMode(chosen);
               setScene('select');
             }}
+            onOpenGallery={() => setScene('gallery')}
           />
         )}
+
+        {scene === 'gallery' && <GalleryScene onBack={() => setScene('title')} />}
 
         {scene === 'select' && (
           <SelectScene
@@ -76,14 +107,40 @@ export const App: React.FC = () => {
             onBack={() => setScene('title')}
             onStart={(chosenP1, chosenP2, chosenP1Pal, chosenP2Pal, oppType, diff, theme) => {
               setP1Id(chosenP1);
-              setP2Id(chosenP2);
               setP1Palette(chosenP1Pal);
-              setP2Palette(chosenP2Pal);
-              setOpponentType(oppType);
               setDifficulty(diff);
-              setFightTheme(theme);
-              setScene('vs');
+              if (mode === 'arcade') {
+                const route = getArcadeRoute(chosenP1);
+                const firstStage = route.stages[0];
+                setArcadeStageIdx(0);
+                setP2Id(firstStage.opponentId);
+                setP2Palette('original');
+                setOpponentType('cpu');
+                setFightTheme(firstStage.theme);
+                setScene('arcade_story');
+              } else {
+                setP2Id(chosenP2);
+                setP2Palette(chosenP2Pal);
+                setOpponentType(oppType);
+                setFightTheme(theme);
+                setScene('vs');
+              }
             }}
+          />
+        )}
+
+        {scene === 'arcade_story' && activeArcadeStage && (
+          <StoryDialogueBox
+            routeTagline={arcadeRoute.tagline}
+            stageNum={activeArcadeStage.stageNum}
+            totalStages={arcadeRoute.stages.length}
+            stageTitle={activeArcadeStage.title}
+            theme={activeArcadeStage.theme}
+            p1Id={p1Id}
+            opponentId={activeArcadeStage.opponentId}
+            p1Palette={p1Palette}
+            dialogue={activeArcadeStage.dialogue}
+            onComplete={() => setScene('vs')}
           />
         )}
 
@@ -92,6 +149,11 @@ export const App: React.FC = () => {
             mode={mode}
             opponentType={opponentType}
             fightTheme={fightTheme}
+            arcadeStageLabel={
+              mode === 'arcade'
+                ? `LUTA ${arcadeStageIdx + 1}/${arcadeRoute.stages.length}`
+                : undefined
+            }
             p1Id={p1Id}
             p2Id={p2Id}
             p1Palette={p1Palette}
@@ -110,12 +172,24 @@ export const App: React.FC = () => {
             p2Id={p2Id}
             p1Palette={p1Palette}
             p2Palette={p2Palette}
+            arcadeIsFinal={mode === 'arcade' && isArcadeFinalStage}
+            onArcadeAdvance={mode === 'arcade' ? handleArcadeVictoryAdvance : undefined}
             onCycleTrainingFighter={cycleTrainingFighter}
             onExitToSelect={() => setScene('select')}
             onExitToTitle={() => setScene('title')}
           />
         )}
 
+        {scene === 'arcade_ending' && (
+          <ArcadeEpilogueOverlay
+            fighterId={p1Id}
+            palette={p1Palette}
+            onBackToTitle={() => setScene('title')}
+            onOpenGallery={() => setScene('gallery')}
+          />
+        )}
+
+        <AchievementToast />
         {crtEnabled && <div className="crt-scanlines" aria-hidden="true" />}
       </div>
     </main>

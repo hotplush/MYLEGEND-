@@ -66,18 +66,25 @@ function applySmartChromaKey(img: HTMLImageElement): HTMLCanvasElement {
 
   const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const data = imgData.data;
-  const bgR = data[0];
-  const bgG = data[1];
-  const bgB = data[2];
-  const bgA = data[3];
-
-  if (bgA < 32) {
+  const w = canvas.width;
+  const h = canvas.height;
+  const corners = [
+    0,
+    (w - 1) * 4,
+    (h - 1) * w * 4,
+    ((h - 1) * w + (w - 1)) * 4,
+  ];
+  if (corners.some((idx) => data[idx + 3] < 32)) {
     return canvas;
   }
 
+  const bgR = data[0];
+  const bgG = data[1];
+  const bgB = data[2];
+
   const distGreen = Math.hypot(bgR - 0, bgG - 255, bgB - 0);
   const distMagenta = Math.hypot(bgR - 255, bgG - 0, bgB - 255);
-  const isChromaBg = distGreen < 120 || distMagenta < 120;
+  const isChromaBg = distGreen < 130 || distMagenta < 130;
   if (!isChromaBg) {
     return canvas;
   }
@@ -445,6 +452,9 @@ class SpriteNormalizerPipeline {
   private imageCache = new Map<string, Promise<HTMLImageElement>>();
   private normalizedCache = new Map<CharacterId, NormalizedCharacterSprites>();
   private beamVfxCache = new Map<string, HTMLCanvasElement[]>();
+  private vfxStripCache = new Map<string, HTMLCanvasElement[] | null>();
+  private vfxStripPending = new Map<string, Promise<HTMLCanvasElement[] | null>>();
+  private globalVfxPromise: Promise<void> | null = null;
   private tintFrameCache = new Map<string, HTMLCanvasElement>();
   private readonly maxTintCacheEntries = 220;
 
@@ -462,6 +472,82 @@ class SpriteNormalizerPipeline {
 
     this.imageCache.set(src, promise);
     return promise;
+  }
+
+  /**
+   * Carrega e processa automaticamente qualquer sprite 1x1 (estático) ou 4x1 (`width >= height * 3`),
+   * aplicando Chroma-Key Universal (PNG nativo / #00FF00 / #FF00FF) e cache offscreen.
+   * Nunca lança exceção caso um arquivo opcional ainda não exista.
+   */
+  public async loadAutoStrip(src: string, maxDim = 96): Promise<HTMLCanvasElement[] | null> {
+    if (this.vfxStripCache.has(src)) {
+      return this.vfxStripCache.get(src) ?? null;
+    }
+    const inflight = this.vfxStripPending.get(src);
+    if (inflight) return inflight;
+
+    const task = (async (): Promise<HTMLCanvasElement[] | null> => {
+      try {
+        const img = await this.loadImage(src);
+        if (img.naturalWidth <= 0 || img.naturalHeight <= 0) {
+          this.vfxStripCache.set(src, null);
+          return null;
+        }
+        const cleaned = applySmartChromaKey(img);
+        const isStrip4x1 = cleaned.width >= cleaned.height * 3;
+        const cols = isStrip4x1 ? 4 : 1;
+        const rowBounds = computeSmartColBounds(cleaned, cols, 0, cleaned.height);
+        const out: HTMLCanvasElement[] = [];
+
+        for (let c = 0; c < cols; c++) {
+          const [x0, x1] = rowBounds[c];
+          const cw = Math.max(1, x1 - x0);
+          const ch = cleaned.height;
+          const sc = Math.min(maxDim / cw, maxDim / ch, 1);
+          const tw = Math.max(8, Math.round(cw * sc));
+          const th = Math.max(8, Math.round(ch * sc));
+          const [quant, qCtx] = makePixelCanvas(tw, th);
+          qCtx.imageSmoothingEnabled = false;
+          qCtx.drawImage(cleaned, x0, 0, cw, ch, 0, 0, tw, th);
+          out.push(quant);
+        }
+
+        this.vfxStripCache.set(src, out);
+        return out;
+      } catch {
+        this.vfxStripCache.set(src, null);
+        return null;
+      } finally {
+        this.vfxStripPending.delete(src);
+      }
+    })();
+
+    this.vfxStripPending.set(src, task);
+    return task;
+  }
+
+  public getVfxStrip(src: string): HTMLCanvasElement[] | null {
+    const cached = this.vfxStripCache.get(src);
+    if (cached === undefined && !this.vfxStripPending.has(src)) {
+      void this.loadAutoStrip(src);
+    }
+    return cached ?? null;
+  }
+
+  public preloadGlobalVfx(): Promise<void> {
+    if (this.globalVfxPromise) return this.globalVfxPromise;
+    const specs: Array<[string, number]> = [
+      ['./sprites/vfx/hitspark_light.png', 84],
+      ['./sprites/vfx/hitspark_heavy.png', 96],
+      ['./sprites/vfx/hitspark_parry.png', 96],
+      ['./sprites/vfx/hitspark_guard_crush.png', 96],
+      ['./sprites/stage/drop_heart.png', 48],
+      ['./sprites/stage/drop_energy.png', 48],
+    ];
+    this.globalVfxPromise = Promise.allSettled(
+      specs.map(([src, maxDim]) => this.loadAutoStrip(src, maxDim))
+    ).then(() => {});
+    return this.globalVfxPromise;
   }
 
   private sliceSheet(img: HTMLImageElement, spec: SpriteSheetSpec): RawSliceMetrics[] {
@@ -678,7 +764,10 @@ class SpriteNormalizerPipeline {
 
   public async preloadAll(): Promise<void> {
     const ids = Object.keys(CHARACTERS_DB) as CharacterId[];
-    await Promise.all(ids.map((id) => this.normalizeCharacter(id)));
+    await Promise.all([
+      this.preloadGlobalVfx(),
+      ...ids.map((id) => this.normalizeCharacter(id)),
+    ]);
   }
 
   public getCharacter(id: CharacterId): NormalizedCharacterSprites | null {

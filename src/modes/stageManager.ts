@@ -2,15 +2,16 @@ import type { CharacterId, HordeUpgradeChoice, StageConfig } from '../types/game
 
 /**
  * ============================================================================
- * STAGES — MODO HORDA COM 3 BIOMAS PARALAXE & PACING (Skill game-design)
- * Early wins na Fase 1 -> Escala progressiva -> Rest Beats com upgrades entre fases!
+ * STAGES — MODO HORDA COM 7 BIOMAS PROGRESSIVOS & PACING TÁTICO
+ * Selva Gótica -> Igapó Assombrado -> Oásis Crepuscular -> Caverna de Cristais
+ * -> Cidadela Carmesim -> Abismo Crepuscular -> Castelo Arcano (Obsidian Titan)
  * ============================================================================
  */
 export const STAGES: StageConfig[] = [
   {
     id: 1,
-    name: 'FASE 1: SANTUÁRIO DA SELVA',
-    subtitle: 'RUÍNAS GÓTICAS & CRISTAIS CIANO',
+    name: 'FASE 1: SELVA GÓTICA',
+    subtitle: 'RUÍNAS ANTIGAS & CRISTAIS CIANO',
     arenaTheme: 'gothic_jungle',
     clearHealRatio: 0.3,
     waves: [
@@ -19,7 +20,7 @@ export const STAGES: StageConfig[] = [
         enemies: [{ characterId: 'crab_drone', count: 3, side: 'both' }],
       },
       {
-        spawnInterval: 1.1,
+        spawnInterval: 1.15,
         enemies: [
           { characterId: 'crab_drone', count: 4, side: 'both' },
           { characterId: 'neon_crab', count: 1, side: 'right' },
@@ -29,34 +30,65 @@ export const STAGES: StageConfig[] = [
         spawnInterval: 1.15,
         enemies: [
           { characterId: 'crab_drone', count: 3, side: 'left' },
-          { characterId: 'obsidian_titan', count: 1, side: 'right', isBoss: true },
+          { characterId: 'neon_crab', count: 1, side: 'right', isBoss: true },
         ],
       },
     ],
   },
   {
     id: 2,
-    name: 'FASE 2: OÁSIS DA CIDADELA',
-    subtitle: 'CASCATAS DOURADAS DO CREPÚSCULO',
-    arenaTheme: 'gothic_oasis',
-    clearHealRatio: 0.35,
+    name: 'FASE 2: IGAPÓ ASSOMBRADO',
+    subtitle: 'ÁGUAS NEGRAS & NÉVOA FOLCLÓRICA',
+    arenaTheme: 'enchanted_igapo',
+    clearHealRatio: 0.32,
     waves: [
       {
-        spawnInterval: 1.05,
+        spawnInterval: 1.2,
+        enemies: [
+          { characterId: 'crab_drone', count: 4, side: 'both' },
+          { characterId: 'curupira', count: 1, side: 'right' },
+        ],
+      },
+      {
+        spawnInterval: 1.08,
+        enemies: [
+          { characterId: 'crab_drone', count: 3, side: 'both' },
+          { characterId: 'musg', count: 1, side: 'left' },
+        ],
+      },
+      {
+        spawnInterval: 1.1,
+        enemies: [
+          { characterId: 'curupira', count: 1, side: 'left', isBoss: true },
+          { characterId: 'musg', count: 1, side: 'right' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 3,
+    name: 'FASE 3: OÁSIS CREPUSCULAR',
+    subtitle: 'CASCATAS DOURADAS DO CREPÚSCULO',
+    arenaTheme: 'gothic_oasis',
+    clearHealRatio: 0.32,
+    waves: [
+      {
+        spawnInterval: 1.08,
         enemies: [
           { characterId: 'crab_drone', count: 4, side: 'both' },
           { characterId: 'neon_crab', count: 2, side: 'both' },
         ],
       },
       {
-        spawnInterval: 0.95,
+        spawnInterval: 1.0,
         enemies: [
-          { characterId: 'crab_drone', count: 4, side: 'both' },
+          { characterId: 'crab_drone', count: 3, side: 'both' },
+          { characterId: 'curupira', count: 1, side: 'left' },
           { characterId: 'soul_reaper', count: 1, side: 'right' },
         ],
       },
       {
-        spawnInterval: 1.08,
+        spawnInterval: 1.05,
         enemies: [
           { characterId: 'musg', count: 1, side: 'left' },
           { characterId: 'obsidian_titan', count: 1, side: 'right', isBoss: true },
@@ -65,14 +97,107 @@ export const STAGES: StageConfig[] = [
     ],
   },
   {
-    id: 3,
-    name: 'FASE 3: CASTELO DO CREPÚSCULO',
-    subtitle: 'CATEDRAL ARCANO-GÓTICA FINAL',
+    id: 4,
+    name: 'FASE 4: CAVERNA DE CRISTAIS',
+    subtitle: 'GRUTA DE AMETISTA & MINÉRIO VIVO',
+    arenaTheme: 'crystal_cavern',
+    clearHealRatio: 0.34,
+    waves: [
+      {
+        spawnInterval: 1.0,
+        enemies: [
+          { characterId: 'crab_drone', count: 4, side: 'both' },
+          { characterId: 'neon_crab', count: 2, side: 'both' },
+        ],
+      },
+      {
+        spawnInterval: 0.96,
+        enemies: [
+          { characterId: 'musg', count: 1, side: 'left' },
+          { characterId: 'curupira', count: 1, side: 'right' },
+          { characterId: 'crab_drone', count: 3, side: 'both' },
+        ],
+      },
+      {
+        spawnInterval: 1.0,
+        enemies: [
+          { characterId: 'neon_crab', count: 1, side: 'left', isBoss: true },
+          { characterId: 'musg', count: 1, side: 'right', isBoss: true },
+        ],
+      },
+    ],
+  },
+  {
+    id: 5,
+    name: 'FASE 5: CIDADELA CARMESIM',
+    subtitle: 'BASTIÃO DE FERRO E SANGUE',
+    arenaTheme: 'crimson_citadel',
+    clearHealRatio: 0.35,
+    waves: [
+      {
+        spawnInterval: 0.96,
+        enemies: [
+          { characterId: 'crab_drone', count: 4, side: 'both' },
+          { characterId: 'soul_reaper', count: 1, side: 'right' },
+          { characterId: 'neon_crab', count: 1, side: 'left' },
+        ],
+      },
+      {
+        spawnInterval: 0.92,
+        enemies: [
+          { characterId: 'curupira', count: 1, side: 'left' },
+          { characterId: 'soul_reaper', count: 2, side: 'both' },
+        ],
+      },
+      {
+        spawnInterval: 0.98,
+        enemies: [
+          { characterId: 'crab_drone', count: 2, side: 'both' },
+          { characterId: 'soul_reaper', count: 1, side: 'right', isBoss: true },
+        ],
+      },
+    ],
+  },
+  {
+    id: 6,
+    name: 'FASE 6: ABISMO CREPUSCULAR',
+    subtitle: 'ROCHAS FLUTUANTES DO OCASO',
+    arenaTheme: 'sunset_abyss',
+    clearHealRatio: 0.38,
+    waves: [
+      {
+        spawnInterval: 0.92,
+        enemies: [
+          { characterId: 'neon_crab', count: 2, side: 'both' },
+          { characterId: 'curupira', count: 1, side: 'left' },
+          { characterId: 'musg', count: 1, side: 'right' },
+        ],
+      },
+      {
+        spawnInterval: 0.88,
+        enemies: [
+          { characterId: 'crab_drone', count: 3, side: 'both' },
+          { characterId: 'soul_reaper', count: 2, side: 'both' },
+        ],
+      },
+      {
+        spawnInterval: 0.95,
+        enemies: [
+          { characterId: 'musg', count: 1, side: 'left', isBoss: true },
+          { characterId: 'soul_reaper', count: 1, side: 'right', isBoss: true },
+        ],
+      },
+    ],
+  },
+  {
+    id: 7,
+    name: 'FASE 7: CASTELO ARCANO',
+    subtitle: 'TRONO DO TITÃ DE OBSIDIANA',
     arenaTheme: 'gothic_castle',
     clearHealRatio: 0.4,
     waves: [
       {
-        spawnInterval: 0.92,
+        spawnInterval: 0.9,
         enemies: [
           { characterId: 'crab_drone', count: 4, side: 'both' },
           { characterId: 'curupira', count: 1, side: 'left' },
@@ -80,18 +205,83 @@ export const STAGES: StageConfig[] = [
         ],
       },
       {
-        spawnInterval: 0.88,
+        spawnInterval: 0.86,
         enemies: [
           { characterId: 'neon_crab', count: 2, side: 'both' },
           { characterId: 'soul_reaper', count: 2, side: 'both' },
         ],
       },
       {
-        spawnInterval: 1.0,
+        spawnInterval: 0.95,
         enemies: [
           { characterId: 'soul_reaper', count: 1, side: 'left', isBoss: true },
           { characterId: 'obsidian_titan', count: 1, side: 'right', isBoss: true },
         ],
+      },
+    ],
+  },
+];
+
+/**
+ * BOSS RUSH (Modo Extra desbloqueado com o Lote 03):
+ * 4 confrontos consecutivos contra chefes em biomas temáticos, sem pausas de carta.
+ */
+export const BOSS_RUSH_STAGES: StageConfig[] = [
+  {
+    id: 1,
+    name: 'DESAFIO I: GUARDIÕES DA MATA',
+    subtitle: 'IGAPÓ ASSOMBRADO · DUPLA FOLCLÓRICA',
+    arenaTheme: 'enchanted_igapo',
+    clearHealRatio: 0.25,
+    waves: [
+      {
+        spawnInterval: 1.0,
+        enemies: [
+          { characterId: 'curupira', count: 1, side: 'left', isBoss: true },
+          { characterId: 'musg', count: 1, side: 'right', isBoss: true },
+        ],
+      },
+    ],
+  },
+  {
+    id: 2,
+    name: 'DESAFIO II: TEMPESTADE ELÉTRICA',
+    subtitle: 'CAVERNA DE CRISTAIS · CHEFE DE CHOQUE',
+    arenaTheme: 'crystal_cavern',
+    clearHealRatio: 0.25,
+    waves: [
+      {
+        spawnInterval: 0.9,
+        enemies: [
+          { characterId: 'crab_drone', count: 2, side: 'left' },
+          { characterId: 'neon_crab', count: 1, side: 'right', isBoss: true },
+        ],
+      },
+    ],
+  },
+  {
+    id: 3,
+    name: 'DESAFIO III: ARCANO DA MORTE',
+    subtitle: 'CIDADELA CARMESIM · CEIFADOR SUPREMO',
+    arenaTheme: 'crimson_citadel',
+    clearHealRatio: 0.25,
+    waves: [
+      {
+        spawnInterval: 0.95,
+        enemies: [{ characterId: 'soul_reaper', count: 1, side: 'right', isBoss: true }],
+      },
+    ],
+  },
+  {
+    id: 4,
+    name: 'DESAFIO FINAL: TITÃ DE OBSIDIANA',
+    subtitle: 'CASTELO ARCANO · APOCALIPSE',
+    arenaTheme: 'gothic_castle',
+    clearHealRatio: 0.25,
+    waves: [
+      {
+        spawnInterval: 1.0,
+        enemies: [{ characterId: 'obsidian_titan', count: 1, side: 'right', isBoss: true }],
       },
     ],
   },
@@ -132,17 +322,26 @@ export class StageManager {
   public bannerTimer = 0;
   public allStagesCleared = false;
   public pendingStageUpgrade = false;
+  public currentWaveHasBoss = false;
 
+  private readonly stages: StageConfig[];
+  private readonly skipUpgrades: boolean;
   private spawnQueue: SpawnInstruction[] = [];
   private spawnTimer = 0;
   private currentInterval = 1.1;
 
-  constructor() {
+  constructor(stages: StageConfig[] = STAGES, skipUpgrades = false) {
+    this.stages = stages.length > 0 ? stages : STAGES;
+    this.skipUpgrades = skipUpgrades;
     this.loadStage(0, 0);
   }
 
+  public get totalStages(): number {
+    return this.stages.length;
+  }
+
   public get currentStage(): StageConfig {
-    return STAGES[Math.min(this.stageIndex, STAGES.length - 1)];
+    return this.stages[Math.min(this.stageIndex, this.stages.length - 1)];
   }
 
   public get remainingInQueue(): number {
@@ -175,6 +374,7 @@ export class StageManager {
     }
 
     const hasBoss = this.spawnQueue.some((s) => s.isBoss);
+    this.currentWaveHasBoss = hasBoss;
     this.bannerText = hasBoss
       ? `CHEFE! FASE ${stage.id} · ONDA ${waveIdx + 1}/${stage.waves.length}`
       : `FASE ${stage.id} · ONDA ${waveIdx + 1}/${stage.waves.length}`;
@@ -224,8 +424,17 @@ export class StageManager {
       return { advanced: true, healRatio: 0.16, openedUpgradeBeat: false, completedAll: false };
     }
 
-    if (this.stageIndex + 1 < STAGES.length) {
-      // Rest Beat + Meaningful Choice entre Fases (Princípio Pacing da skill game-design)
+    if (this.stageIndex + 1 < this.stages.length) {
+      if (this.skipUpgrades) {
+        this.loadStage(this.stageIndex + 1, 0);
+        return {
+          advanced: true,
+          healRatio: stage.clearHealRatio || 0.25,
+          openedUpgradeBeat: false,
+          completedAll: false,
+        };
+      }
+      // Rest Beat + Meaningful Choice entre Fases
       this.pendingStageUpgrade = true;
       return { advanced: true, healRatio: 0, openedUpgradeBeat: true, completedAll: false };
     }

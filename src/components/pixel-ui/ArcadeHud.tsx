@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type {
   CombatSnapshot,
   ControlSettings,
@@ -12,11 +12,45 @@ import { GothicCombatHudPlate } from './PixelStatusBars';
 import {
   GothicBannerCrest,
   GothicGem,
-  GothicHexButton,
   GothicPanel,
   GothicPixelIcon,
 } from './GothicChrome';
 import { soundEngine } from '../../audio/soundEngine';
+
+const CARD_ART_SRC: Record<HordeUpgradeId, string> = {
+  power_surge: './ui/cards/card_power_surge.png',
+  swift_flow: './ui/cards/card_swift_flow.png',
+  vital_heart: './ui/cards/card_vital_heart.png',
+};
+
+const CombatBannerVisual: React.FC<{
+  imgSrc?: string;
+  title: string;
+  subtitle?: string;
+  size?: 'hero' | 'header';
+}> = ({ imgSrc, title, subtitle, size = 'hero' }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [imgSrc]);
+
+  if (!imgSrc || imgFailed) {
+    return <GothicBannerCrest title={title} subtitle={subtitle} size={size} />;
+  }
+
+  return (
+    <div className={`gm-combat-banner-img-wrap is-${size}`}>
+      <img
+        src={imgSrc}
+        alt={title}
+        className="gm-combat-banner-img"
+        onError={() => setImgFailed(true)}
+      />
+      {subtitle && <div className="gm-combat-banner-sub font-arcade">{subtitle}</div>}
+    </div>
+  );
+};
 
 interface ArcadeHudProps {
   snapshot: CombatSnapshot;
@@ -67,6 +101,8 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
   const p1Critical = snapshot.p1.hp > 0 && snapshot.p1.hp <= snapshot.p1.maxHp * 0.28;
   const chargePct = Math.round(snapshot.p1.chargeRatio * 100);
   const chargeMax = snapshot.p1.chargeRatio >= 0.99;
+  const isDuel = snapshot.mode === 'fight' || snapshot.mode === 'arcade';
+  const isWave = snapshot.mode === 'horde' || snapshot.mode === 'boss_rush';
 
   const hints = inputManager.getHints(activeDevice);
   const spHints: [string, string, string] = [hints.sp1, hints.sp2, hints.sp3];
@@ -147,6 +183,17 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
     (snapshot.p1.dashCd / Math.max(0.01, snapshot.p1.dashMaxCd)) * 100
   );
 
+  const fightBannerImgSrc =
+    snapshot.fight && snapshot.fight.bannerTitle
+      ? snapshot.fight.perfectRound || snapshot.fight.bannerTitle.includes('PERFECT')
+        ? './ui/banners/banner_perfect.png'
+        : snapshot.fight.bannerTitle.includes('FIGHT')
+          ? './ui/banners/banner_fight.png'
+          : snapshot.fight.phase === 'round_ko' && !snapshot.fight.bannerTitle.includes('DOUBLE')
+            ? './ui/banners/banner_ko.png'
+            : undefined
+      : undefined;
+
   return (
     <div className="hud-layer">
       {/* Alerta diegético de HP Crítico nas bordas (Tier 1 Survival) */}
@@ -170,7 +217,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             guardMax={snapshot.p1.guardMax}
             guardCrushed={snapshot.p1.guardCrushed}
             roundWins={snapshot.fight?.p1Wins ?? 0}
-            roundsToWin={snapshot.mode === 'fight' ? 2 : 0}
+            roundsToWin={isDuel ? 2 : 0}
             overdriveReady={snapshot.p1.overdriveReady}
           />
           {snapshot.p1.comboCount > 1 && (
@@ -187,11 +234,12 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           <div className="hud-center-gem" aria-hidden="true">
             <GothicGem color="gold" size={12} />
           </div>
-          {snapshot.mode === 'horde' ? (
+          {isWave ? (
             <>
               <div className="hud-center-title tabular-nums">
-                F{snapshot.horde.stageIndex + 1} · ONDA {snapshot.horde.waveIndex + 1}/
-                {snapshot.horde.totalWaves}
+                {snapshot.mode === 'boss_rush' ? 'BOSS' : 'F'}
+                {snapshot.horde.stageIndex + 1}/{snapshot.horde.totalStages} · O
+                {snapshot.horde.waveIndex + 1}/{snapshot.horde.totalWaves}
               </div>
               <div className="hud-center-num tabular-nums">
                 KO:{String(snapshot.horde.kills).padStart(2, '0')} · {snapshot.p1.score}
@@ -208,8 +256,12 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           ) : (
             <>
               <div className="hud-center-title tabular-nums">
-                ROUND {snapshot.fight?.roundNumber ?? 1} · Bo3 (
-                {snapshot.opponentType === 'p2' ? '2P' : 'CPU'})
+                ROUND {snapshot.fight?.roundNumber ?? 1} ·{' '}
+                {snapshot.mode === 'arcade'
+                  ? 'ARCADE'
+                  : snapshot.opponentType === 'p2'
+                    ? '2P'
+                    : 'CPU'}
               </div>
               <div className="hud-center-num tabular-nums">
                 {mins}:{secs}
@@ -230,8 +282,8 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           </div>
         </div>
 
-        {/* P2 Symmetrical Sculpted Plate (Fight / Training) OR Horde Stage Plaque */}
-        {(snapshot.mode === 'fight' || snapshot.mode === 'training') && snapshot.p2 ? (
+        {/* P2 Symmetrical Sculpted Plate (Fight / Arcade / Training) OR Horde Stage Plaque */}
+        {(isDuel || snapshot.mode === 'training') && snapshot.p2 ? (
           <div className="hud-meter-block">
             <GothicCombatHudPlate
               characterId={snapshot.p2.characterId}
@@ -246,7 +298,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
               guardMax={snapshot.p2.guardMax}
               guardCrushed={snapshot.p2.guardCrushed}
               roundWins={snapshot.fight?.p2Wins ?? 0}
-              roundsToWin={snapshot.mode === 'fight' ? 2 : 0}
+              roundsToWin={isDuel ? 2 : 0}
               overdriveReady={snapshot.p2.energy >= snapshot.p2.maxEnergy}
               reversed
             />
@@ -352,8 +404,8 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
         </div>
       )}
 
-      {/* BANNER ANIMADO DE ROUNDS MELHOR DE 3 (FIGHT 1x1: ROUND 1 — FIGHT! / K.O.! / FINAL ROUND / VICTORY) */}
-      {snapshot.mode === 'fight' &&
+      {/* BANNER ANIMADO DE ROUNDS (FIGHT / ARCADE: PNG FIGHT / K.O. / PERFECT ou GothicBannerCrest) */}
+      {isDuel &&
         snapshot.fight &&
         snapshot.fight.bannerTitle &&
         !snapshot.outcome &&
@@ -364,7 +416,8 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
               snapshot.fight.phase === 'round_ko' ? 'is-ko' : 'is-round'
             }`}
           >
-            <GothicBannerCrest
+            <CombatBannerVisual
+              imgSrc={fightBannerImgSrc}
               title={snapshot.fight.bannerTitle}
               subtitle={snapshot.fight.bannerSubtitle}
               size="hero"
@@ -372,42 +425,60 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           </div>
         )}
 
-      {/* Wave Banner Esculpido (Modo Horda) */}
-      {snapshot.mode === 'horde' &&
+      {/* Wave Banner Esculpido / Boss Warning PNG (Modo Horda & Boss Rush) */}
+      {isWave &&
         snapshot.horde.bannerTimer > 0 &&
         !snapshot.horde.pendingUpgrade &&
         !isPaused && (
           <div className="hud-banner-wrap">
-            <GothicBannerCrest title={snapshot.horde.bannerText} size="header" />
+            {snapshot.horde.isBossWave ? (
+              <CombatBannerVisual
+                imgSrc="./ui/banners/banner_boss_warning.png"
+                title={snapshot.horde.bannerText}
+                subtitle={snapshot.horde.stageName}
+                size="header"
+              />
+            ) : (
+              <GothicBannerCrest title={snapshot.horde.bannerText} size="header" />
+            )}
           </div>
         )}
 
-      {/* REST BEAT UPGRADE MODAL (entre Fases do Modo Horda) */}
+      {/* REST BEAT UPGRADE MODAL — 3 CARTAS ILUSTRADAS 3:4 (entre Fases do Modo Horda) */}
       {snapshot.mode === 'horde' && snapshot.horde.pendingUpgrade && !isPaused && (
         <div className="outcome-backdrop">
-          <GothicPanel className="goth-modal" cornerSize={28}>
+          <GothicPanel className="goth-modal gm-upgrade-modal" cornerSize={28}>
             <div className="font-arcade goth-modal-title">
               FASE CONCLUÍDA · ESCOLHA SUA BÊNÇÃO
             </div>
             <div className="font-pixel goth-modal-sub">
-              RESPIRO TÁTICO ANTES DO PRÓXIMO BIOMA GÓTICO
+              RESPIRO TÁTICO ANTES DO PRÓXIMO BIOMA DE GRIMM MARÃ
             </div>
-            <div className="upgrade-grid">
+            <div className="gm-upgrade-cards-grid">
               {snapshot.horde.upgradeChoices.map((up) => (
-                <GothicHexButton
+                <button
                   key={up.id}
-                  variant="amethyst"
-                  size="lg"
-                  className="upgrade-card-btn"
-                  onClick={() => onChooseUpgrade(up.id)}
+                  type="button"
+                  className="gm-upgrade-card-btn"
+                  style={{ '--card-accent': up.accent } as React.CSSProperties}
+                  onClick={() => {
+                    soundEngine.playUiConfirm();
+                    onChooseUpgrade(up.id);
+                  }}
                 >
-                  <div className="upgrade-card-inner">
-                    <strong className="font-arcade" style={{ color: up.accent }}>
+                  <img
+                    src={CARD_ART_SRC[up.id]}
+                    alt={up.title}
+                    className="gm-upgrade-card-art"
+                  />
+                  <div className="gm-upgrade-card-scrim" aria-hidden="true" />
+                  <div className="gm-upgrade-card-copy">
+                    <strong className="font-arcade gm-upgrade-card-title" style={{ color: up.accent }}>
                       {up.title}
                     </strong>
-                    <span className="font-pixel">{up.subtitle}</span>
+                    <span className="font-pixel gm-upgrade-card-sub">{up.subtitle}</span>
                   </div>
-                </GothicHexButton>
+                </button>
               ))}
             </div>
           </GothicPanel>

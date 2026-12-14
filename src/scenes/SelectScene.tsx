@@ -7,7 +7,7 @@ import type {
   GameMode,
   InputDeviceType,
   PaletteId,
-  SaveDataV1,
+  SaveDataV2,
 } from '../types/game';
 import { CHARACTERS_DB, PLAYABLE_CHARACTERS } from '../data/charactersDb';
 import { EXPANSION_PACKS, PALETTE_OPTIONS, getPaletteSpec } from '../data/expansionPacks';
@@ -48,12 +48,36 @@ interface SelectSceneProps {
   ) => void;
 }
 
-const ARENA_LABELS: Array<{ id: ArenaTheme; label: string; bgPreview?: string }> = [
-  { id: 'gothic_castle', label: 'CASTELO', bgPreview: './backgrounds/gothic_castle.jpg' },
-  { id: 'gothic_jungle', label: 'SELVA', bgPreview: './backgrounds/gothic_jungle.jpg' },
-  { id: 'gothic_oasis', label: 'OÁSIS', bgPreview: './backgrounds/gothic_oasis.jpg' },
-  { id: 'crimson_citadel', label: 'CIDADELA' },
+const ARENA_LABELS: Array<{
+  id: ArenaTheme;
+  label: string;
+  bgPreview?: string;
+  baseUnlocked?: boolean;
+}> = [
+  {
+    id: 'gothic_castle',
+    label: 'CASTELO',
+    bgPreview: './backgrounds/gothic_castle.jpg',
+    baseUnlocked: true,
+  },
+  {
+    id: 'gothic_jungle',
+    label: 'SELVA',
+    bgPreview: './backgrounds/gothic_jungle.jpg',
+    baseUnlocked: true,
+  },
+  {
+    id: 'enchanted_igapo',
+    label: 'IGAPÓ',
+  },
+  {
+    id: 'gothic_oasis',
+    label: 'OÁSIS',
+    bgPreview: './backgrounds/gothic_oasis.jpg',
+    baseUnlocked: true,
+  },
   { id: 'crystal_cavern', label: 'CRISTAIS' },
+  { id: 'crimson_citadel', label: 'CIDADELA' },
   { id: 'sunset_abyss', label: 'ABISMO' },
 ];
 
@@ -77,9 +101,10 @@ function cycleDifficulty(current: DifficultyLevel): DifficultyLevel {
   return DIFFICULTY_LABELS[(idx + 1) % DIFFICULTY_LABELS.length].id;
 }
 
-function cycleArena(current: ArenaTheme): ArenaTheme {
-  const idx = ARENA_LABELS.findIndex((a) => a.id === current);
-  return ARENA_LABELS[(idx + 1) % ARENA_LABELS.length].id;
+function cycleArena(current: ArenaTheme, allowAllSeven: boolean): ArenaTheme {
+  const pool = allowAllSeven ? ARENA_LABELS : ARENA_LABELS.filter((a) => a.baseUnlocked);
+  const idx = pool.findIndex((a) => a.id === current);
+  return pool[(idx + 1 + pool.length) % pool.length].id;
 }
 
 function iconForSkill(vfxKind: string): GothicIconKind {
@@ -100,7 +125,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
   onBack,
   onStart,
 }) => {
-  const [saveData, setSaveData] = useState<SaveDataV1>(() => saveManager.getSave());
+  const [saveData, setSaveData] = useState<SaveDataV2>(() => saveManager.getSave());
   const [p1, setP1] = useState<CharacterId>(initialP1);
   const [p2, setP2] = useState<CharacterId>(initialP2);
   const [p1Palette, setP1Palette] = useState<PaletteId>(() =>
@@ -150,6 +175,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
     matches: 0,
   };
 
+  const allArenasUnlocked = mode === 'training' || saveData.lote03Unlocked;
   const diffLabel = DIFFICULTY_LABELS.find((d) => d.id === difficulty)?.label ?? 'NORMAL';
   const arenaEntry = ARENA_LABELS.find((a) => a.id === fightTheme) ?? ARENA_LABELS[0];
   const canPickArena = mode === 'fight' || mode === 'training';
@@ -415,10 +441,14 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
           title="CHARACTER SELECT"
           subtitle={
             mode === 'horde'
-              ? `HORDA · ${PLAYABLE_CHARACTERS.length} LENDAS`
-              : mode === 'training'
-                ? 'SANDBOX · ESCOLHA LUTADOR E MAPA'
-                : `FIGHT 1x1 · ${opponentType === 'p2' ? 'VS P2' : 'VS CPU'}`
+              ? `HORDA · 7 BIOMAS · ${PLAYABLE_CHARACTERS.length} LENDAS`
+              : mode === 'boss_rush'
+                ? 'BOSS RUSH · 4 CHEFES CONSECUTIVOS'
+                : mode === 'arcade'
+                  ? 'MODO ARCADE · ESCADA DE 5 LUTAS'
+                  : mode === 'training'
+                    ? 'SANDBOX · ESCOLHA LUTADOR E MAPA'
+                    : `FIGHT 1x1 · ${opponentType === 'p2' ? 'VS P2' : 'VS CPU'}`
           }
           size="header"
         />
@@ -453,14 +483,18 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
               className="goth-mini-pill is-active"
               onClick={() => {
                 soundEngine.playUiClick();
-                setFightTheme((prev) => cycleArena(prev));
+                setFightTheme((prev) => cycleArena(prev, allArenasUnlocked));
               }}
               title="Escolher mapa do Modo Sandbox"
             >
               MAPA: {arenaEntry.label} ↻
             </button>
+          ) : mode === 'boss_rush' ? (
+            <span className="goth-wing-text font-arcade">4 CHEFES · 4 BIOMAS</span>
+          ) : mode === 'arcade' ? (
+            <span className="goth-wing-text font-arcade">5 LUTAS · EPÍLOGO</span>
           ) : (
-            <span className="goth-wing-text font-arcade">3 BIOMAS · 3 FASES</span>
+            <span className="goth-wing-text font-arcade">7 BIOMAS · 7 FASES</span>
           )}
         </div>
       </header>
@@ -640,6 +674,42 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
             </div>
           )}
 
+          {/* Seletor de Paletas em Gemas sob o Pedestal */}
+          <div className="gm-gem-palette-row" role="group" aria-label="Selecionar paleta de cor">
+            {PALETTE_OPTIONS.map((pal) => {
+              const isUnlocked = unlockedPalettes.includes(pal.id);
+              const isSelected = (focusIsP2 ? p2Palette : p1Palette) === pal.id;
+              return (
+                <button
+                  key={pal.id}
+                  type="button"
+                  className={`gm-palette-gem-btn ${isSelected ? 'is-selected' : ''} ${
+                    isUnlocked ? 'is-open' : 'is-locked'
+                  }`}
+                  title={isUnlocked ? `Paleta ${pal.label}` : `${pal.label}: ${pal.unlockHint ?? 'Bloqueada'}`}
+                  onClick={() => {
+                    if (!isUnlocked) {
+                      soundEngine.playUiClick();
+                      setStatusNotice(`PALETA ${pal.label} BLOQUEADA · ${pal.unlockHint ?? 'LOTE 03'}`);
+                      return;
+                    }
+                    soundEngine.playModeSwitch();
+                    if (focusIsP2) setP2Palette(pal.id);
+                    else setP1Palette(pal.id);
+                    setStatusNotice(`${focusIsP2 ? 'P2' : 'P1'} · PALETA ${pal.label}`);
+                  }}
+                >
+                  <span
+                    className="gm-gem-facet"
+                    style={{ background: isUnlocked ? pal.swatch : '#3a334e' }}
+                    aria-hidden="true"
+                  />
+                  {!isUnlocked && <span className="gm-gem-lock">🔒</span>}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="goth-press-confirm font-arcade">
             <GothicGem color="gold" size={11} />
             <span>
@@ -648,7 +718,11 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                 ? `ARENA: ${arenaEntry.label}`
                 : mode === 'training'
                   ? `SANDBOX: ${arenaEntry.label}`
-                  : 'HORDA GÓTICA'}
+                  : mode === 'arcade'
+                    ? 'ESCALADA ARCADE (5 LUTAS)'
+                    : mode === 'boss_rush'
+                      ? 'BOSS RUSH (4 CHEFES)'
+                      : 'HORDA · 7 BIOMAS'}
             </span>
             <GothicGem color="gold" size={11} />
           </div>
@@ -923,7 +997,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
               onBack();
             }}
           >
-            <span>BACK</span>
+            <span>VOLTAR</span>
             <kbd className="goth-kbd">{hints.back}</kbd>
           </GothicHexButton>
 
@@ -972,11 +1046,17 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
               size="sm"
               onClick={() => {
                 soundEngine.playUiClick();
-                setFightTheme((prev) => cycleArena(prev));
+                setFightTheme((prev) => cycleArena(prev, allArenasUnlocked));
               }}
-              title="Trocar mapa / arena"
+              title={
+                allArenasUnlocked
+                  ? 'Trocar mapa / arena (7 biomas liberados)'
+                  : 'Desbloqueie o Lote 03 para liberar todas as 7 arenas no Fight 1x1'
+              }
             >
-              <span>ARENA: {arenaEntry.label}</span>
+              <span>
+                ARENA: {arenaEntry.label} ({allArenasUnlocked ? '7' : '3'})
+              </span>
             </GothicHexButton>
           )}
 
@@ -987,7 +1067,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
             title="Escolher lutador aleatório"
           >
             <GothicPixelIcon kind="dice" size={14} />
-            <span>RANDOM</span>
+            <span>ALEATÓRIO</span>
           </GothicHexButton>
         </div>
 
@@ -1001,7 +1081,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
           }}
         >
           <GothicPixelIcon kind="sword" size={16} />
-          <span>CONFIRM</span>
+          <span>CONFIRMAR</span>
           <kbd className="goth-kbd is-gold">{hints.confirm}</kbd>
         </GothicHexButton>
       </footer>
