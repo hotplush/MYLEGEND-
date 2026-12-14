@@ -1,6 +1,8 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { ArenaTheme, CharacterId, FightOpponentType, GameMode, PaletteId } from '../types/game';
 import { CHARACTERS_DB } from '../data/charactersDb';
+import { getPaletteSpec } from '../data/expansionPacks';
+import { FIGHTER_MEDIA, shouldMirrorFighterMedia } from '../data/fighterMedia';
 import { spriteNormalizer } from '../engine/spriteNormalizer';
 import { PixelPortrait } from '../components/pixel-ui/PixelPortrait';
 import { GothicBannerCrest, GothicGem } from '../components/pixel-ui/GothicChrome';
@@ -17,27 +19,13 @@ interface VsSceneProps {
   onComplete: () => void;
 }
 
-const TILE_ART_MAP: Partial<Record<CharacterId, string>> = {
-  musg: './vs/tile_musg.jpg',
-  soul_reaper: './vs/tile_soul_reaper.jpg',
-};
-
-function resolveClashArtwork(p1: CharacterId, p2: CharacterId): string | null {
-  const pair = new Set<CharacterId>([p1, p2]);
-  if (pair.has('neon_crab') && pair.has('soul_reaper')) {
-    return './vs/clash_neon_crab_vs_soul_reaper.jpg';
-  }
-  if (pair.has('musg') && pair.has('soul_reaper')) {
-    return './vs/clash_musg_vs_soul_reaper.jpg';
-  }
-  return null;
-}
-
 /**
  * Tela Arcade de Confronto / Carregamento ("VS Screen"):
  * - Pré-carrega os sprites normalizados antes de entrar na arena
- * - Exibe arte épica de confronto 16:9 (quando o par tem Clash Art dedicada)
- *   ou cards divididos esquerda vs direita com os tiles dos lutadores!
+ * - Exibe os GIFs animados de cada personagem frente a frente (com fallback automático para o Tile estático salvo)
+ * - Sistema automático de espelhamento (`shouldMirrorFighterMedia`):
+ *   - Personagem da esquerda (P1) olha sempre para a DIREITA (→)
+ *   - Personagem da direita (P2/CPU) espelha automaticamente (`scaleX(-1)`) olhando para a ESQUERDA (←)
  */
 export const VsScene: React.FC<VsSceneProps> = ({
   mode,
@@ -53,16 +41,26 @@ export const VsScene: React.FC<VsSceneProps> = ({
   const specP1 = CHARACTERS_DB[p1Id];
   const specP2 = CHARACTERS_DB[effectiveP2];
 
-  const clashSrc =
-    mode === 'fight' || mode === 'training' ? resolveClashArtwork(p1Id, effectiveP2) : null;
-  const p1Tile = TILE_ART_MAP[p1Id];
-  const p2Tile = TILE_ART_MAP[effectiveP2];
+  const p1Media = FIGHTER_MEDIA[p1Id];
+  const p2Media = FIGHTER_MEDIA[effectiveP2];
+
+  const [p1FallbackToTile, setP1FallbackToTile] = useState(false);
+  const [p2FallbackToTile, setP2FallbackToTile] = useState(false);
+
+  const p1Src = !p1FallbackToTile && p1Media?.gifSrc ? p1Media.gifSrc : p1Media?.tileSrc;
+  const p2Src = !p2FallbackToTile && p2Media?.gifSrc ? p2Media.gifSrc : p2Media?.tileSrc;
+
+  const mirrorP1 = shouldMirrorFighterMedia(p1Id, 'left');
+  const mirrorP2 = shouldMirrorFighterMedia(effectiveP2, 'right');
+
+  const p1Filter = getPaletteSpec(p1Palette).filterCss;
+  const p2Filter = getPaletteSpec(p2Palette).filterCss;
 
   useEffect(() => {
     void spriteNormalizer.preloadAll();
     const timer = window.setTimeout(() => {
       onComplete();
-    }, 2200);
+    }, 2600);
 
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape') {
@@ -105,53 +103,61 @@ export const VsScene: React.FC<VsSceneProps> = ({
       tabIndex={0}
       aria-label="Tela de Confronto — Toque para iniciar"
     >
-      {clashSrc ? (
-        <div
-          className="vs-clash-bg"
-          style={{ backgroundImage: `url(${clashSrc})` }}
-          aria-hidden="true"
-        />
-      ) : (
-        <div className="vs-split-grid" aria-hidden="true">
-          <div className="vs-card is-left">
-            {p1Tile ? (
-              <img src={p1Tile} alt={specP1.name} className="vs-card-art" />
-            ) : (
-              <div className="vs-card-portrait">
-                <PixelPortrait
-                  characterId={p1Id}
-                  palette={p1Palette}
-                  facing={1}
-                  width={180}
-                  height={180}
-                  scale={1.9}
-                  showFloor={false}
-                />
-              </div>
-            )}
-            <div className="vs-card-vignette" />
-          </div>
-
-          <div className="vs-card is-right">
-            {p2Tile ? (
-              <img src={p2Tile} alt={specP2.name} className="vs-card-art is-mirrored" />
-            ) : (
-              <div className="vs-card-portrait">
-                <PixelPortrait
-                  characterId={effectiveP2}
-                  palette={p2Palette}
-                  facing={-1}
-                  width={180}
-                  height={180}
-                  scale={1.9}
-                  showFloor={false}
-                />
-              </div>
-            )}
-            <div className="vs-card-vignette" />
-          </div>
+      <div className="vs-split-grid" aria-hidden="true">
+        <div className="vs-card is-left">
+          {p1Src ? (
+            <img
+              src={p1Src}
+              alt={specP1.name}
+              className={`vs-card-art ${mirrorP1 ? 'is-mirrored' : ''}`}
+              style={{ filter: p1Filter }}
+              onError={() => {
+                if (!p1FallbackToTile && p1Media?.tileSrc) setP1FallbackToTile(true);
+              }}
+            />
+          ) : (
+            <div className="vs-card-portrait">
+              <PixelPortrait
+                characterId={p1Id}
+                palette={p1Palette}
+                facing={1}
+                width={180}
+                height={180}
+                scale={1.9}
+                showFloor={false}
+              />
+            </div>
+          )}
+          <div className="vs-card-vignette" />
         </div>
-      )}
+
+        <div className="vs-card is-right">
+          {p2Src ? (
+            <img
+              src={p2Src}
+              alt={specP2.name}
+              className={`vs-card-art ${mirrorP2 ? 'is-mirrored' : ''}`}
+              style={{ filter: p2Filter }}
+              onError={() => {
+                if (!p2FallbackToTile && p2Media?.tileSrc) setP2FallbackToTile(true);
+              }}
+            />
+          ) : (
+            <div className="vs-card-portrait">
+              <PixelPortrait
+                characterId={effectiveP2}
+                palette={p2Palette}
+                facing={-1}
+                width={180}
+                height={180}
+                scale={1.9}
+                showFloor={false}
+              />
+            </div>
+          )}
+          <div className="vs-card-vignette" />
+        </div>
+      </div>
 
       <div className="vs-scrim" aria-hidden="true" />
 

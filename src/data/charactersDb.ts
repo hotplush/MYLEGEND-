@@ -704,8 +704,8 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
     shortCode: 'LAVA',
     title: 'SENTINELA DA FORJA OBSIDIANA',
     lore: 'Guerreiro de armadura cinza forjada em magma vivo. Golpes pesados com Super-Armadura, poças vulcânicas e explosão 360°.',
-    qualityTag: 'HERÓI · 32-BIT',
-    playable: true,
+    qualityTag: 'LEGADO · ARQUIVADO',
+    playable: false,
     sizeTier: 'hero',
     targetHeight: TARGET_HEIGHT_BY_TIER.hero, // 72 px lógicos
     visualScaleBoost: 1.07,

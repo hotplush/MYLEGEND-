@@ -872,6 +872,9 @@ export class PixelCombatEngine {
               rank: finalRank,
               score: finalScore,
             };
+            if (p1Champion) {
+              soundEngine.playVictoryBgm();
+            }
             this.emitSnapshot();
           } else {
             this.startFightRound(this.fightRoundNumber + 1);
@@ -1690,7 +1693,8 @@ export class PixelCombatEngine {
         : 'neon',
       (idx + 1) as 1 | 2 | 3,
       isOverdrive,
-      this.getSpatialPan(actor.x)
+      this.getSpatialPan(actor.x),
+      actor.characterId
     );
     return true;
   }
@@ -2566,6 +2570,7 @@ export class PixelCombatEngine {
         rank: finalRank,
         score: finalScore,
       };
+      soundEngine.playVictoryBgm();
       this.emitSnapshot();
     }
   }

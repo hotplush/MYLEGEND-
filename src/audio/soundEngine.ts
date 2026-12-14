@@ -52,7 +52,13 @@ const BGM_CLIMAX_LEAD = [
 
 const MAX_ACTIVE_VOICES = 14;
 
-const EXTERNAL_BGM_TRACKS = ['menu', 'gothic_castle', 'gothic_jungle', 'gothic_oasis'] as const;
+const EXTERNAL_BGM_TRACKS = [
+  'menu',
+  'gothic_castle',
+  'gothic_jungle',
+  'gothic_oasis',
+  'victory',
+] as const;
 const EXTERNAL_SFX_KEYS = [
   'hit_light',
   'hit_heavy',
@@ -61,6 +67,12 @@ const EXTERNAL_SFX_KEYS = [
   'guard_crush',
   'ko',
   'charge_release',
+  'dash',
+  'fx_scythe',
+  'fx_plasma',
+  'fx_sludge',
+  'fx_curupira',
+  'fx_lava',
 ] as const;
 
 interface ActiveExternalBgm {
@@ -511,6 +523,26 @@ class VisceralSoundEngine {
     }
   }
 
+  /**
+   * Toca a trilha MP3 de vitória (`./audio/bgm/victory.mp3`) com crossfade suave
+   */
+  public playVictoryBgm(): void {
+    this.bgmPlaying = false;
+    this.menuBgmWanted = false;
+    this.stopProceduralBgmInterval();
+    if (!this.bgmEnabled || this.paused) return;
+    this.ensureContext();
+    if (this.bgmBufferCache.has('victory')) {
+      this.crossfadeToExternalBgm('victory', 0.45);
+    } else {
+      void this.loadHybridKey('bgm', 'victory').then((buf) => {
+        if (buf && this.bgmEnabled && !this.paused && !this.bgmPlaying) {
+          this.crossfadeToExternalBgm('victory', 0.45);
+        }
+      });
+    }
+  }
+
   public startBattleBgm(): void {
     this.menuBgmWanted = false;
     this.bgmPlaying = true;
@@ -792,14 +824,32 @@ class VisceralSoundEngine {
     if (heavy || isFinisher) {
       this.duckBgm(isFinisher ? 0.24 : 0.42, 0.08, 0.24);
     }
-    if (
-      this.tryPlaySample(
-        isFinisher ? 'hit_finisher' : heavy ? 'hit_heavy' : 'hit_light',
-        0.45,
-        0.08,
-        pan
-      )
-    ) {
+    const hitSampleKey = isFinisher
+      ? this.sampleCache.has('hit_finisher')
+        ? 'hit_finisher'
+        : 'hit_heavy'
+      : heavy
+        ? 'hit_heavy'
+        : 'hit_light';
+    if (this.tryPlaySample(hitSampleKey, isFinisher ? 0.62 : heavy ? 0.54 : 0.46, 0.08, pan)) {
+      // Mantém o ping pentatônico de dopamina em combos mesmo tocando o MP3 real!
+      if (comboCount >= 2 && !this.sfxMuted) {
+        const ctx = this.ensureContext();
+        if (ctx) {
+          const now = ctx.currentTime;
+          const idx = Math.min(PENTATONIC_HZ.length - 1, comboCount - 2);
+          const pingOsc = ctx.createOscillator();
+          const pingGain = ctx.createGain();
+          pingOsc.type = 'triangle';
+          pingOsc.frequency.setValueAtTime(PENTATONIC_HZ[idx], now + 0.01);
+          pingGain.gain.setValueAtTime(Math.min(0.13, 0.05 + comboCount * 0.006), now + 0.01);
+          pingGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+          pingOsc.connect(pingGain);
+          pingGain.connect(this.createPanNode(ctx, pan));
+          pingOsc.start(now + 0.01);
+          pingOsc.stop(now + 0.15);
+        }
+      }
       return;
     }
     if (this.sfxMuted || !this.claimVoice(0.26, heavy || isFinisher)) return;
@@ -896,10 +946,43 @@ class VisceralSoundEngine {
     style: 'lava' | 'neon',
     tier: 1 | 2 | 3,
     overdrive = false,
-    pan = 0
+    pan = 0,
+    characterId?: string
   ): void {
     this.vibrate(tier === 3 || overdrive ? [16, 20, 28] : 14);
     this.duckBgm(tier === 3 || overdrive ? 0.2 : 0.45, 0.18, 0.36);
+
+    const charFxKey =
+      characterId === 'soul_reaper'
+        ? 'fx_scythe'
+        : characterId === 'neon_crab' || characterId === 'crab_drone'
+          ? 'fx_plasma'
+          : characterId === 'musg'
+            ? 'fx_sludge'
+            : characterId === 'curupira'
+              ? 'fx_curupira'
+              : style === 'lava'
+                ? 'fx_lava'
+                : 'fx_plasma';
+    if (this.tryPlaySample(charFxKey, overdrive ? 0.68 : tier === 3 ? 0.62 : 0.54, 0.07, pan)) {
+      // Sub-bass sutil por baixo do MP3 para máximo impacto tátil no tablet
+      const ctx = this.ensureContext();
+      if (ctx && !this.sfxMuted) {
+        this.playSubSnapLayer(
+          ctx,
+          ctx.currentTime,
+          overdrive ? 88 : 78,
+          55,
+          overdrive ? 0.22 : 0.15,
+          0.22,
+          3600,
+          0.08,
+          pan
+        );
+      }
+      return;
+    }
+
     if (this.sfxMuted || !this.claimVoice(0.55, true)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -1071,6 +1154,7 @@ class VisceralSoundEngine {
   }
 
   public playDash(pan = 0): void {
+    if (this.tryPlaySample('dash', 0.46, 0.09, pan)) return;
     if (this.sfxMuted || !this.claimVoice(0.14)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;

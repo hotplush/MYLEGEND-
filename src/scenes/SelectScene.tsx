@@ -11,6 +11,7 @@ import type {
 } from '../types/game';
 import { CHARACTERS_DB, PLAYABLE_CHARACTERS } from '../data/charactersDb';
 import { EXPANSION_PACKS, PALETTE_OPTIONS, getPaletteSpec } from '../data/expansionPacks';
+import { FIGHTER_MEDIA } from '../data/fighterMedia';
 import { inputManager } from '../engine/inputManager';
 import { saveManager } from '../engine/saveManager';
 import { PixelPortrait } from '../components/pixel-ui/PixelPortrait';
@@ -156,11 +157,6 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
     canPickArena && arenaEntry.bgPreview
       ? arenaEntry.bgPreview
       : './backgrounds/gothic_castle.jpg';
-
-  const ROSTER_TILE_ART: Partial<Record<CharacterId, string>> = {
-    musg: './vs/tile_musg.jpg',
-    soul_reaper: './vs/tile_soul_reaper.jpg',
-  };
 
   const handlePickCharacter = (charId: CharacterId, packTitle: string) => {
     soundEngine.playModeSwitch();
@@ -393,6 +389,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
     <div
       className="goth-select-screen"
       style={{ backgroundImage: `url(${backdropSrc})` }}
+      onPointerDown={() => soundEngine.startMenuBgm()}
     >
       <div className="goth-select-scrim" aria-hidden="true" />
 
@@ -779,7 +776,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
 
                 <div className="goth-lote3-rewards">
                   <div className="goth-lote3-reward-title font-arcade">
-                    PALETAS ASTRAIS (PARA TODAS AS 5 LENDAS):
+                    PALETAS ASTRAIS (PARA TODAS AS LENDAS):
                   </div>
                   <div className="goth-lote3-palette-row">
                     {activePackObj.unlockRequirement.unlockedPalettes.map((palId) => {
@@ -856,7 +853,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                       ? p2Palette
                       : 'original';
 
-                  const slotTileSrc = ROSTER_TILE_ART[slot.charId];
+                  const slotTileSrc = FIGHTER_MEDIA[slot.charId]?.tileSrc;
                   const slotFilter = getPaletteSpec(previewPal).filterCss;
 
                   return (

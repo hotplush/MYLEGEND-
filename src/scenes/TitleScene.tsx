@@ -46,7 +46,6 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
     return () => {
       unsubDev();
       unsubSave();
-      soundEngine.stopMenuBgm();
     };
   }, []);
 
@@ -106,35 +105,49 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
       elapsed += dt;
 
       ctx.imageSmoothingEnabled = false;
-      const camX = Math.round(Math.sin(elapsed * 0.34) * 58);
+      const camX = Math.round(Math.sin(elapsed * 0.34) * 52);
 
       renderer.renderBackground(ctx, camX, dt, 'gothic_castle', [
-        { x: -200, y: 0, width: 34, accentColor: '#FF6E0F' },
-        { x: 196, y: 0, width: 38, accentColor: '#2EE8E8' },
-        { x: 256, y: 0, width: 32, accentColor: '#FF2A9D' },
+        { x: -242, y: 0, width: 34, accentColor: '#FF6A1A' },
+        { x: -180, y: 0, width: 36, accentColor: '#48FF78' },
+        { x: 186, y: 0, width: 38, accentColor: '#2EE8E8' },
+        { x: 248, y: 0, width: 32, accentColor: '#FF2A9D' },
       ]);
 
-      const knight = spriteNormalizer.getCharacter('lava_knight');
+      const curupira = spriteNormalizer.getCharacter('curupira');
+      const musg = spriteNormalizer.getCharacter('musg');
       const reaper = spriteNormalizer.getCharacter('soul_reaper');
       const crab = spriteNormalizer.getCharacter('neon_crab');
       const fIdx = Math.floor(elapsed * 7);
 
-      if (knight) {
-        const fr = knight.sheets.idle.frames[fIdx % knight.sheets.idle.frames.length];
+      // Lado esquerdo olhando para a direita (→)
+      if (curupira) {
+        const fr = curupira.sheets.idle.frames[fIdx % curupira.sheets.idle.frames.length];
         if (fr) {
           ctx.save();
           ctx.imageSmoothingEnabled = false;
-          ctx.translate(Math.round(-200 - camX + LOGICAL_WIDTH * 0.5), GROUND_Y);
+          ctx.translate(Math.round(-242 - camX + LOGICAL_WIDTH * 0.5), GROUND_Y);
           ctx.drawImage(fr.canvas, -fr.anchorOffsetX, -fr.anchorOffsetY);
           ctx.restore();
         }
       }
+      if (musg) {
+        const fr = musg.sheets.idle.frames[fIdx % musg.sheets.idle.frames.length];
+        if (fr) {
+          ctx.save();
+          ctx.imageSmoothingEnabled = false;
+          ctx.translate(Math.round(-180 - camX + LOGICAL_WIDTH * 0.5), GROUND_Y);
+          ctx.drawImage(fr.canvas, -fr.anchorOffsetX, -fr.anchorOffsetY);
+          ctx.restore();
+        }
+      }
+      // Lado direito olhando para a esquerda (←)
       if (reaper) {
         const fr = reaper.sheets.idle.frames[fIdx % reaper.sheets.idle.frames.length];
         if (fr) {
           ctx.save();
           ctx.imageSmoothingEnabled = false;
-          ctx.translate(Math.round(196 - camX + LOGICAL_WIDTH * 0.5), GROUND_Y);
+          ctx.translate(Math.round(186 - camX + LOGICAL_WIDTH * 0.5), GROUND_Y);
           ctx.scale(-1, 1);
           ctx.drawImage(fr.canvas, -fr.anchorOffsetX, -fr.anchorOffsetY);
           ctx.restore();
@@ -145,7 +158,7 @@ export const TitleScene: React.FC<TitleSceneProps> = ({ onChooseMode }) => {
         if (fr) {
           ctx.save();
           ctx.imageSmoothingEnabled = false;
-          ctx.translate(Math.round(256 - camX + LOGICAL_WIDTH * 0.5), GROUND_Y);
+          ctx.translate(Math.round(248 - camX + LOGICAL_WIDTH * 0.5), GROUND_Y);
           ctx.scale(-1, 1);
           ctx.drawImage(fr.canvas, -fr.anchorOffsetX, -fr.anchorOffsetY);
           ctx.restore();

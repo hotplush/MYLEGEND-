@@ -58,7 +58,7 @@ export const STAGES: StageConfig[] = [
       {
         spawnInterval: 1.08,
         enemies: [
-          { characterId: 'lava_knight', count: 1, side: 'left' },
+          { characterId: 'musg', count: 1, side: 'left' },
           { characterId: 'obsidian_titan', count: 1, side: 'right', isBoss: true },
         ],
       },
@@ -75,7 +75,7 @@ export const STAGES: StageConfig[] = [
         spawnInterval: 0.92,
         enemies: [
           { characterId: 'crab_drone', count: 4, side: 'both' },
-          { characterId: 'lava_knight', count: 1, side: 'left' },
+          { characterId: 'curupira', count: 1, side: 'left' },
           { characterId: 'soul_reaper', count: 1, side: 'right' },
         ],
       },
