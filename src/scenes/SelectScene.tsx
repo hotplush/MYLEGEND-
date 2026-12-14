@@ -151,10 +151,16 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
 
   const diffLabel = DIFFICULTY_LABELS.find((d) => d.id === difficulty)?.label ?? 'NORMAL';
   const arenaEntry = ARENA_LABELS.find((a) => a.id === fightTheme) ?? ARENA_LABELS[0];
+  const canPickArena = mode === 'fight' || mode === 'training';
   const backdropSrc =
-    mode === 'fight' && arenaEntry.bgPreview
+    canPickArena && arenaEntry.bgPreview
       ? arenaEntry.bgPreview
       : './backgrounds/gothic_castle.jpg';
+
+  const ROSTER_TILE_ART: Partial<Record<CharacterId, string>> = {
+    musg: './vs/tile_musg.jpg',
+    soul_reaper: './vs/tile_soul_reaper.jpg',
+  };
 
   const handlePickCharacter = (charId: CharacterId, packTitle: string) => {
     soundEngine.playModeSwitch();
@@ -413,7 +419,9 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
           subtitle={
             mode === 'horde'
               ? `HORDA · ${PLAYABLE_CHARACTERS.length} LENDAS`
-              : `FIGHT 1x1 · ${opponentType === 'p2' ? 'VS P2' : 'VS CPU'}`
+              : mode === 'training'
+                ? 'SANDBOX · ESCOLHA LUTADOR E MAPA'
+                : `FIGHT 1x1 · ${opponentType === 'p2' ? 'VS P2' : 'VS CPU'}`
           }
           size="header"
         />
@@ -442,6 +450,18 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                 {opponentType === 'cpu' ? 'VS CPU' : 'VS P2'}
               </button>
             </>
+          ) : mode === 'training' ? (
+            <button
+              type="button"
+              className="goth-mini-pill is-active"
+              onClick={() => {
+                soundEngine.playUiClick();
+                setFightTheme((prev) => cycleArena(prev));
+              }}
+              title="Escolher mapa do Modo Sandbox"
+            >
+              MAPA: {arenaEntry.label} ↻
+            </button>
           ) : (
             <span className="goth-wing-text font-arcade">3 BIOMAS · 3 FASES</span>
           )}
@@ -626,7 +646,12 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
           <div className="goth-press-confirm font-arcade">
             <GothicGem color="gold" size={11} />
             <span>
-              [{hints.confirm}] {mode === 'fight' ? `ARENA: ${arenaEntry.label}` : 'HORDA GÓTICA'}
+              [{hints.confirm}]{' '}
+              {mode === 'fight'
+                ? `ARENA: ${arenaEntry.label}`
+                : mode === 'training'
+                  ? `SANDBOX: ${arenaEntry.label}`
+                  : 'HORDA GÓTICA'}
             </span>
             <GothicGem color="gold" size={11} />
           </div>
@@ -831,13 +856,16 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                       ? p2Palette
                       : 'original';
 
+                  const slotTileSrc = ROSTER_TILE_ART[slot.charId];
+                  const slotFilter = getPaletteSpec(previewPal).filterCss;
+
                   return (
                     <button
                       key={slot.key}
                       type="button"
-                      className={`goth-big-slot is-unlocked ${isP1Selected ? 'is-p1' : ''} ${
-                        isP2Selected ? 'is-p2' : ''
-                      }`}
+                      className={`goth-big-slot is-unlocked ${slotTileSrc ? 'has-tile-art' : ''} ${
+                        isP1Selected ? 'is-p1' : ''
+                      } ${isP2Selected ? 'is-p2' : ''}`}
                       onClick={() => handlePickCharacter(slot.charId!, slot.packTitle)}
                       aria-label={`Selecionar ${charSpec.name}`}
                       title={charSpec.name}
@@ -845,17 +873,28 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                       <span className="goth-slot-corner-gem is-t" aria-hidden="true">
                         <GothicGem color={isP1Selected ? 'amethyst' : 'gold'} size={9} />
                       </span>
-                      <div className="goth-slot-portrait">
-                        <PixelPortrait
-                          characterId={slot.charId}
-                          palette={previewPal}
-                          facing={1}
-                          width={62}
-                          height={62}
-                          scale={0.68}
-                          showFloor={false}
-                        />
-                      </div>
+                      {slotTileSrc ? (
+                        <div className="goth-slot-tile-frame">
+                          <img
+                            src={slotTileSrc}
+                            alt={charSpec.name}
+                            className="goth-slot-tile-img"
+                            style={{ filter: slotFilter }}
+                          />
+                        </div>
+                      ) : (
+                        <div className="goth-slot-portrait">
+                          <PixelPortrait
+                            characterId={slot.charId}
+                            palette={previewPal}
+                            facing={1}
+                            width={62}
+                            height={62}
+                            scale={0.68}
+                            showFloor={false}
+                          />
+                        </div>
+                      )}
                       <span className="goth-big-slot-name font-arcade">{charSpec.shortCode}</span>
                       {isP1Selected && <span className="goth-slot-pill is-p1">P1</span>}
                       {isP2Selected && (
@@ -930,7 +969,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
             <span>DIF: {diffLabel}</span>
           </GothicHexButton>
 
-          {mode === 'fight' && (
+          {canPickArena && (
             <GothicHexButton
               variant="amethyst"
               size="sm"
@@ -938,7 +977,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                 soundEngine.playUiClick();
                 setFightTheme((prev) => cycleArena(prev));
               }}
-              title="Trocar arena da luta"
+              title="Trocar mapa / arena"
             >
               <span>ARENA: {arenaEntry.label}</span>
             </GothicHexButton>

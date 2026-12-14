@@ -261,6 +261,16 @@ class VisceralSoundEngine {
     }
   }
 
+  private getAudioKeyAliases(folder: 'bgm' | 'sfx', key: string): string[] {
+    if (folder === 'bgm') {
+      if (key === 'menu') return ['menu', 'musica_menu', 'title'];
+      if (key === 'gothic_castle') return ['gothic_castle', 'castelo', 'castle'];
+      if (key === 'gothic_jungle') return ['gothic_jungle', 'selva', 'jungle'];
+      if (key === 'gothic_oasis') return ['gothic_oasis', 'oasis', 'deserto'];
+    }
+    return [key];
+  }
+
   private async loadHybridKey(
     folder: 'bgm' | 'sfx',
     key: string
@@ -269,12 +279,15 @@ class VisceralSoundEngine {
     const existing = cache.get(key);
     if (existing) return existing;
 
-    for (const ext of ['ogg', 'mp3'] as const) {
-      const url = `./audio/${folder}/${key}.${ext}`;
-      const decoded = await this.fetchAndDecodeAudio(url);
-      if (decoded) {
-        cache.set(key, decoded);
-        return decoded;
+    const names = this.getAudioKeyAliases(folder, key);
+    for (const name of names) {
+      for (const ext of ['mp3', 'ogg'] as const) {
+        const url = `./audio/${folder}/${name}.${ext}`;
+        const decoded = await this.fetchAndDecodeAudio(url);
+        if (decoded) {
+          cache.set(key, decoded);
+          return decoded;
+        }
       }
     }
     return null;

@@ -58,7 +58,7 @@ export const App: React.FC = () => {
           <TitleScene
             onChooseMode={(chosen) => {
               setMode(chosen);
-              setScene(chosen === 'training' ? 'combat' : 'select');
+              setScene('select');
             }}
           />
         )}
@@ -111,7 +111,7 @@ export const App: React.FC = () => {
             p1Palette={p1Palette}
             p2Palette={p2Palette}
             onCycleTrainingFighter={cycleTrainingFighter}
-            onExitToSelect={() => setScene(mode === 'training' ? 'title' : 'select')}
+            onExitToSelect={() => setScene('select')}
             onExitToTitle={() => setScene('title')}
           />
         )}

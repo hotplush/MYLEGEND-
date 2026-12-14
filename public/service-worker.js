@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mylegend-pwa-v9';
+const CACHE_NAME = 'esoteric-battle-pwa-v10';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

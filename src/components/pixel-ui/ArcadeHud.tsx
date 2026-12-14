@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type {
   CombatSnapshot,
   ControlSettings,
@@ -93,6 +93,43 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
     tutorialStepIndex !== null && tutorialStepIndex >= 0 && tutorialStepIndex < tutorialSteps.length
       ? tutorialSteps[tutorialStepIndex]
       : null;
+
+  const [slideDir, setSlideDir] = useState<-1 | 0 | 1>(0);
+
+  const handlePillPointer = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+    const nextDir: -1 | 0 | 1 = relX < 0.42 ? -1 : relX > 0.58 ? 1 : 0;
+    if (nextDir !== slideDir) {
+      setSlideDir(nextDir);
+      onMoveP1(nextDir);
+    }
+  };
+
+  const releasePillPointer = () => {
+    if (slideDir !== 0) {
+      setSlideDir(0);
+      onMoveP1(0);
+    }
+  };
+
+  const spIcons: Array<'beam' | 'wave' | 'claw'> = [
+    p1Spec.specials[0].vfxKind === 'crescent_wave' || p1Spec.specials[0].vfxKind === 'eruption_wave'
+      ? 'wave'
+      : p1Spec.specials[0].vfxKind === 'abyssal_slam' || p1Spec.specials[0].vfxKind === 'obsidian_nova'
+        ? 'claw'
+        : 'beam',
+    p1Spec.specials[1].vfxKind === 'crescent_wave' || p1Spec.specials[1].vfxKind === 'eruption_wave'
+      ? 'wave'
+      : p1Spec.specials[1].vfxKind === 'abyssal_slam' || p1Spec.specials[1].vfxKind === 'obsidian_nova'
+        ? 'claw'
+        : 'beam',
+    p1Spec.specials[2].vfxKind === 'crescent_wave' || p1Spec.specials[2].vfxKind === 'eruption_wave'
+      ? 'wave'
+      : p1Spec.specials[2].vfxKind === 'abyssal_slam' || p1Spec.specials[2].vfxKind === 'obsidian_nova'
+        ? 'claw'
+        : 'beam',
+  ];
 
   const showTouchControls =
     controlSettings.touchVisibility === 'show'
@@ -377,7 +414,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
         </div>
       )}
 
-      {/* BOTTOM TOUCH CONTROLS & SCULPTED GOTHIC ACTION BAR (Adaptativo Touch / Teclado / Gamepad) */}
+      {/* BOTTOM ANDROID TOUCH CONTROLS: Pílula Deslizante à Esquerda + Arco Radial ao redor do ATK Gigante à Direita */}
       <div
         className={`hud-bottom ${!showTouchControls ? 'is-touch-hidden' : ''} ${
           controlSettings.flipTouchSides ? 'is-flipped' : ''
@@ -389,49 +426,58 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           } as React.CSSProperties
         }
       >
-        <div className="touch-dpad">
+        {/* Esquerda: Botão Pulo/Air-Tech + Pílula Oval Deslizante ◄ (●) ► (Ref. Android Action) */}
+        <div className="touch-left-cluster">
           <button
             type="button"
-            className="px-pad-btn is-crystal-dir"
-            aria-label="Mover Esquerda"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onMoveP1(-1);
-            }}
-            onPointerUp={() => onMoveP1(0)}
-            onPointerLeave={() => onMoveP1(0)}
-            onPointerCancel={() => onMoveP1(0)}
-          >
-            ◀
-          </button>
-          <button
-            type="button"
-            className="px-pad-btn is-crystal-dir"
-            aria-label="Mover Direita"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onMoveP1(1);
-            }}
-            onPointerUp={() => onMoveP1(0)}
-            onPointerLeave={() => onMoveP1(0)}
-            onPointerCancel={() => onMoveP1(0)}
-          >
-            ▶
-          </button>
-          <button
-            type="button"
-            className="px-pad-btn is-crystal-dir"
+            className="touch-jump-orb"
             aria-label="Pular ou Air Tech"
             onPointerDown={(e) => {
               e.preventDefault();
               onActionP1('jump');
             }}
           >
-            ▲
+            <span className="touch-jump-arrow">▲</span>
+            <span className="touch-orb-sub">PULO</span>
           </button>
+
+          <div
+            className={`touch-move-pill ${
+              slideDir === -1 ? 'is-left' : slideDir === 1 ? 'is-right' : ''
+            }`}
+            role="group"
+            aria-label="Controle direcional deslizante"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // Ignora caso pointerId não suporte capture
+              }
+              handlePillPointer(e);
+            }}
+            onPointerMove={(e) => {
+              if (e.buttons === 0 && e.pointerType === 'mouse') return;
+              if (e.pressure > 0 || e.buttons > 0) {
+                handlePillPointer(e);
+              }
+            }}
+            onPointerUp={releasePillPointer}
+            onPointerCancel={releasePillPointer}
+            onLostPointerCapture={releasePillPointer}
+          >
+            <span className={`touch-pill-arrow is-l ${slideDir === -1 ? 'is-hot' : ''}`}>◀</span>
+            <span className="touch-pill-knob" aria-hidden="true" />
+            <span className={`touch-pill-arrow is-r ${slideDir === 1 ? 'is-hot' : ''}`}>▶</span>
+          </div>
+        </div>
+
+        {/* Direita: Leque Radial Ergonômico (Ref. Stickman / Action Mobile) ao redor do Botão ATK Gigante */}
+        <div className="touch-radial-cluster" aria-label="Botões de Ação e Habilidades">
+          {/* Satélite 1 (7h): DEFESA / PARRY */}
           <button
             type="button"
-            className={`px-pad-btn is-def ${snapshot.p1.blocking ? 'is-active-def' : ''}`}
+            className={`rad-btn is-sat rad-slot-def ${snapshot.p1.blocking ? 'is-active-def' : ''}`}
             aria-label="Defesa e Parry"
             onPointerDown={(e) => {
               e.preventDefault();
@@ -441,81 +487,78 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             onPointerLeave={() => onBlockHoldP1(false)}
             onPointerCancel={() => onBlockHoldP1(false)}
           >
-            <GothicPixelIcon kind="shield" size={18} />
-            <span className="px-pad-sub">{hints.block}</span>
-          </button>
-        </div>
-
-        {/* Barra Esculpida de Skills (Ref. ACTION & SKILL BARS com gema ametista no topo!) */}
-        <div className="hud-skill-deck">
-          <div className="hud-deck-crown" aria-hidden="true">
-            <GothicGem color="amethyst" size={13} />
-          </div>
-
-          <button
-            type="button"
-            className="px-skill-btn is-dash"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onActionP1('dash');
-            }}
-          >
-            {dashPct > 0 && (
-              <div className="px-skill-cd-mask" style={{ height: `${dashPct}%` }} />
-            )}
-            <span className="px-skill-label">DASH</span>
-            <span className="px-skill-key tabular-nums">
-              {snapshot.p1.dashCd > 0.08 ? snapshot.p1.dashCd.toFixed(1) : hints.dash}
-            </span>
+            <GothicPixelIcon kind="shield" size={16} />
+            <span className="rad-lbl">{hints.block}</span>
           </button>
 
+          {/* Satélite 2 (8h): AGARRÃO / THROW */}
           <button
             type="button"
-            className="px-skill-btn is-throw"
+            className="rad-btn is-sat rad-slot-throw"
             aria-label="Agarrão (Quebra Defesa)"
             onPointerDown={(e) => {
               e.preventDefault();
               onActionP1('throw');
             }}
           >
-            <span className="px-skill-label">AGAR</span>
-            <span className="px-skill-key">{hints.throwKey}</span>
+            <GothicPixelIcon kind="claw" size={16} />
+            <span className="rad-lbl">{hints.throwKey}</span>
           </button>
 
+          {/* Satélites 3, 4 e 5 (Arco Superior): SKILL 1, SKILL 2 e ULTIMATE */}
           {p1Spec.specials.map((sp, i) => {
             const cd = snapshot.p1.specialCds[i];
             const maxCd = snapshot.p1.specialMaxCds[i];
             const pct = Math.min(100, (cd / Math.max(0.01, maxCd)) * 100);
             const actionName = i === 0 ? 'special1' : i === 1 ? 'special2' : 'special3';
+            const slotCls = i === 0 ? 'rad-slot-sp1' : i === 1 ? 'rad-slot-sp2' : 'rad-slot-sp3';
             return (
               <button
                 key={sp.id}
                 type="button"
-                className={`px-skill-btn ${
-                  snapshot.p1.overdriveReady && cd <= 0.05 ? 'is-overdrive-btn' : ''
+                className={`rad-btn is-sat ${slotCls} ${
+                  snapshot.p1.overdriveReady && cd <= 0.05 ? 'is-overdrive-orb' : ''
                 }`}
-                style={{ borderColor: cd <= 0.05 ? sp.primaryColor : '#694d26' }}
+                style={{ borderColor: cd <= 0.05 ? sp.primaryColor : '#4c3e6b' }}
+                aria-label={sp.name}
                 onPointerDown={(e) => {
                   e.preventDefault();
                   onActionP1(actionName);
                 }}
               >
-                {pct > 0 && <div className="px-skill-cd-mask" style={{ height: `${pct}%` }} />}
-                <span className="px-skill-label" style={{ color: sp.secondaryColor }}>
-                  {sp.shortLabel}
-                </span>
-                <span className="px-skill-key tabular-nums">
-                  {cd > 0.08 ? cd.toFixed(1) : spHints[i]}
+                {pct > 0 && <div className="rad-cd-mask" style={{ height: `${pct}%` }} />}
+                <GothicPixelIcon kind={spIcons[i]} size={16} />
+                <span className="rad-lbl tabular-nums" style={{ color: sp.secondaryColor }}>
+                  {cd > 0.08 ? cd.toFixed(1) : sp.shortLabel}
                 </span>
               </button>
             );
           })}
 
+          {/* Satélite 6 (2h — colado ao ATK): DASH / ESQUIVA */}
           <button
             type="button"
-            className={`px-skill-btn is-atk ${
+            className="rad-btn is-sat rad-slot-dash"
+            aria-label="Dash e Esquiva"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              onActionP1('dash');
+            }}
+          >
+            {dashPct > 0 && <div className="rad-cd-mask" style={{ height: `${dashPct}%` }} />}
+            <GothicPixelIcon kind="boot" size={16} />
+            <span className="rad-lbl tabular-nums">
+              {snapshot.p1.dashCd > 0.08 ? snapshot.p1.dashCd.toFixed(1) : hints.dash}
+            </span>
+          </button>
+
+          {/* Âncora Central Gigante: ATAQUE BÁSICO & GOLPE CARREGADO (Segurar) */}
+          <button
+            type="button"
+            className={`rad-btn is-atk-main ${
               chargeMax ? 'is-charge-max' : chargePct > 0 ? 'is-charging' : ''
             }`}
+            aria-label="Ataque Básico ou Segure para Golpe Carregado"
             onPointerDown={(e) => {
               e.preventDefault();
               onAttackHoldP1(true);
@@ -526,12 +569,12 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           >
             {chargePct > 0 && (
               <div
-                className={`px-atk-charge-fill ${chargeMax ? 'is-max' : ''}`}
+                className={`rad-charge-fill ${chargeMax ? 'is-max' : ''}`}
                 style={{ height: `${chargePct}%` }}
               />
             )}
-            <span className="px-skill-label">{chargeMax ? 'MAX!' : 'ATK'}</span>
-            <span className="px-skill-key">{chargePct > 0 ? hints.charge : hints.attack}</span>
+            <GothicPixelIcon kind="sword" size={26} />
+            <span className="rad-atk-lbl">{chargeMax ? 'MAX!' : chargePct > 0 ? 'SOLTE' : 'ATK'}</span>
           </button>
         </div>
       </div>

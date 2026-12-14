@@ -53,7 +53,8 @@ export const VsScene: React.FC<VsSceneProps> = ({
   const specP1 = CHARACTERS_DB[p1Id];
   const specP2 = CHARACTERS_DB[effectiveP2];
 
-  const clashSrc = mode === 'fight' ? resolveClashArtwork(p1Id, effectiveP2) : null;
+  const clashSrc =
+    mode === 'fight' || mode === 'training' ? resolveClashArtwork(p1Id, effectiveP2) : null;
   const p1Tile = TILE_ART_MAP[p1Id];
   const p2Tile = TILE_ART_MAP[effectiveP2];
 
@@ -77,14 +78,21 @@ export const VsScene: React.FC<VsSceneProps> = ({
     };
   }, [onComplete]);
 
+  const mapTitleMap: Record<ArenaTheme, string> = {
+    gothic_castle: 'ARENA: CASTELO ARCANO',
+    gothic_jungle: 'ARENA: SELVA GÓTICA',
+    gothic_oasis: 'ARENA: OÁSIS CREPUSCULAR',
+    crimson_citadel: 'ARENA: CIDADELA CARMESIM',
+    crystal_cavern: 'ARENA: CAVERNA DE CRISTAIS',
+    sunset_abyss: 'ARENA: ABISMO CREPUSCULAR',
+  };
+
   const arenaLabel =
     mode === 'horde'
       ? 'MODO HORDA · 3 BIOMAS GÓTICOS'
-      : fightTheme === 'gothic_jungle'
-        ? 'ARENA: SELVA GÓTICA'
-        : fightTheme === 'gothic_oasis'
-          ? 'ARENA: OÁSIS CREPUSCULAR'
-          : 'ARENA: CASTELO ARCANO';
+      : mode === 'training'
+        ? `SANDBOX · ${mapTitleMap[fightTheme]}`
+        : mapTitleMap[fightTheme];
 
   return (
     <div
@@ -156,8 +164,16 @@ export const VsScene: React.FC<VsSceneProps> = ({
 
         <div className="vs-center-crest">
           <GothicBannerCrest
-            title="VS"
-            subtitle={mode === 'horde' ? 'SOBREVIVÊNCIA' : opponentType === 'p2' ? '1P VS 2P' : '1P VS CPU'}
+            title={mode === 'training' ? 'SANDBOX' : 'VS'}
+            subtitle={
+              mode === 'horde'
+                ? 'SOBREVIVÊNCIA'
+                : mode === 'training'
+                  ? 'TREINO LIVRE'
+                  : opponentType === 'p2'
+                    ? '1P VS 2P'
+                    : '1P VS CPU'
+            }
             size="hero"
           />
         </div>
@@ -174,10 +190,20 @@ export const VsScene: React.FC<VsSceneProps> = ({
 
           <div className="vs-nameplate is-p2">
             <span className="vs-np-name font-arcade" style={{ color: specP2.primaryColor }}>
-              {mode === 'horde' ? 'HORDA ABISSAL' : specP2.name}
+              {mode === 'horde'
+                ? 'HORDA ABISSAL'
+                : mode === 'training'
+                  ? `BONECO · ${specP2.shortCode}`
+                  : specP2.name}
             </span>
             <span className="vs-np-tag font-arcade">
-              {mode === 'horde' ? 'BOSS' : opponentType === 'p2' ? 'P2' : 'CPU'}
+              {mode === 'horde'
+                ? 'BOSS'
+                : mode === 'training'
+                  ? 'DUMMY'
+                  : opponentType === 'p2'
+                    ? 'P2'
+                    : 'CPU'}
             </span>
           </div>
         </div>
