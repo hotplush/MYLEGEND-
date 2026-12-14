@@ -361,6 +361,8 @@ export interface BeamVfx {
   timer: number;
   duration: number;
   hitUids: Set<string>;
+  /** Filtro CSS da paleta do lutador aplicado a sprites de VFX. */
+  paletteFilter?: string;
 }
 
 export interface PixelProjectile {
@@ -388,6 +390,8 @@ export interface PixelProjectile {
   maxLife: number;
   piercing: boolean;
   hitUids: Set<string>;
+  /** Filtro CSS da paleta do lutador aplicado a sprites de VFX. */
+  paletteFilter?: string;
 }
 
 export interface GroundHazardZone {
@@ -404,6 +408,7 @@ export interface GroundHazardZone {
   color: string;
   secondaryColor: string;
   vfxSrc?: string;
+  paletteFilter?: string;
   tickTimer: number;
 }
 

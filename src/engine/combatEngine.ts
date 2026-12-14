@@ -21,6 +21,7 @@ import type {
 } from '../types/game';
 import { CHARACTERS_DB } from '../data/charactersDb';
 import { getPaletteSpec } from '../data/expansionPacks';
+import { paletteCanvasFilter, tintForPalette } from './paletteTint';
 import { STAGE_HAZARDS } from '../data/stageHazards';
 import { spriteNormalizer } from './spriteNormalizer';
 import {
@@ -1628,7 +1629,12 @@ export class PixelCombatEngine {
     } else {
       this.vfx.spawnDamageNumber(actor.x, actor.y - 70, 'GOLPE PESADO!', '#FFAE00');
     }
-    this.vfx.spawnChargedShockwave(actor, spec.primaryColor, '#FFD966', maxLevel);
+    this.vfx.spawnChargedShockwave(
+      actor,
+      tintForPalette(spec.primaryColor, actor.palette),
+      '#FFD966',
+      maxLevel
+    );
     soundEngine.playChargedRelease(maxLevel, this.getSpatialPan(actor.x));
     if (actor.team === 'p1') {
       this.config.onCombatMilestone?.('charged_hit');
@@ -1747,9 +1753,10 @@ export class PixelCombatEngine {
           mod.duration,
           mod.dps,
           mod.slowFactor ?? 1.0,
-          mod.color,
-          mod.secondaryColor,
-          mod.vfxSrc
+          tintForPalette(mod.color, actor.palette),
+          tintForPalette(mod.secondaryColor, actor.palette),
+          mod.vfxSrc,
+          paletteCanvasFilter(actor.palette)
         );
       } else if (mod.kind === 'summon' && actor.team === 'p1' && this.allies.length < 2) {
         const sx = Math.max(
@@ -1771,16 +1778,17 @@ export class PixelCombatEngine {
         summon.maxHp = 220;
         summon.hp = 220;
         this.allies.push(summon);
-        this.vfx.spawnBurst(sx, -24, move.primaryColor, '#FFFFFF', 12);
+        this.vfx.spawnBurst(sx, -24, tintForPalette(move.primaryColor, actor.palette), '#FFFFFF', 12);
         this.vfx.spawnDamageNumber(sx, -56, 'INVOCAÇÃO!', '#FF9AE2');
       } else if (mod.kind === 'screen_smoke') {
+        const smokeColor = tintForPalette(mod.color, actor.palette);
         this.screenSmokeTimer = mod.duration;
         this.screenSmokeMax = mod.duration;
-        this.screenSmokeColor = mod.color;
+        this.screenSmokeColor = smokeColor;
         for (const t of targets) {
           if (t.state === 'death') continue;
           this.applyStatus(t, 'poison', mod.duration, mod.dps);
-          this.vfx.spawnBurst(Math.round(t.x), Math.round(t.y - 28), mod.color, '#D6FFE3', 10);
+          this.vfx.spawnBurst(Math.round(t.x), Math.round(t.y - 28), smokeColor, '#D6FFE3', 10);
         }
       } else if (mod.kind === 'status_effect' && mod.target === 'enemy') {
         for (const t of targets) {
@@ -2730,7 +2738,7 @@ export class PixelCombatEngine {
               : theme === 'sunset_abyss'
                 ? '#FF7B24'
                 : '#FFD166';
-    this.vfx.renderPlatforms(ctx, camInt, hazardCfg.platforms, platAccent);
+    this.vfx.renderPlatforms(ctx, camInt, hazardCfg.platforms, platAccent, theme);
     this.vfx.renderDecals(ctx, camInt);
 
     if (this.superFlashFrames > 0) {

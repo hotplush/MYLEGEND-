@@ -17,6 +17,20 @@ import type {
 } from '../types/game';
 import { GROUND_Y, LOGICAL_WIDTH } from '../renderer/pixelArenaRenderer';
 import { spriteNormalizer } from './spriteNormalizer';
+import {
+  CRYSTAL_FLOAT_Y,
+  drawCrescentWave,
+  drawEnergyBeam,
+  drawEnergyOrb,
+  drawEruptionTelegraph,
+  drawFlameColumn,
+  drawFloatingCrystal,
+  drawFloatingPlatform,
+  drawGroundShockwave,
+  drawHazardMist,
+  withAlpha,
+} from './energyVfx';
+import { paletteCanvasFilter, tintForPalette } from './paletteTint';
 
 const MAX_PARTICLES = 120;
 const MAX_DECALS = 14;
@@ -148,7 +162,8 @@ export class PixelVfxSystem {
     slowFactor: number,
     color: string,
     secondaryColor: string,
-    vfxSrc?: string
+    vfxSrc?: string,
+    paletteFilter?: string
   ): void {
     this.hazards.push({
       id: this.nextId++,
@@ -164,6 +179,7 @@ export class PixelVfxSystem {
       color,
       secondaryColor,
       vfxSrc,
+      paletteFilter,
       tickTimer: 0.15,
     });
     if (this.hazards.length > 6) this.hazards.shift();
@@ -208,9 +224,9 @@ export class PixelVfxSystem {
       if (dx >= -24 && dx <= range + 20) {
         c.hp -= damage;
         c.hitFlash = 4;
-        this.spawnBurst(c.x, -18, c.color, '#FFFFFF', 6);
+        this.spawnBurst(c.x, CRYSTAL_FLOAT_Y, c.color, '#FFFFFF', 6);
         if (c.hp <= 0) {
-          this.spawnBurst(c.x, -20, c.color, '#FFFFFF', 16);
+          this.spawnBurst(c.x, CRYSTAL_FLOAT_Y, c.color, '#FFFFFF', 16);
           onBreak(c);
           this.crystals.splice(i, 1);
         }
@@ -227,6 +243,11 @@ export class PixelVfxSystem {
     const offY = spec.muzzleOffsetY ?? -30;
     const originX = Math.round(caster.x + caster.facing * offX);
     const originY = Math.round(caster.y + offY);
+
+    // Cores das ondas de poder seguem a PALETA escolhida do lutador
+    const primary = tintForPalette(spec.primaryColor, caster.palette);
+    const secondary = tintForPalette(spec.secondaryColor, caster.palette);
+    const paletteFilter = paletteCanvasFilter(caster.palette);
 
     const projMod = spec.modules?.find((m) => m.kind === 'projectile');
     const beamMod = spec.modules?.find((m) => m.kind === 'beam');
@@ -253,8 +274,8 @@ export class PixelVfxSystem {
           knockbackX: spec.knockbackX,
           knockbackY: spec.knockbackY,
           hitstunFrames: spec.hitstunFrames,
-          primaryColor: spec.primaryColor,
-          secondaryColor: spec.secondaryColor,
+          primaryColor: primary,
+          secondaryColor: secondary,
           beamVfxSrc:
             (beamMod && beamMod.kind === 'beam' ? beamMod.beamVfxSrc : undefined) ??
             spec.beamVfxSrc,
@@ -263,8 +284,9 @@ export class PixelVfxSystem {
           timer: 0,
           duration: beamMod && beamMod.kind === 'beam' ? beamMod.duration : 0.46,
           hitUids: new Set(),
+          paletteFilter,
         });
-        this.spawnBurst(originX, originY, spec.primaryColor, spec.secondaryColor, 16);
+        this.spawnBurst(originX, originY, primary, secondary, 16);
         break;
       }
 
@@ -284,14 +306,15 @@ export class PixelVfxSystem {
           knockbackX: spec.knockbackX,
           knockbackY: spec.knockbackY,
           hitstunFrames: spec.hitstunFrames,
-          primaryColor: spec.primaryColor,
-          secondaryColor: spec.secondaryColor,
+          primaryColor: primary,
+          secondaryColor: secondary,
           armorBreak: spec.armorBreak,
           timer: 0,
           duration: 0.34,
           hitUids: new Set(),
+          paletteFilter,
         });
-        this.spawnBurst(originX, originY - 8, spec.primaryColor, spec.secondaryColor, 24);
+        this.spawnBurst(originX, originY - 8, primary, secondary, 24);
         break;
       }
 
@@ -321,8 +344,8 @@ export class PixelVfxSystem {
           knockbackX: spec.knockbackX,
           knockbackY: spec.knockbackY,
           hitstunFrames: spec.hitstunFrames,
-          primaryColor: spec.primaryColor,
-          secondaryColor: spec.secondaryColor,
+          primaryColor: primary,
+          secondaryColor: secondary,
           beamVfxSrc:
             (projMod && projMod.kind === 'projectile' ? projMod.beamVfxSrc : undefined) ??
             spec.beamVfxSrc,
@@ -334,8 +357,9 @@ export class PixelVfxSystem {
           piercing:
             projMod && projMod.kind === 'projectile' ? Boolean(projMod.piercing) : true,
           hitUids: new Set(),
+          paletteFilter,
         });
-        this.spawnBurst(originX, originY, spec.primaryColor, spec.secondaryColor, 14);
+        this.spawnBurst(originX, originY, primary, secondary, 14);
         break;
       }
     }
@@ -740,23 +764,15 @@ export class PixelVfxSystem {
     ctx: CanvasRenderingContext2D,
     cameraX: number,
     platforms: StagePlatform[],
-    accentColor: string
+    accentColor: string,
+    theme?: string
   ): void {
     ctx.imageSmoothingEnabled = false;
     const toScreenX = (wx: number) => Math.round(wx - cameraX + LOGICAL_WIDTH * 0.5);
     for (const pl of platforms) {
       const sx = toScreenX(pl.x - pl.width * 0.5);
       const sy = Math.round(GROUND_Y + pl.y);
-      ctx.fillStyle = '#070512';
-      ctx.fillRect(sx - 1, sy - 1, pl.width + 2, 10);
-      ctx.fillStyle = '#2A1D42';
-      ctx.fillRect(sx, sy, pl.width, 8);
-      ctx.fillStyle = accentColor;
-      ctx.fillRect(sx, sy, pl.width, 2);
-      ctx.fillStyle = '#140C24';
-      for (let bx = 8; bx < pl.width - 8; bx += 16) {
-        ctx.fillRect(sx + bx, sy + 3, 2, 4);
-      }
+      drawFloatingPlatform(ctx, sx, sy, pl.width, accentColor, this.lightTime, theme);
     }
   }
 
@@ -789,6 +805,7 @@ export class PixelVfxSystem {
         const drawH = Math.max(66, Math.round(h.radius * 1.35));
         const drawW = Math.round((frame.width / Math.max(1, frame.height)) * drawH);
         ctx.globalAlpha = fade;
+        if (h.paletteFilter) ctx.filter = h.paletteFilter;
         ctx.drawImage(
           frame,
           Math.round(sx - drawW * 0.5),
@@ -797,65 +814,25 @@ export class PixelVfxSystem {
           drawH
         );
       } else {
-        // Espinhos / névoa tóxica pixel-art orgânica (sem barra horizontal)
-        ctx.globalAlpha = 0.82 * fade;
-        const count = 7;
-        for (let i = 0; i < count; i++) {
-          const ox = Math.round(sx - h.radius * 0.78 + (i / (count - 1)) * h.radius * 1.56);
-          const bob = Math.round(Math.sin(h.duration * 10 + i * 1.7) * 3);
-          const spikeH = 9 + (i % 3) * 4 + bob;
-          ctx.fillStyle = '#090512';
-          ctx.fillRect(ox - 3, GROUND_Y - spikeH - 1, 6, spikeH + 2);
-          ctx.fillStyle = i % 2 === 0 ? h.color : h.secondaryColor;
-          ctx.fillRect(ox - 2, GROUND_Y - spikeH, 4, spikeH);
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(ox - 1, GROUND_Y - spikeH + 1, 2, 2);
-        }
+        // Poça / névoa de energia orgânica (sem blocos)
+        drawHazardMist(ctx, sx, h.radius, this.lightTime + h.id, fade, h.color, h.secondaryColor);
       }
       ctx.restore();
     }
 
-    // 0B. Erupções Telegrafadas & Ativas (Chamas pixeladas escalonadas, sem bloco reto!)
+    // 0B. Erupções Telegrafadas & Ativas (labaredas curvas com gradiente)
     for (const er of this.eruptions) {
       const sx = toScreenX(er.x);
       if (er.telegraphTimer > 0) {
-        const blink = Math.floor(er.telegraphTimer * 14) % 2 === 0;
-        ctx.fillStyle = blink ? '#FF3864' : '#FFD166';
-        for (let px = -er.radius + 4; px <= er.radius - 4; px += 8) {
-          ctx.fillRect(sx + px - 2, GROUND_Y - 2, 4, 3);
-        }
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(sx - 2, GROUND_Y - 14, 4, 8);
-        ctx.fillRect(sx - 2, GROUND_Y - 4, 4, 2);
+        drawEruptionTelegraph(ctx, sx, er.radius, er.telegraphTimer);
       } else {
-        const layers = [
-          { w: er.radius * 1.5, h: 46, col: '#9B1B00' },
-          { w: er.radius * 1.15, h: 78, col: '#FF4500' },
-          { w: er.radius * 0.7, h: 102, col: '#FFD166' },
-          { w: 8, h: 112, col: '#FFFFFF' },
-        ];
-        layers.forEach((ly, idx) => {
-          const jitter = Math.round(Math.sin(er.activeTimer * 40 + idx) * 2);
-          const rw = Math.max(4, Math.round(ly.w));
-          ctx.fillStyle = ly.col;
-          ctx.fillRect(sx - Math.round(rw * 0.5) + jitter, GROUND_Y - ly.h, rw, ly.h);
-        });
+        drawFlameColumn(ctx, sx, er.radius, er.activeTimer);
       }
     }
 
-    // 0C. Cristais Destrutíveis da Arena (sem barra flutuante; pisca branco no impacto)
+    // 0C. Cristais Flutuantes da Arena (gema facetada ou sprite opcional)
     for (const c of this.crystals) {
-      const sx = toScreenX(c.x);
-      const sy = GROUND_Y;
-      const col = c.hitFlash > 0 ? '#FFFFFF' : c.color;
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(sx - 9, sy - 26, 18, 26);
-      ctx.fillStyle = col;
-      ctx.fillRect(sx - 7, sy - 22, 14, 22);
-      ctx.fillRect(sx - 5, sy - 28, 10, 6);
-      ctx.fillRect(sx - 2, sy - 32, 4, 4);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(sx - 4, sy - 24, 3, 10);
+      drawFloatingCrystal(ctx, toScreenX(c.x), this.lightTime, c.id, c.color, c.hitFlash, c.reward);
     }
 
     // 1. Loot Drops
@@ -888,34 +865,14 @@ export class PixelVfxSystem {
       }
     }
 
-    // 2. Beams & Ondas de Choque Pixel-Art (tapered crescents / stepped shockwaves, ZERO blocos retangulares!)
+    // 2. Beams & Ondas de Choque (ondas de poder curvas, cor da paleta, ZERO blocos)
     for (const b of this.beams) {
       const progress = b.timer / b.duration;
       const sx = toScreenX(b.x);
       const sy = Math.round(GROUND_Y + b.y);
 
       if (b.kind === 'obsidian_nova' || b.kind === 'abyssal_slam') {
-        const curR = Math.round(b.length * (0.28 + progress * 0.8));
-        const fade = Math.max(0, 1 - progress * 0.78);
-        ctx.save();
-        ctx.globalAlpha = fade;
-        // Ondas de choque pixeladas em leque / pilares escalonados (sem barra horizontal dura!)
-        const pillars = 7;
-        for (let p = 0; p < pillars; p++) {
-          const t = p / (pillars - 1) - 0.5;
-          const px = Math.round(sx + t * curR * 1.85);
-          const arch = 1 - Math.abs(t) * 1.3;
-          const ph = Math.max(8, Math.round((b.thickness + 18) * arch * (1 - progress * 0.45)));
-          ctx.fillStyle = '#090512';
-          ctx.fillRect(px - 4, GROUND_Y - ph - 2, 8, ph + 2);
-          ctx.fillStyle = b.primaryColor;
-          ctx.fillRect(px - 3, GROUND_Y - ph, 6, ph);
-          ctx.fillStyle = b.secondaryColor;
-          ctx.fillRect(px - 2, GROUND_Y - Math.round(ph * 0.72), 4, Math.round(ph * 0.55));
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(px - 1, GROUND_Y - ph + 2, 2, 4);
-        }
-        ctx.restore();
+        drawGroundShockwave(ctx, sx, b.length, b.thickness, progress, b.primaryColor, b.secondaryColor);
       } else {
         const len = Math.round(b.length * Math.min(1, progress * 5.5));
         const beamFrames = b.beamVfxSrc ? spriteNormalizer.getBeamVfx(b.beamVfxSrc) : null;
@@ -925,84 +882,40 @@ export class PixelVfxSystem {
           const pulseH = Math.max(12, Math.round(b.thickness * (0.85 + 0.25 * Math.sin(b.timer * 40))));
           ctx.save();
           ctx.imageSmoothingEnabled = false;
+          if (b.paletteFilter) ctx.filter = b.paletteFilter;
           ctx.translate(sx, sy);
           ctx.scale(b.facing, 1);
           ctx.drawImage(frame, 0, -Math.round(pulseH * 0.5), len, pulseH);
           ctx.restore();
         } else {
-          // Feixe pixelado orgânico com ponta chanfrada + segmentos de energia pulsantes
-          const pulse = Math.sin(progress * Math.PI);
-          const hOuter = Math.max(4, Math.round(b.thickness * pulse));
-          const hMid = Math.max(2, Math.round(hOuter * 0.58));
-          const hCore = Math.max(2, Math.round(hOuter * 0.26));
-          const stepW = 14;
-          for (let dx = 0; dx < len; dx += stepW) {
-            const taper = dx > len - 32 ? 0.55 : dx < 18 ? 0.75 : 1;
-            const waveY = Math.round(Math.sin(dx * 0.14 - b.timer * 32) * 2);
-            const px = b.facing === 1 ? sx + dx : sx - dx - stepW;
-            const oh = Math.max(2, Math.round(hOuter * taper));
-            const mh = Math.max(2, Math.round(hMid * taper));
-            const ch = Math.max(1, Math.round(hCore * taper));
-            ctx.fillStyle = b.primaryColor;
-            ctx.fillRect(px, sy + waveY - Math.round(oh * 0.5), stepW - 1, oh);
-            ctx.fillStyle = b.secondaryColor;
-            ctx.fillRect(px, sy + waveY - Math.round(mh * 0.5), stepW - 1, mh);
-            ctx.fillStyle = '#FFFFFF';
-            ctx.fillRect(px, sy + waveY - Math.round(ch * 0.5), stepW - 1, ch);
-          }
+          drawEnergyBeam(ctx, sx, sy, b.facing, len, b.thickness, b.timer, progress, b.primaryColor, b.secondaryColor);
         }
       }
     }
 
-    // 3. Projectiles (suporta mini-fichas reais do Google Flow via beamVfxSrc preservando proporção!)
+    // 3. Projectiles (sprites do Google Flow tingidos pela paleta, ou ondas/orbes de energia)
     for (const p of this.projectiles) {
       const sx = toScreenX(p.x);
       const sy = Math.round(GROUND_Y + p.y);
-      const dir = p.vx >= 0 ? 1 : -1;
+      const dir: 1 | -1 = p.vx >= 0 ? 1 : -1;
+      const elapsed = p.maxLife - p.life;
       const customFrames = p.beamVfxSrc ? spriteNormalizer.getBeamVfx(p.beamVfxSrc) : null;
 
       if (customFrames && customFrames.length > 0) {
-        const elapsed = p.maxLife - p.life;
         const frame = customFrames[Math.floor(elapsed * 16) % customFrames.length];
         const drawH = Math.max(p.height + 12, 54);
         const drawW = Math.max(28, Math.round((frame.width / Math.max(1, frame.height)) * drawH));
         ctx.save();
         ctx.imageSmoothingEnabled = false;
+        if (p.paletteFilter) ctx.filter = p.paletteFilter;
         ctx.translate(sx, sy);
         ctx.scale(dir, 1);
         ctx.drawImage(frame, -Math.round(drawW * 0.5), -Math.round(drawH * 0.5), drawW, drawH);
         ctx.restore();
       } else if (p.kind === 'crescent_wave') {
-        ctx.save();
-        ctx.translate(sx, sy);
-        ctx.scale(dir, 1);
-        ctx.fillStyle = '#000000';
-        ctx.fillRect(-4, -22, 14, 44);
-        ctx.fillStyle = p.primaryColor;
-        ctx.fillRect(-2, -20, 10, 40);
-        ctx.fillRect(-8, -14, 8, 6);
-        ctx.fillRect(-8, 8, 8, 6);
-        ctx.fillStyle = p.secondaryColor;
-        ctx.fillRect(1, -16, 6, 32);
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(4, -12, 3, 24);
-        ctx.restore();
+        drawCrescentWave(ctx, sx, sy, dir, p.height, elapsed, p.primaryColor, p.secondaryColor);
       } else {
-        const hw = Math.round(p.width * 0.5);
-        const hh = Math.round(p.height * 0.5);
-        ctx.fillStyle = '#000000';
-        ctx.fillRect(sx - hw - 1, sy - hh - 1, p.width + 2, p.height + 2);
-        ctx.fillStyle = p.primaryColor;
-        ctx.fillRect(sx - hw, sy - hh, p.width, p.height);
-        ctx.fillStyle = p.secondaryColor;
-        ctx.fillRect(
-          sx - Math.round(hw * 0.65),
-          sy - Math.round(hh * 0.65),
-          Math.round(p.width * 0.65),
-          Math.round(p.height * 0.65)
-        );
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(sx - 3, sy - 2, 6, 4);
+        drawEnergyOrb(ctx, sx, sy, dir, p.width, p.height, elapsed, p.primaryColor, p.secondaryColor);
       }
     }
 
@@ -1186,9 +1099,18 @@ export class PixelVfxSystem {
       } else {
         const len = Math.round(b.length * Math.min(1, progress * 5.5));
         const xStart = b.facing === 1 ? sx : sx - len;
-        ctx.globalAlpha = 0.24 * fade;
+        if (len > 4) {
+          const gl = ctx.createLinearGradient(0, sy - b.thickness, 0, sy + b.thickness);
+          gl.addColorStop(0, withAlpha(b.primaryColor, 0));
+          gl.addColorStop(0.5, withAlpha(b.primaryColor, 0.3 * fade));
+          gl.addColorStop(1, withAlpha(b.primaryColor, 0));
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = gl;
+          ctx.beginPath();
+          ctx.ellipse(xStart + len / 2, sy, len / 2 + b.thickness * 0.5, b.thickness, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.fillStyle = b.primaryColor;
-        ctx.fillRect(xStart, sy - Math.round(b.thickness * 0.75), len, Math.round(b.thickness * 1.5));
         // Reflexo contínuo no piso sob o raio
         ctx.globalAlpha = 0.2 * fade;
         ctx.fillRect(xStart, GROUND_Y + 2, len, 4);
@@ -1199,7 +1121,7 @@ export class PixelVfxSystem {
     if (!lowFx) {
       for (const c of this.crystals) {
         const sx = toScreenX(c.x);
-        drawLightHalo(sx, GROUND_Y - 16, 22, c.color, 0.28, true);
+        drawLightHalo(sx, GROUND_Y + CRYSTAL_FLOAT_Y, 26, c.color, 0.3, true);
       }
     }
 
