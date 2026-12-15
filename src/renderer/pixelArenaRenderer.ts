@@ -178,6 +178,17 @@ const PAINTED_ARENA_SRCS: Partial<Record<ArenaTheme, string>> = {
   enchanted_igapo: './backgrounds/enchanted_igapo.jpg',
 };
 
+/**
+ * Temas com arquivo .jpg verificado em public/backgrounds/.
+ * Evita requisições 404 para os 4 mapas que ainda usam fallback procedural 7-camadas;
+ * basta incluir o tema aqui assim que o respectivo .jpg for adicionado ao disco.
+ */
+const AVAILABLE_PAINTED_ARENAS: ReadonlySet<ArenaTheme> = new Set([
+  'gothic_castle',
+  'gothic_jungle',
+  'gothic_oasis',
+]);
+
 const MAX_AMBIENT_SPORES = 42;
 
 interface AmbientPixelSpore {
@@ -218,6 +229,7 @@ export class PixelArenaRenderer {
   private animTime = 0;
 
   private static ensureBackdropLoaded(theme: ArenaTheme): HTMLImageElement | null {
+    if (!AVAILABLE_PAINTED_ARENAS.has(theme)) return null;
     const src = PAINTED_ARENA_SRCS[theme];
     if (!src) return null;
     if (PixelArenaRenderer.backdropImages.has(theme)) {
@@ -674,9 +686,9 @@ export class PixelArenaRenderer {
       const slackX = drawW - LOGICAL_WIDTH; // 128px de margem lateral para paralaxe
       const panX = Math.max(-slackX * 0.5, Math.min(slackX * 0.5, -cameraX * 0.28));
       const panY = Math.max(-18, Math.min(18, -cameraY * 0.14));
-      // Alinha a calçada de pedra (82% da imagem) exatamente em GROUND_Y = 296
+      // Alinha o piso nos 18% inferiores (82% do topo da imagem) exatamente em GROUND_Y = 296
       const bx = Math.round((LOGICAL_WIDTH - drawW) * 0.5 + panX);
-      const by = Math.round(GROUND_Y - drawH * 0.805 + panY);
+      const by = Math.round(GROUND_Y - drawH * 0.82 + panY);
       ctx.drawImage(paintedImg, bx, by, drawW, drawH);
 
       // Leve vinheta atmosférica para silhuetas dos lutadores saltarem com contraste 100% legível

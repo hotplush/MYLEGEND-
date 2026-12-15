@@ -34,7 +34,7 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
         stageNum: 1,
         opponentId: 'curupira',
         theme: 'gothic_jungle',
-        title: 'ATTO I · FAÍSCAS NA MATA',
+        title: 'ATO I · FAÍSCAS NA MATA',
         dialogue: [
           { speaker: 'p1', text: 'Saia da frente, guardião de cipó! O neon do abismo vai iluminar esta selva.' },
           { speaker: 'opponent', text: 'Fogo estranho não entra na mata sem pagar tributo, crustáceo arrogante!' },
@@ -44,7 +44,7 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
         stageNum: 2,
         opponentId: 'musg',
         theme: 'enchanted_igapo',
-        title: 'ATTO II · CORRENTE DO IGAPÓ',
+        title: 'ATO II · CORRENTE DO IGAPÓ',
         dialogue: [
           { speaker: 'opponent', text: 'Água turva conduz choque... mas o lodo do igapó engole tua carapaça.' },
           { speaker: 'p1', text: 'Vamos descobrir quantos amperes aguentam tuas algas!' },
@@ -54,7 +54,7 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
         stageNum: 3,
         opponentId: 'neon_crab',
         theme: 'crystal_cavern',
-        title: 'ATTO III · ESPELHO DE QUARTZO',
+        title: 'ATO III · ESPELHO DE QUARTZO',
         dialogue: [
           { speaker: 'p1', text: 'Uma cópia gerada pelos cristais? Só cabe um rei bioluminescente aqui.' },
           { speaker: 'opponent', text: 'Clack-zzt! Frequência idêntica. Sobrecarga autorizada!' },
@@ -64,7 +64,7 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
         stageNum: 4,
         opponentId: 'soul_reaper',
         theme: 'crimson_citadel',
-        title: 'ATTO IV · FOICE CONTRA PLASMA',
+        title: 'ATO IV · FOICE CONTRA PLASMA',
         dialogue: [
           { speaker: 'opponent', text: 'Sua alma elétrica faria um belo troféu na fornalha do submundo.' },
           { speaker: 'p1', text: 'Tenta cortar alta tensão com essa lâmina enferrujada!' },
@@ -99,7 +99,7 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
         stageNum: 1,
         opponentId: 'musg',
         theme: 'enchanted_igapo',
-        title: 'ATTO I · PACTO DAS ÁGUAS',
+        title: 'ATO I · PACTO DAS ÁGUAS',
         dialogue: [
           { speaker: 'p1', text: 'A névoa anda inquieta, Musg. Precisamos testar tua força antes da travessia.' },
           { speaker: 'opponent', text: 'As raízes submersas respondem ao teu fogo, Curupira. Mostra o passo virado!' },
@@ -109,7 +109,7 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
         stageNum: 2,
         opponentId: 'neon_crab',
         theme: 'gothic_oasis',
-        title: 'ATTO II · CINZAS NO OÁSIS',
+        title: 'ATO II · CINZAS NO OÁSIS',
         dialogue: [
           { speaker: 'opponent', text: 'Cabelo em chamas no meio do oásis? Isso vai dar um belo vapor!' },
           { speaker: 'p1', text: 'Minhas pegadas enganam teus olhos, invasor do fundo do mar!' },
@@ -119,7 +119,7 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
         stageNum: 3,
         opponentId: 'soul_reaper',
         theme: 'crystal_cavern',
-        title: 'ATTO III · COLHEITA PROIBIDA',
+        title: 'ATO III · COLHEITA PROIBIDA',
         dialogue: [
           { speaker: 'opponent', text: 'As almas da floresta estão atrasadas na minha lista, garoto.' },
           { speaker: 'p1', text: 'Nenhuma semente nem espírito da mata sai por esse portão enquanto eu estiver de pé!' },
@@ -129,7 +129,7 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
         stageNum: 4,
         opponentId: 'curupira',
         theme: 'sunset_abyss',
-        title: 'ATTO IV · ESPELHO DE BRASA',
+        title: 'ATO IV · ESPELHO DE BRASA',
         dialogue: [
           { speaker: 'p1', text: 'Uma sombra com meus passos? O abismo tenta imitar o guardião.' },
           { speaker: 'opponent', text: 'O fogo sem raiz consome a própria floresta!' },
@@ -141,7 +141,7 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
         theme: 'gothic_castle',
         title: 'ATO FINAL · FOGO DA MATA ANTIGA',
         dialogue: [
-          { speaker: 'opponent', text: 'A NATUREZA É PASSAGEIRA. A PEDRA ARCANO É ETERNA.' },
+          { speaker: 'opponent', text: 'A NATUREZA É PASSAGEIRA. A PEDRA ARCANA É ETERNA.' },
           { speaker: 'p1', text: 'Até a rocha mais fria racha quando a raiz e a brasa atacam juntas!' },
         ],
       },
@@ -164,7 +164,7 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
         stageNum: 1,
         opponentId: 'neon_crab',
         theme: 'crystal_cavern',
-        title: 'ATTO I · PRIMEIRA COTA',
+        title: 'ATO I · PRIMEIRA COTA',
         dialogue: [
           { speaker: 'p1', text: 'O inferno anda com espaço de sobra. Sua carapaça vai inaugurar a leva.' },
           { speaker: 'opponent', text: 'Cuidado com os choques, caveira. Eu mordo de volta!' },
@@ -174,7 +174,7 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
         stageNum: 2,
         opponentId: 'curupira',
         theme: 'gothic_jungle',
-        title: 'ATTO II · CHAMA EMPRESTADA',
+        title: 'ATO II · CHAMA EMPRESTADA',
         dialogue: [
           { speaker: 'opponent', text: 'Recolha essa foice antes que eu incendeie teu manto inteiro!' },
           { speaker: 'p1', text: 'Fogo não assusta quem já saiu da fornalha abissal.' },
@@ -184,7 +184,7 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
         stageNum: 3,
         opponentId: 'musg',
         theme: 'enchanted_igapo',
-        title: 'ATTO III · CARNE DE LODO',
+        title: 'ATO III · CARNE DE LODO',
         dialogue: [
           { speaker: 'p1', text: 'Até espíritos da água deixam rastro no livro dos condenados.' },
           { speaker: 'opponent', text: 'O rio não entrega seus filhos sem arrastar tua lâmina para o fundo!' },
@@ -194,7 +194,7 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
         stageNum: 4,
         opponentId: 'soul_reaper',
         theme: 'crimson_citadel',
-        title: 'ATTO IV · RIVAL NA CIDADELA',
+        title: 'ATO IV · RIVAL NA CIDADELA',
         dialogue: [
           { speaker: 'opponent', text: 'Um ceifador usurpador na minha cidadela carmesim?' },
           { speaker: 'p1', text: 'Só há cargo para um colecionador de almas no Grimm Marã!' },
@@ -229,7 +229,7 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
         stageNum: 1,
         opponentId: 'neon_crab',
         theme: 'gothic_oasis',
-        title: 'ATTO I · ÁGUA CONTRA RAIO',
+        title: 'ATO I · ÁGUA CONTRA RAIO',
         dialogue: [
           { speaker: 'opponent', text: 'Sai da poça, monstro de limo! Esse oásis é meu território.' },
           { speaker: 'p1', text: 'Quem nasce nas nascentes do rio não teme criatura de poça rasa.' },
@@ -239,7 +239,7 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
         stageNum: 2,
         opponentId: 'curupira',
         theme: 'gothic_jungle',
-        title: 'ATTO II · PROVA DA ALIANÇA',
+        title: 'ATO II · PROVA DA ALIANÇA',
         dialogue: [
           { speaker: 'p1', text: 'As correntezas sentiram a fenda se abrir perto do Castelo. Me ajude a medir a força!' },
           { speaker: 'opponent', text: 'Então segura firme, Caboclo! Não vou pegar leve no treino.' },
@@ -249,7 +249,7 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
         stageNum: 3,
         opponentId: 'soul_reaper',
         theme: 'sunset_abyss',
-        title: 'ATTO III · MARÉ NO CREPÚSCULO',
+        title: 'ATO III · MARÉ NO CREPÚSCULO',
         dialogue: [
           { speaker: 'opponent', text: 'O lodo fede a túmulo velho, criatura do rio.' },
           { speaker: 'p1', text: 'E a tua capa vai afundar no primeiro redemoinho!' },
@@ -259,7 +259,7 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
         stageNum: 4,
         opponentId: 'musg',
         theme: 'enchanted_igapo',
-        title: 'ATTO IV · SOMBRA SUBMERSA',
+        title: 'ATO IV · SOMBRA SUBMERSA',
         dialogue: [
           { speaker: 'p1', text: 'O reflexo nas águas negras tomou forma própria...' },
           { speaker: 'opponent', text: 'Apenas o verdadeiro Caboclo d’Água comanda a maré do igapó!' },

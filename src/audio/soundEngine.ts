@@ -62,11 +62,7 @@ const EXTERNAL_BGM_TRACKS = [
 const EXTERNAL_SFX_KEYS = [
   'hit_light',
   'hit_heavy',
-  'hit_finisher',
   'parry',
-  'guard_crush',
-  'ko',
-  'charge_release',
   'dash',
   'fx_scythe',
   'fx_plasma',

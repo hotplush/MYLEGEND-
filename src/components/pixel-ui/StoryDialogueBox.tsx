@@ -68,6 +68,11 @@ export const StoryDialogueBox: React.FC<StoryDialogueBoxProps> = ({
   onComplete,
 }) => {
   const [lineIdx, setLineIdx] = useState(0);
+
+  useEffect(() => {
+    setLineIdx(0);
+  }, [stageNum, p1Id, opponentId]);
+
   const p1Spec = CHARACTERS_DB[p1Id];
   const oppSpec = CHARACTERS_DB[opponentId];
   const currentLine = dialogue[Math.min(lineIdx, Math.max(0, dialogue.length - 1))];

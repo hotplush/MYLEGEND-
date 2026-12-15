@@ -301,6 +301,7 @@ export class PixelCombatEngine {
 
     this.setupStageHazards(this.getActiveTheme());
     void spriteNormalizer.preloadAll();
+    getOptionalImage('./sprites/curupira/curupira_fog.png');
     this.emitSnapshot();
   }
 

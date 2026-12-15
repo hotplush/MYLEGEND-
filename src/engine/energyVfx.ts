@@ -425,6 +425,12 @@ export function drawHazardMist(
 /* -------------------------------------------------------------------------- */
 /* CRISTAL FLUTUANTE DA ARENA                                                 */
 /* -------------------------------------------------------------------------- */
+/**
+ * Sprites de cristal verificados em public/sprites/stage/.
+ * Vazio enquanto crystal_heal.png e crystal_cooldown.png não estiverem no disco (evita 404).
+ */
+const AVAILABLE_STAGE_CRYSTALS: ReadonlySet<'heal' | 'cooldown_reset'> = new Set();
+
 export const CRYSTAL_FLOAT_Y = -34;
 
 export function drawFloatingCrystal(
@@ -447,9 +453,11 @@ export function drawFloatingCrystal(
   ctx.fill();
   ctx.restore();
 
-  const sprite = getOptionalImage(
-    reward === 'heal' ? './sprites/stage/crystal_heal.png' : './sprites/stage/crystal_cooldown.png'
-  );
+  const sprite = AVAILABLE_STAGE_CRYSTALS.has(reward)
+    ? getOptionalImage(
+        reward === 'heal' ? './sprites/stage/crystal_heal.png' : './sprites/stage/crystal_cooldown.png'
+      )
+    : null;
 
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';

@@ -88,10 +88,17 @@ const BiomeMiniCanvas: React.FC<{ theme: ArenaTheme }> = ({ theme }) => {
 export const GalleryScene: React.FC<GallerySceneProps> = ({ onBack }) => {
   const [tab, setTab] = useState<GalleryTab>('trophies');
   const [saveData, setSaveData] = useState<SaveDataV2>(() => saveManager.getSave());
+  const scrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     return saveManager.subscribe(setSaveData);
   }, []);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
+    }
+  }, [tab]);
 
   useEffect(() => {
     const stepTab = (delta: number) => {
@@ -100,6 +107,12 @@ export const GalleryScene: React.FC<GallerySceneProps> = ({ onBack }) => {
         const idx = GALLERY_TABS.indexOf(cur);
         return GALLERY_TABS[(idx + delta + GALLERY_TABS.length) % GALLERY_TABS.length];
       });
+    };
+
+    const scrollList = (deltaY: number) => {
+      const el = scrollRef.current;
+      if (!el) return;
+      el.scrollBy({ top: deltaY, behavior: 'smooth' });
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -113,6 +126,12 @@ export const GalleryScene: React.FC<GallerySceneProps> = ({ onBack }) => {
       } else if (e.code === 'ArrowRight' || e.code === 'KeyD' || e.code === 'KeyE') {
         e.preventDefault();
         stepTab(1);
+      } else if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+        e.preventDefault();
+        scrollList(-120);
+      } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        e.preventDefault();
+        scrollList(120);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -124,6 +143,10 @@ export const GalleryScene: React.FC<GallerySceneProps> = ({ onBack }) => {
         stepTab(-1);
       } else if (act === 'right' || act === 'tabNext') {
         stepTab(1);
+      } else if (act === 'up') {
+        scrollList(-120);
+      } else if (act === 'down') {
+        scrollList(120);
       }
     });
     return () => {
@@ -194,7 +217,7 @@ export const GalleryScene: React.FC<GallerySceneProps> = ({ onBack }) => {
       </nav>
 
       <GothicPanel className="gm-gallery-panel" cornerSize={24} showCenterGems={false}>
-        <div className="gm-gallery-scroll">
+        <div ref={scrollRef} className="gm-gallery-scroll">
           {tab === 'trophies' && (
             <div className="gm-trophies-grid">
               {ACHIEVEMENTS.map((ach) => {
