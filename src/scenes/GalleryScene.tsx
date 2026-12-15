@@ -39,6 +39,7 @@ const BIOMES_SHOWCASE: Array<{
     theme: 'enchanted_igapo',
     name: 'IGAPÓ ASSOMBRADO',
     subtitle: 'Águas negras e névoa do folclore',
+    imgSrc: './backgrounds/enchanted_igapo.jpg',
   },
   {
     theme: 'gothic_oasis',
@@ -50,16 +51,19 @@ const BIOMES_SHOWCASE: Array<{
     theme: 'crystal_cavern',
     name: 'CAVERNA DE CRISTAIS',
     subtitle: 'Gruta de ametista e energia pura',
+    imgSrc: './backgrounds/crystal_cavern.jpg',
   },
   {
     theme: 'crimson_citadel',
     name: 'CIDADELA CARMESIM',
     subtitle: 'Bastião de ferro e sangue',
+    imgSrc: './backgrounds/crimson_citadel.jpg',
   },
   {
     theme: 'sunset_abyss',
     name: 'ABISMO CREPUSCULAR',
     subtitle: 'Rochas flutuantes do ocaso',
+    imgSrc: './backgrounds/sunset_abyss.jpg',
   },
   {
     theme: 'gothic_castle',
@@ -274,11 +278,18 @@ export const GalleryScene: React.FC<GallerySceneProps> = ({ onBack }) => {
                       {unlocked && route ? (
                         <>
                           <div className="gm-epi-title font-arcade">{route.epilogue.title}</div>
-                          <p className="gm-epi-text font-pixel">{route.epilogue.paragraphs[0]}</p>
+                          {route.epilogue.endingImgSrc && (
+                            <img
+                              src={route.epilogue.endingImgSrc}
+                              alt={route.epilogue.title}
+                              className="gm-media-img"
+                              style={{ marginTop: 4, borderRadius: 3 }}
+                            />
+                          )}
                         </>
                       ) : (
                         <p className="gm-epi-text font-pixel">
-                          Conclua a escada de 5 lutas do Modo Arcade com {spec.name} para registrar este epílogo.
+                          Conclua a Torre Arcade (5 lutas) com {spec.name} para liberar este final.
                         </p>
                       )}
                     </div>

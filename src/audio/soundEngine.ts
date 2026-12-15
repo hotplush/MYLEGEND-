@@ -57,6 +57,10 @@ const EXTERNAL_BGM_TRACKS = [
   'gothic_castle',
   'gothic_jungle',
   'gothic_oasis',
+  'crimson_citadel',
+  'crystal_cavern',
+  'enchanted_igapo',
+  'sunset_abyss',
   'victory',
 ] as const;
 const EXTERNAL_SFX_KEYS = [
@@ -73,8 +77,26 @@ const EXTERNAL_SFX_KEYS = [
 
 export type VoiceCue = 'intro' | 'win' | 'lose';
 
+export type AnnouncerCue =
+  | 'round_1'
+  | 'round_2'
+  | 'final_round'
+  | 'fight'
+  | 'ko'
+  | 'perfect'
+  | 'you_win';
+
 const VOICE_CHARACTERS = ['neon_crab', 'curupira', 'soul_reaper', 'musg'] as const;
 const VOICE_CUES: readonly VoiceCue[] = ['intro', 'win', 'lose'];
+const ANNOUNCER_CUES: readonly AnnouncerCue[] = [
+  'round_1',
+  'round_2',
+  'final_round',
+  'fight',
+  'ko',
+  'perfect',
+  'you_win',
+];
 
 interface ActiveExternalBgm {
   key: string;
@@ -92,11 +114,14 @@ class VisceralSoundEngine {
   private sampleCache = new Map<string, AudioBuffer>();
   private bgmBufferCache = new Map<string, AudioBuffer>();
   private voiceBufferCache = new Map<string, AudioBuffer>();
+  private announcerBufferCache = new Map<AnnouncerCue, AudioBuffer>();
   private probedUrls = new Set<string>();
   private externalAssetsBootstrapped = false;
 
   private activeExternalBgm: ActiveExternalBgm | null = null;
   private activeVoiceSource: AudioBufferSourceNode | null = null;
+  private activeAnnouncerSource: AudioBufferSourceNode | null = null;
+  private announcerQueue: AnnouncerCue[] = [];
   private menuBgmWanted = false;
 
   private sfxMuted: boolean;
@@ -371,6 +396,90 @@ class VisceralSoundEngine {
     });
   }
 
+  private async loadAnnouncerClip(cue: AnnouncerCue): Promise<AudioBuffer | null> {
+    const existing = this.announcerBufferCache.get(cue);
+    if (existing) return existing;
+
+    const url = `./audio/announcer/${cue}.mp3`;
+    const decoded = await this.fetchAndDecodeAudio(url);
+    if (decoded) {
+      this.announcerBufferCache.set(cue, decoded);
+      return decoded;
+    }
+    return null;
+  }
+
+  private playNextQueuedAnnouncer(): void {
+    if (this.sfxMuted || this.announcerQueue.length === 0) {
+      this.announcerQueue = [];
+      return;
+    }
+    const ctx = this.ensureContext();
+    const dest = this.sfxBus ?? ctx?.destination;
+    if (!ctx || !dest) return;
+
+    const cue = this.announcerQueue.shift()!;
+    const startWithBuffer = (buf: AudioBuffer) => {
+      if (this.sfxMuted) {
+        this.announcerQueue = [];
+        return;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const gain = ctx.createGain();
+      gain.gain.value = 1.0;
+      src.connect(gain);
+      gain.connect(dest);
+      src.onended = () => {
+        if (this.activeAnnouncerSource === src) {
+          this.activeAnnouncerSource = null;
+          this.playNextQueuedAnnouncer();
+        }
+      };
+      this.duckBgm(0.42, Math.min(1.6, buf.duration + 0.08), 0.25);
+      src.start(ctx.currentTime);
+      this.activeAnnouncerSource = src;
+    };
+
+    const cached = this.announcerBufferCache.get(cue);
+    if (cached) {
+      startWithBuffer(cached);
+      return;
+    }
+    void this.loadAnnouncerClip(cue).then((buf) => {
+      if (buf && !this.activeAnnouncerSource && !this.sfxMuted) {
+        startWithBuffer(buf);
+      } else if (!this.activeAnnouncerSource) {
+        this.playNextQueuedAnnouncer();
+      }
+    });
+  }
+
+  public stopAnnouncer(): void {
+    this.announcerQueue = [];
+    if (this.activeAnnouncerSource) {
+      try {
+        this.activeAnnouncerSource.onended = null;
+        this.activeAnnouncerSource.stop();
+      } catch {
+        // Ignora fonte já encerrada
+      }
+      this.activeAnnouncerSource = null;
+    }
+  }
+
+  public playAnnouncer(cue: AnnouncerCue): void {
+    this.playAnnouncerSequence([cue]);
+  }
+
+  public playAnnouncerSequence(cues: AnnouncerCue[]): void {
+    if (this.sfxMuted || cues.length === 0) return;
+    if (!this.ensureContext()) return;
+    this.stopAnnouncer();
+    this.announcerQueue = [...cues];
+    this.playNextQueuedAnnouncer();
+  }
+
   private async preloadHybridAudioAssets(): Promise<void> {
     // Pré-carrega em segundo plano sem bloquear o frame inicial nem o sintetizador zero-latência
     const bgmPromises = EXTERNAL_BGM_TRACKS.map(async (track) => {
@@ -388,19 +497,26 @@ class VisceralSoundEngine {
     const voicePromises = VOICE_CHARACTERS.flatMap((charId) =>
       VOICE_CUES.map((cue) => this.loadVoiceClip(charId, cue))
     );
-    await Promise.allSettled([...bgmPromises, ...sfxPromises, ...voicePromises]);
+    const announcerPromises = ANNOUNCER_CUES.map((cue) => this.loadAnnouncerClip(cue));
+    await Promise.allSettled([
+      ...bgmPromises,
+      ...sfxPromises,
+      ...voicePromises,
+      ...announcerPromises,
+    ]);
   }
 
   private resolveBgmTrackKey(biome: string): string {
     if (
+      biome === 'gothic_castle' ||
       biome === 'gothic_jungle' ||
+      biome === 'gothic_oasis' ||
+      biome === 'crimson_citadel' ||
+      biome === 'crystal_cavern' ||
       biome === 'enchanted_igapo' ||
-      biome === 'crystal_cavern'
+      biome === 'sunset_abyss'
     ) {
-      return 'gothic_jungle';
-    }
-    if (biome === 'gothic_oasis' || biome === 'sunset_abyss') {
-      return 'gothic_oasis';
+      return biome;
     }
     return 'gothic_castle';
   }
@@ -1255,14 +1371,19 @@ class VisceralSoundEngine {
     osc.stop(now + 0.12);
   }
 
-  public playLootPickup(kind: 'health_heart' | 'energy_orb'): void {
+  public playLootPickup(kind: 'health_heart' | 'energy_orb' | 'star' | 'rage' | 'shield'): void {
     this.vibrate(8);
     if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
     const dest = this.sfxBus ?? ctx.destination;
-    const notes = kind === 'health_heart' ? [523.25, 659.25, 1046.5] : [659.25, 880, 1318.51];
+    const notes =
+      kind === 'health_heart'
+        ? [523.25, 659.25, 1046.5]
+        : kind === 'star' || kind === 'rage'
+          ? [587.33, 880, 1174.66]
+          : [659.25, 880, 1318.51];
     notes.forEach((f, i) => {
       const o = ctx.createOscillator();
       const g = ctx.createGain();

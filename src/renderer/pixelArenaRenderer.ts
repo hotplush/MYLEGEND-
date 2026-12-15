@@ -187,7 +187,23 @@ const AVAILABLE_PAINTED_ARENAS: ReadonlySet<ArenaTheme> = new Set([
   'gothic_castle',
   'gothic_jungle',
   'gothic_oasis',
+  'crimson_citadel',
+  'crystal_cavern',
+  'sunset_abyss',
+  'enchanted_igapo',
 ]);
+
+const FG_OVERLAY_SRCS: Record<ArenaTheme, string> = {
+  sunset_abyss: './backgrounds/fg/fg_sunset_abyss.png',
+  crimson_citadel: './backgrounds/fg/fg_crimson_citadel.png',
+  crystal_cavern: './backgrounds/fg/fg_crystal_cavern.png',
+  enchanted_igapo: './backgrounds/fg/fg_enchanted_igapo.png',
+  gothic_jungle: './backgrounds/fg/fg_gothic_jungle.png',
+  gothic_oasis: './backgrounds/fg/fg_gothic_oasis.png',
+  gothic_castle: './backgrounds/fg/Gothic_iron_fence_pixel_art_b0e1b023.png',
+};
+
+const FG_PARALLAX_FACTOR = 1.333;
 
 const MAX_AMBIENT_SPORES = 42;
 
@@ -211,11 +227,12 @@ export interface PixelShadowSpec {
 
 /**
  * Renderizador 32-Bit Pixel Art (640x360) com PARALAXE PROFUNDO DE 7 CAMADAS:
- * - Suporta os 7 cenários 32-Bit ilustrados com panning paralaxe, leitura nítida dos lutadores e piso em GROUND_Y=296
- * - Mantém fallback procedural completo caso algum arquivo de cenário ainda não tenha sido enviado
+ * - Suporta os 7 cenários 32-Bit ilustrados + 7 camadas FG em paralaxe 1.333 na frente da luta
+ * - Mantém fallback procedural completo caso algum arquivo de cenário ainda não tenha carregado
  */
 export class PixelArenaRenderer {
   private static backdropImages = new Map<ArenaTheme, HTMLImageElement | null>();
+  private static fgImages = new Map<ArenaTheme, HTMLImageElement | null>();
 
   private currentTheme: ArenaTheme | null = null;
   private skyLayer: HTMLCanvasElement | null = null;
@@ -245,9 +262,26 @@ export class PixelArenaRenderer {
     return null;
   }
 
+  private static ensureFgLoaded(theme: ArenaTheme): HTMLImageElement | null {
+    const src = FG_OVERLAY_SRCS[theme];
+    if (!src) return null;
+    if (PixelArenaRenderer.fgImages.has(theme)) {
+      const existing = PixelArenaRenderer.fgImages.get(theme);
+      return existing && existing.complete && existing.naturalWidth > 0 ? existing : null;
+    }
+    const img = new Image();
+    img.onerror = () => {
+      PixelArenaRenderer.fgImages.set(theme, null);
+    };
+    img.src = src;
+    PixelArenaRenderer.fgImages.set(theme, img);
+    return null;
+  }
+
   constructor() {
     (Object.keys(PAINTED_ARENA_SRCS) as ArenaTheme[]).forEach((t) => {
       PixelArenaRenderer.ensureBackdropLoaded(t);
+      PixelArenaRenderer.ensureFgLoaded(t);
     });
     let seed = 88123;
     const rand = () => {
@@ -823,7 +857,7 @@ export class PixelArenaRenderer {
   }
 
   /**
-   * Camadas 6 & 7: Foreground Parallax Multi-Eixo (1.34x X / 0.38x Y) + Partículas atmosféricas por bioma
+   * Camadas 6 & 7: Foreground Parallax (fator exato 1.333 X) na frente de lutadores e VFX + partículas
    */
   public renderForegroundParallax(
     ctx: CanvasRenderingContext2D,
@@ -834,9 +868,18 @@ export class PixelArenaRenderer {
   ): void {
     ctx.imageSmoothingEnabled = false;
 
-    if (this.foregroundLayer) {
+    const fgImg = this.currentTheme ? PixelArenaRenderer.ensureFgLoaded(this.currentTheme) : null;
+    if (fgImg) {
+      const tileW = LOGICAL_WIDTH;
+      const tileH = LOGICAL_HEIGHT;
+      const fgDrawX = -cameraX * FG_PARALLAX_FACTOR;
+      const wrappedX = ((Math.round(fgDrawX) % tileW) + tileW) % tileW;
+      const fy = Math.round(-cameraY * 0.24);
+      ctx.drawImage(fgImg, wrappedX - tileW, fy, tileW, tileH);
+      ctx.drawImage(fgImg, wrappedX, fy, tileW, tileH);
+    } else if (this.foregroundLayer) {
       const ms = this.foregroundLayer.width - LOGICAL_WIDTH;
-      const fx = Math.round(Math.max(-ms, Math.min(0, -ms * 0.5 - cameraX * 1.34)));
+      const fx = Math.round(Math.max(-ms, Math.min(0, -ms * 0.5 - cameraX * FG_PARALLAX_FACTOR)));
       const fy = Math.round(-cameraY * 0.38);
       ctx.drawImage(this.foregroundLayer, fx, fy);
     }

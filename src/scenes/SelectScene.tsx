@@ -69,6 +69,8 @@ const ARENA_LABELS: Array<{
   {
     id: 'enchanted_igapo',
     label: 'IGAPÓ',
+    bgPreview: './backgrounds/enchanted_igapo.jpg',
+    baseUnlocked: true,
   },
   {
     id: 'gothic_oasis',
@@ -76,9 +78,24 @@ const ARENA_LABELS: Array<{
     bgPreview: './backgrounds/gothic_oasis.jpg',
     baseUnlocked: true,
   },
-  { id: 'crystal_cavern', label: 'CRISTAIS' },
-  { id: 'crimson_citadel', label: 'CIDADELA' },
-  { id: 'sunset_abyss', label: 'ABISMO' },
+  {
+    id: 'crystal_cavern',
+    label: 'CRISTAIS',
+    bgPreview: './backgrounds/crystal_cavern.jpg',
+    baseUnlocked: true,
+  },
+  {
+    id: 'crimson_citadel',
+    label: 'CIDADELA',
+    bgPreview: './backgrounds/crimson_citadel.jpg',
+    baseUnlocked: true,
+  },
+  {
+    id: 'sunset_abyss',
+    label: 'ABISMO',
+    bgPreview: './backgrounds/sunset_abyss.jpg',
+    baseUnlocked: true,
+  },
 ];
 
 const DIFFICULTY_LABELS: Array<{ id: DifficultyLevel; label: string }> = [
@@ -778,7 +795,14 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
 
           <GothicPanel className="goth-roster-window" cornerSize={22} showCenterGems={false}>
             <div className="goth-roster-subhead">
-              <span className="font-arcade goth-roster-pack-title">
+              <span className="font-arcade goth-roster-pack-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                {activePackObj?.crestSrc && (
+                  <img
+                    src={activePackObj.crestSrc}
+                    alt={activePackObj.title}
+                    style={{ width: 20, height: 20, objectFit: 'contain', imageRendering: 'pixelated' }}
+                  />
+                )}
                 {activePackObj
                   ? `${activePackObj.title} · ${activePackObj.subtitle}`
                   : `LOTES TEMÁTICOS (${hints.tabSwitch})`}

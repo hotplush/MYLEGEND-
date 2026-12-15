@@ -4,17 +4,17 @@ import type { ArenaTheme, StageHazardConfig } from '../types/game';
  * ============================================================================
  * STAGE_HAZARDS — PLATAFORMAS, CRISTAIS DESTRUTÍVEIS E ARMADILHAS POR BIOMA
  * ============================================================================
- * Plug-and-Play: basta adicionar plataformas, cristais ou erupções por ArenaTheme!
- * - Plataformas elevadas são atravessáveis por baixo (pulo sobe; Baixo + Pulo desce).
- * - Cristais destrutíveis dropam Cura ou Redução Instantânea de Cooldown (-50%).
- * - Erupções no chão aparecem com telegrafia luminosa antes do pilar de magma.
+ * - Altura do pulo simples dos lutadores: ~58px (GRAVITY=820, v0=-294..-322).
+ * - Plataformas inferiores posicionadas entre 50% e 65% da altura do pulo (-34 a -38px)
+ *   com largura generosa (118–124px) para pulo fácil e coleta fluida no Modo Horda.
+ * - Plataformas superiores em -68 a -72px, facilmente alcançáveis a partir das inferiores.
  */
 export const STAGE_HAZARDS: Record<ArenaTheme, StageHazardConfig> = {
   gothic_castle: {
     platforms: [
-      { x: -168, y: -68, width: 96 },
-      { x: 168, y: -68, width: 96 },
-      { x: 0, y: -116, width: 88 },
+      { x: -168, y: -36, width: 120 },
+      { x: 168, y: -36, width: 120 },
+      { x: 0, y: -70, width: 110 },
     ],
     crystalPositions: [
       { x: -248, reward: 'heal' },
@@ -25,8 +25,8 @@ export const STAGE_HAZARDS: Record<ArenaTheme, StageHazardConfig> = {
   },
   gothic_jungle: {
     platforms: [
-      { x: -156, y: -64, width: 96 },
-      { x: 156, y: -64, width: 96 },
+      { x: -156, y: -35, width: 122 },
+      { x: 156, y: -35, width: 122 },
     ],
     crystalPositions: [
       { x: -232, reward: 'cooldown_reset' },
@@ -37,9 +37,9 @@ export const STAGE_HAZARDS: Record<ArenaTheme, StageHazardConfig> = {
   },
   gothic_oasis: {
     platforms: [
-      { x: -164, y: -66, width: 94 },
-      { x: 164, y: -66, width: 94 },
-      { x: 0, y: -112, width: 78 },
+      { x: -164, y: -36, width: 120 },
+      { x: 164, y: -36, width: 120 },
+      { x: 0, y: -70, width: 108 },
     ],
     crystalPositions: [
       { x: -240, reward: 'heal' },
@@ -50,8 +50,8 @@ export const STAGE_HAZARDS: Record<ArenaTheme, StageHazardConfig> = {
   },
   crimson_citadel: {
     platforms: [
-      { x: -165, y: -64, width: 96 },
-      { x: 165, y: -64, width: 96 },
+      { x: -165, y: -35, width: 122 },
+      { x: 165, y: -35, width: 122 },
     ],
     crystalPositions: [
       { x: -240, reward: 'heal' },
@@ -62,9 +62,9 @@ export const STAGE_HAZARDS: Record<ArenaTheme, StageHazardConfig> = {
   },
   crystal_cavern: {
     platforms: [
-      { x: -155, y: -68, width: 100 },
-      { x: 155, y: -68, width: 100 },
-      { x: 0, y: -116, width: 84 },
+      { x: -155, y: -36, width: 124 },
+      { x: 155, y: -36, width: 124 },
+      { x: 0, y: -72, width: 112 },
     ],
     crystalPositions: [
       { x: -220, reward: 'cooldown_reset' },
@@ -75,8 +75,8 @@ export const STAGE_HAZARDS: Record<ArenaTheme, StageHazardConfig> = {
   },
   sunset_abyss: {
     platforms: [
-      { x: -170, y: -66, width: 92 },
-      { x: 170, y: -66, width: 92 },
+      { x: -170, y: -36, width: 120 },
+      { x: 170, y: -36, width: 120 },
     ],
     crystalPositions: [
       { x: -250, reward: 'heal' },
@@ -87,9 +87,9 @@ export const STAGE_HAZARDS: Record<ArenaTheme, StageHazardConfig> = {
   },
   enchanted_igapo: {
     platforms: [
-      { x: -160, y: -66, width: 96 },
-      { x: 160, y: -66, width: 96 },
-      { x: 0, y: -114, width: 84 },
+      { x: -160, y: -36, width: 122 },
+      { x: 160, y: -36, width: 122 },
+      { x: 0, y: -70, width: 110 },
     ],
     crystalPositions: [
       { x: -236, reward: 'heal' },

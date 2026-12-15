@@ -6,6 +6,8 @@ import type {
   GroundDecal,
   GroundHazardZone,
   HitsparkKind,
+  LootDropKind,
+  PixelDustEffect,
   PixelHitspark,
   PixelLootDrop,
   PixelParticle,
@@ -50,7 +52,7 @@ export interface VfxHitPayload {
 /**
  * Sistema Modular Plug-and-Play de VFX, Projéteis (reto/arco/teleguiado),
  * Zonas de Perigo no Chão (Ground Hazards), Cristais Destrutíveis, Erupções,
- * Decals de Chão, Iluminação Aditiva e Hitsparks!
+ * Decals de Chão, Poeiras, Iluminação Aditiva e Hitsparks!
  */
 export class PixelVfxSystem {
   public beams: BeamVfx[] = [];
@@ -61,6 +63,7 @@ export class PixelVfxSystem {
   public decals: GroundDecal[] = [];
   public particles: PixelParticle[] = [];
   public hitsparks: PixelHitspark[] = [];
+  public dustEffects: PixelDustEffect[] = [];
   public floats: FloatingPixelNumber[] = [];
   public lootDrops: PixelLootDrop[] = [];
   private nextId = 1;
@@ -106,8 +109,21 @@ export class PixelVfxSystem {
     this.decals = [];
     this.particles = [];
     this.hitsparks = [];
+    this.dustEffects = [];
     this.floats = [];
     this.lootDrops = [];
+  }
+
+  public spawnDust(x: number, y: number, facing: 1 | -1, kind: 'dash' | 'land'): void {
+    this.dustEffects.push({
+      x: Math.round(x),
+      y: Math.round(y),
+      facing,
+      kind,
+      frame: 0,
+      timer: 0,
+    });
+    if (this.dustEffects.length > 10) this.dustEffects.shift();
   }
 
   private pushParticle(pt: PixelParticle): void {
@@ -341,6 +357,7 @@ export class PixelVfxSystem {
           hitstunFrames: spec.hitstunFrames,
           primaryColor: primary,
           secondaryColor: secondary,
+          beamVfxSrc: spec.beamVfxSrc,
           armorBreak: spec.armorBreak,
           timer: 0,
           duration: 0.34,
@@ -410,7 +427,17 @@ export class PixelVfxSystem {
     this.spawnBurst(ox, oy, primaryColor, maxLevel ? '#FFFFFF' : secondaryColor, maxLevel ? 20 : 12);
   }
 
-  public spawnLootDrop(x: number, kind: 'health_heart' | 'energy_orb'): void {
+  public spawnLootDrop(x: number, kind: LootDropKind): void {
+    const value =
+      kind === 'health_heart'
+        ? 140
+        : kind === 'energy_orb'
+          ? 35
+          : kind === 'rage'
+            ? 50
+            : kind === 'shield'
+              ? 40
+              : 300;
     this.lootDrops.push({
       id: this.nextId++,
       kind,
@@ -418,7 +445,7 @@ export class PixelVfxSystem {
       y: -26,
       vx: (Math.random() - 0.5) * 75,
       vy: -135 - Math.random() * 45,
-      value: kind === 'health_heart' ? 140 : 35,
+      value,
       life: 11,
       bobPhase: Math.random() * Math.PI * 2,
     });
@@ -734,11 +761,19 @@ export class PixelVfxSystem {
       if (hs.frame >= 4) this.hitsparks.splice(i, 1);
     }
 
+    // 6B. Dust Effects (dust_dash.jpg / dust_land.jpg 4x1 a 18 FPS)
+    for (let i = this.dustEffects.length - 1; i >= 0; i--) {
+      const du = this.dustEffects[i];
+      du.timer += dt;
+      du.frame = Math.floor(du.timer * 18);
+      if (du.frame >= 4) this.dustEffects.splice(i, 1);
+    }
+
     // 7. Loot Drops
     for (let i = this.lootDrops.length - 1; i >= 0; i--) {
       const d = this.lootDrops[i];
       d.life -= dt;
-      d.bobPhase += dt * 6;
+      d.bobPhase += dt * 4.8;
       d.x += d.vx * dt;
       if (d.y < 0 || d.vy < 0) {
         d.vy += 520 * dt;
@@ -754,15 +789,17 @@ export class PixelVfxSystem {
 
       d.x = Math.max(-arenaHalfWidth + 20, Math.min(arenaHalfWidth - 20, d.x));
 
-      if (player.state !== 'death' && Math.hypot(player.x - d.x, player.y - d.y) < 32) {
+      if (player.state !== 'death' && Math.hypot(player.x - d.x, player.y - d.y) < 34) {
         onCollectLoot(d);
-        this.spawnBurst(
-          d.x,
-          -14,
-          d.kind === 'health_heart' ? '#FF2A5E' : '#FFAE00',
-          '#FFFFFF',
-          10
-        );
+        const burstCol =
+          d.kind === 'health_heart'
+            ? '#FF2A5E'
+            : d.kind === 'shield'
+              ? '#54FFE8'
+              : d.kind === 'rage'
+                ? '#FF5A1F'
+                : '#FFD447';
+        this.spawnBurst(d.x, -14, burstCol, '#FFFFFF', 10);
         this.lootDrops.splice(i, 1);
         continue;
       }
@@ -853,11 +890,22 @@ export class PixelVfxSystem {
       ctx.restore();
     }
 
-    // 0B. Erupções Telegrafadas & Ativas (labaredas curvas com gradiente)
+    // 0B. Erupções Telegrafadas & Ativas (sprite 4x1 com chroma-key ou labaredas procedurais)
+    const eruptionStrip = spriteNormalizer.getVfxStrip('./sprites/stage/stage_eruption_vfx.jpg');
     for (const er of this.eruptions) {
       const sx = toScreenX(er.x);
       if (er.telegraphTimer > 0) {
         drawEruptionTelegraph(ctx, sx, er.radius, er.telegraphTimer);
+      } else if (eruptionStrip && eruptionStrip.length > 0) {
+        const elapsed = Math.max(0, 0.42 - er.activeTimer);
+        const fIdx = Math.min(eruptionStrip.length - 1, Math.floor(elapsed * 12) % eruptionStrip.length);
+        const fr = eruptionStrip[fIdx];
+        const drawH = 116;
+        const drawW = Math.max(52, Math.round((fr.width / Math.max(1, fr.height)) * drawH));
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(fr, Math.round(sx - drawW * 0.5), GROUND_Y - drawH + 6, drawW, drawH);
+        ctx.restore();
       } else {
         drawFlameColumn(ctx, sx, er.radius, er.activeTimer);
       }
@@ -868,16 +916,41 @@ export class PixelVfxSystem {
       drawFloatingCrystal(ctx, toScreenX(c.x), this.lightTime, c.id, c.color, c.hitFlash, c.reward);
     }
 
-    // 1. Loot Drops (sprites 1x1 / 4x1 auto-detectados com flutuação suave e fallback pixel-art)
+    // 0D. Dust Effects (dust_dash.jpg & dust_land.jpg 4x1 com chroma-key)
+    for (const du of this.dustEffects) {
+      const strip = spriteNormalizer.getVfxStrip(
+        du.kind === 'dash' ? './sprites/vfx/dust_dash.jpg' : './sprites/vfx/dust_land.jpg'
+      );
+      if (!strip || strip.length === 0) continue;
+      const fr = strip[Math.min(strip.length - 1, Math.max(0, du.frame))];
+      const sx = toScreenX(du.x);
+      const sy = Math.round(GROUND_Y + du.y);
+      const drawH = du.kind === 'dash' ? 32 : 28;
+      const drawW = Math.max(28, Math.round((fr.width / Math.max(1, fr.height)) * drawH));
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(sx, sy);
+      ctx.scale(du.facing, 1);
+      ctx.drawImage(fr, -Math.round(drawW * 0.5), -drawH + 4, drawW, drawH);
+      ctx.restore();
+    }
+
+    // 1. Loot Drops (sprites 1x1 / 4x1 com animação flutuante senoidal e fallback pixel-art)
     for (const d of this.lootDrops) {
       if (d.life < 2 && Math.floor(d.life * 10) % 2 === 0) continue;
       const sx = toScreenX(d.x);
-      const bob = d.y === 0 ? Math.round(Math.sin(d.bobPhase) * 2.5) : 0;
-      const sy = Math.round(GROUND_Y + d.y - 11 + bob);
+      const offsetY = d.y === 0 ? Math.round(Math.sin(d.bobPhase) * 3.5) : 0;
+      const sy = Math.round(GROUND_Y + d.y - 12 + offsetY);
       const dropSrc =
         d.kind === 'health_heart'
           ? './sprites/stage/drop_heart.png'
-          : './sprites/stage/drop_energy.png';
+          : d.kind === 'energy_orb'
+            ? './sprites/stage/drop_energy.png'
+            : d.kind === 'star'
+              ? './sprites/stage/drop_star.png'
+              : d.kind === 'rage'
+                ? './sprites/stage/drop_rage.png'
+                : './sprites/stage/drop_shield.png';
       const strip = spriteNormalizer.getVfxStrip(dropSrc);
 
       if (strip && strip.length > 0) {
@@ -886,6 +959,7 @@ export class PixelVfxSystem {
         const targetH = d.kind === 'health_heart' ? 18 : 20;
         const targetW = Math.max(12, Math.round((frameCanvas.width / Math.max(1, frameCanvas.height)) * targetH));
         ctx.save();
+        ctx.imageSmoothingEnabled = false;
         ctx.fillStyle = 'rgba(0,0,0,0.42)';
         ctx.fillRect(sx - Math.round(targetW * 0.42), GROUND_Y + 1, Math.round(targetW * 0.84), 3);
         ctx.drawImage(frameCanvas, sx - Math.round(targetW / 2), sy - Math.round(targetH / 2), targetW, targetH);
@@ -907,7 +981,7 @@ export class PixelVfxSystem {
       } else {
         ctx.fillStyle = '#000000';
         ctx.fillRect(sx - 5, sy - 5, 10, 10);
-        ctx.fillStyle = '#FF8C00';
+        ctx.fillStyle = d.kind === 'shield' ? '#38E8FF' : d.kind === 'rage' ? '#FF4500' : '#FF8C00';
         ctx.fillRect(sx - 4, sy - 4, 8, 8);
         ctx.fillStyle = '#FFE047';
         ctx.fillRect(sx - 3, sy - 3, 6, 6);
@@ -923,7 +997,21 @@ export class PixelVfxSystem {
       const sy = Math.round(GROUND_Y + b.y);
 
       if (b.kind === 'obsidian_nova' || b.kind === 'abyssal_slam') {
-        drawGroundShockwave(ctx, sx, b.length, b.thickness, progress, b.primaryColor, b.secondaryColor);
+        const slamFrames = b.beamVfxSrc ? spriteNormalizer.getBeamVfx(b.beamVfxSrc) : null;
+        if (slamFrames && slamFrames.length > 0) {
+          const fr = slamFrames[Math.min(slamFrames.length - 1, Math.floor(progress * slamFrames.length))];
+          const drawH = Math.max(64, Math.round(b.thickness * 1.8));
+          const drawW = Math.max(64, Math.round((fr.width / Math.max(1, fr.height)) * drawH));
+          ctx.save();
+          ctx.imageSmoothingEnabled = false;
+          if (b.paletteFilter) ctx.filter = b.paletteFilter;
+          ctx.translate(sx, GROUND_Y);
+          ctx.scale(b.facing, 1);
+          ctx.drawImage(fr, -Math.round(drawW * 0.5), -drawH + 6, drawW, drawH);
+          ctx.restore();
+        } else {
+          drawGroundShockwave(ctx, sx, b.length, b.thickness, progress, b.primaryColor, b.secondaryColor);
+        }
       } else {
         const len = Math.round(b.length * Math.min(1, progress * 5.5));
         const beamFrames = b.beamVfxSrc ? spriteNormalizer.getBeamVfx(b.beamVfxSrc) : null;
@@ -1052,11 +1140,13 @@ export class PixelVfxSystem {
   }
 
   /**
-   * Renderiza marcas temporárias no piso (scorch queimado / rachaduras de impacto pesado) com fade-out.
+   * Renderiza marcas temporárias no piso (decal_scorch.png / decal_crack.jpg com chroma-key e fade-out).
    */
   public renderDecals(ctx: CanvasRenderingContext2D, cameraX: number): void {
     if (this.decals.length === 0) return;
     const toScreenX = (wx: number) => Math.round(wx - cameraX + LOGICAL_WIDTH * 0.5);
+    const crackStrip = spriteNormalizer.getVfxStrip('./sprites/stage/decal_crack.jpg');
+    const scorchStrip = spriteNormalizer.getVfxStrip('./sprites/stage/decal_scorch.png');
     ctx.save();
     ctx.imageSmoothingEnabled = false;
 
@@ -1065,6 +1155,16 @@ export class PixelVfxSystem {
       if (sx < -64 || sx > LOGICAL_WIDTH + 64) continue;
       const alpha = Math.max(0, Math.min(1, d.life / Math.min(1.4, d.maxLife)));
       const r = d.radius;
+      const strip = d.kind === 'scorch' ? scorchStrip : crackStrip;
+
+      if (strip && strip.length > 0) {
+        const fr = strip[Math.abs(d.x) % strip.length];
+        const drawW = Math.max(36, r * 2);
+        const drawH = Math.max(14, Math.round(drawW * 0.34));
+        ctx.globalAlpha = alpha * 0.85;
+        ctx.drawImage(fr, Math.round(sx - drawW * 0.5), GROUND_Y - Math.round(drawH * 0.35), drawW, drawH);
+        continue;
+      }
 
       if (d.kind === 'scorch') {
         ctx.globalAlpha = alpha * 0.58;

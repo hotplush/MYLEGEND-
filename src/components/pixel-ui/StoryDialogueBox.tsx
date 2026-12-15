@@ -309,9 +309,9 @@ export const ArcadeEpilogueOverlay: React.FC<ArcadeEpilogueOverlayProps> = ({
                 characterId={fighterId}
                 palette={palette}
                 facing={1}
-                width={150}
-                height={150}
-                scale={1.65}
+                width={140}
+                height={140}
+                scale={1.55}
                 showFloor={false}
               />
               <span className="gm-epilogue-name font-arcade" style={{ color: spec.primaryColor }}>
@@ -321,11 +321,14 @@ export const ArcadeEpilogueOverlay: React.FC<ArcadeEpilogueOverlayProps> = ({
 
             <div className="gm-epilogue-copy">
               <h2 className="gm-epilogue-title font-arcade">{route.epilogue.title}</h2>
-              {route.epilogue.paragraphs.map((p, idx) => (
-                <p key={idx} className="gm-epilogue-para font-pixel">
-                  {p}
-                </p>
-              ))}
+              {route.epilogue.endingImgSrc && (
+                <img
+                  src={route.epilogue.endingImgSrc}
+                  alt={route.epilogue.title}
+                  className="gm-media-img"
+                  style={{ width: '100%', maxHeight: '38cqh', objectFit: 'cover', borderRadius: 4 }}
+                />
+              )}
               <div className="gm-epilogue-reward font-arcade">
                 ★ FINAL DE {spec.shortCode} SALVO NA GALERIA!
               </div>

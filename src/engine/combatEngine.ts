@@ -355,8 +355,10 @@ export class PixelCombatEngine {
       characterId,
       palette,
       team,
-      isBoss,
-      aiProfile: spec.aiProfile ?? (isBoss ? 'boss_multiphase' : 'rushdown'),
+      isBoss: isBoss || spec.isBoss,
+      canUseSpecialsInHorde: spec.canUseSpecialsInHorde,
+      allowedHordeSpecials: [...spec.allowedHordeSpecials],
+      aiProfile: spec.aiProfile ?? (isBoss || spec.isBoss ? 'boss_multiphase' : 'rushdown'),
       bossPhase: 1,
       x,
       y: 0,
@@ -671,9 +673,11 @@ export class PixelCombatEngine {
     this.cameraY = 0;
     this.cameraZoom = 1.0;
 
+    soundEngine.playAnnouncer(
+      isFinal ? 'final_round' : roundNum === 1 ? 'round_1' : 'round_2'
+    );
     if (!initial) {
       this.setupStageHazards(this.getActiveTheme());
-      soundEngine.playWaveClear();
       this.emitSnapshot();
     }
   }
@@ -847,7 +851,7 @@ export class PixelCombatEngine {
           const isFinal = this.p1RoundWins === 1 && this.p2RoundWins === 1;
           this.fightBannerTitle = isFinal ? 'FINAL ROUND — FIGHT!' : `ROUND ${this.fightRoundNumber} — FIGHT!`;
           this.fightBannerSubtitle = 'COMBATE LIBERADO!';
-          soundEngine.playUiConfirm();
+          soundEngine.playAnnouncer('fight');
           this.emitSnapshot();
         }
         if (this.fightPhaseTimer <= 0) {
@@ -887,6 +891,11 @@ export class PixelCombatEngine {
               arcadeFinalCleared:
                 this.config.mode === 'arcade' && Boolean(this.config.arcadeIsFinal) && p1Champion,
             });
+            if (p1Champion) {
+              soundEngine.playAnnouncerSequence(
+                this.fightRoundPerfect ? ['perfect', 'you_win'] : ['you_win']
+              );
+            }
             soundEngine.playCharacterVoice(this.config.p1Id, p1Champion ? 'win' : 'lose');
             const unlockTag = rec.newlyUnlockedLote03
               ? ' ★ LOTE 03 & PALETAS ASTRAIS DESBLOQUEADAS!'
@@ -1076,9 +1085,21 @@ export class PixelCombatEngine {
           this.p1.hp = Math.min(this.p1.maxHp, this.p1.hp + drop.value);
           this.p1.trailHp = Math.max(this.p1.trailHp, this.p1.hp);
           this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, `+${drop.value} HP`, '#FF4E78');
-        } else {
+        } else if (drop.kind === 'energy_orb') {
           this.p1.energy = Math.min(this.p1.maxEnergy, this.p1.energy + drop.value);
           this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, `+${drop.value} EN`, '#FFD166');
+        } else if (drop.kind === 'star') {
+          this.p1Score += drop.value;
+          this.p1.specialCooldowns = this.p1.specialCooldowns.map((cd) => cd * 0.5) as [number, number, number];
+          this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, 'CD -50%!', '#FFE047');
+        } else if (drop.kind === 'rage') {
+          this.p1.energy = Math.min(this.p1.maxEnergy, this.p1.energy + drop.value);
+          this.applyStatus(this.p1, 'superArmor', 2.4);
+          this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, 'FÚRIA!', '#FF5A1F');
+        } else {
+          this.p1.guardGauge = this.p1.guardMax;
+          this.applyStatus(this.p1, 'superArmor', 3.0);
+          this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, 'ESCUDO!', '#54FFE8');
         }
         this.p1Score += 150;
         soundEngine.playLootPickup(drop.kind);
@@ -1142,7 +1163,7 @@ export class PixelCombatEngine {
   private isActorGrounded(actor: FighterActor, platforms: StagePlatform[]): boolean {
     if (actor.y === 0) return true;
     for (const pl of platforms) {
-      if (Math.abs(actor.y - pl.y) <= 2 && Math.abs(actor.x - pl.x) <= pl.width * 0.5 + 8) {
+      if (Math.abs(actor.y - pl.y) <= 2 && Math.abs(actor.x - pl.x) <= pl.width * 0.5 + 14) {
         return true;
       }
     }
@@ -1172,6 +1193,7 @@ export class PixelCombatEngine {
       dt,
       thinkScale,
       incomingThreat,
+      isHordeMode: this.config.mode === 'horde',
       onStartDash: (a, dir) => this.startDash(a, dir),
       onStartAttack: (a) => this.startBasicAttack(a),
       onStartThrow: (a) => this.startThrow(a),
@@ -1623,6 +1645,9 @@ export class PixelCombatEngine {
     } else {
       soundEngine.playDash(pan);
     }
+    if (!this.lowFxMode) {
+      this.vfx.spawnDust(actor.x, actor.y, actor.facing, 'dash');
+    }
   }
 
   private startBasicAttack(actor: FighterActor): void {
@@ -1676,6 +1701,12 @@ export class PixelCombatEngine {
     if (actor.specialCooldowns[idx] > 0) return false;
     const spec = CHARACTERS_DB[actor.characterId];
     const move = spec.specials[idx];
+    if (this.config.mode === 'horde' && actor.team === 'p2' && !actor.isBoss) {
+      if (!actor.canUseSpecialsInHorde) return false;
+      if (actor.allowedHordeSpecials.length > 0 && !actor.allowedHordeSpecials.includes(move.id)) {
+        return false;
+      }
+    }
     const cdMult = actor.team === 'p1' ? this.p1CooldownBonus : 1.0;
     actor.isBlocking = false;
     if (actor.team === 'p1') {
@@ -2064,11 +2095,11 @@ export class PixelCombatEngine {
     const prevY = actor.y;
     actor.x += actor.vx * dt;
 
-    // Física vertical com suporte a Plataformas Elevadas Atravessáveis (STAGE_HAZARDS!)
+    // Física vertical com suporte a Plataformas Elevadas One-Way (STAGE_HAZARDS!)
     const standingOnPlatform =
       actor.dropThroughTimer <= 0 &&
       platforms.some(
-        (pl) => Math.abs(actor.y - pl.y) <= 2 && Math.abs(actor.x - pl.x) <= pl.width * 0.5 + 8
+        (pl) => Math.abs(actor.y - pl.y) <= 2 && Math.abs(actor.x - pl.x) <= pl.width * 0.5 + 14
       );
 
     if (actor.y < 0 || actor.vy < 0 || (!standingOnPlatform && actor.y < 0)) {
@@ -2076,17 +2107,20 @@ export class PixelCombatEngine {
         actor.vy += GRAVITY * dt;
         actor.y += actor.vy * dt;
       }
-      // Pouso em plataforma atravessável por baixo (quando caindo vy >= 0)
+      // Pouso One-Way: atravessável ao subir (vy < 0), pousa somente na descida (vy >= 0 e prevY <= pl.y + 10)
       if (actor.vy >= 0 && actor.dropThroughTimer <= 0) {
         for (const pl of platforms) {
           if (
-            prevY <= pl.y + 3 &&
+            prevY <= pl.y + 10 &&
             actor.y >= pl.y &&
-            Math.abs(actor.x - pl.x) <= pl.width * 0.5 + 8
+            Math.abs(actor.x - pl.x) <= pl.width * 0.5 + 14
           ) {
             actor.y = pl.y;
             actor.vy = 0;
             actor.airTechReady = false;
+            if (prevY < pl.y - 6 && !this.lowFxMode) {
+              this.vfx.spawnDust(actor.x, pl.y, actor.facing, 'land');
+            }
             if (actor.state === 'jump') this.setActorState(actor, 'idle');
             break;
           }
@@ -2100,6 +2134,7 @@ export class PixelCombatEngine {
           const isHeavy = CHARACTERS_DB[actor.characterId].sizeTier === 'boss' || actor.characterId === 'lava_knight';
           soundEngine.playLand(isHeavy, this.getSpatialPan(actor.x));
           if (!this.lowFxMode) {
+            this.vfx.spawnDust(actor.x, 0, actor.facing, 'land');
             this.vfx.spawnBurst(Math.round(actor.x), -2, '#A89BC4', '#E6DCF8', isHeavy ? 7 : 4);
           }
         }
@@ -2450,12 +2485,19 @@ export class PixelCombatEngine {
       this.p1Score += target.isBoss ? 2500 : 350;
       const roll = Math.random();
       if (target.isBoss) {
-        this.vfx.spawnLootDrop(target.x - 14, 'health_heart');
-        this.vfx.spawnLootDrop(target.x + 14, 'energy_orb');
-      } else if (this.p1.hp < this.p1.maxHp * 0.85 && roll < 0.34) {
+        this.vfx.spawnLootDrop(target.x - 16, 'health_heart');
+        this.vfx.spawnLootDrop(target.x, 'star');
+        this.vfx.spawnLootDrop(target.x + 16, 'energy_orb');
+      } else if (this.p1.hp < this.p1.maxHp * 0.85 && roll < 0.32) {
         this.vfx.spawnLootDrop(target.x, 'health_heart');
-      } else if (roll < 0.72) {
+      } else if (roll < 0.56) {
         this.vfx.spawnLootDrop(target.x, 'energy_orb');
+      } else if (roll < 0.68) {
+        this.vfx.spawnLootDrop(target.x, 'star');
+      } else if (roll < 0.78) {
+        this.vfx.spawnLootDrop(target.x, 'rage');
+      } else if (roll < 0.86) {
+        this.vfx.spawnLootDrop(target.x, 'shield');
       }
     }
   }
@@ -2559,6 +2601,7 @@ export class PixelCombatEngine {
       this.fightPhaseTimer = 2.05;
       this.p1Input = createBufferedInput();
       this.p2Input = createBufferedInput();
+      soundEngine.playAnnouncer('ko');
 
       if (p1Dead && p2Dead) {
         this.fightRoundPerfect = false;
@@ -2634,6 +2677,7 @@ export class PixelCombatEngine {
         bossRushCleared: isBossRush,
         elapsedSec: this.matchSeconds,
       });
+      soundEngine.playAnnouncer('you_win');
       soundEngine.playCharacterVoice(this.config.p1Id, 'win');
       const unlockTag = rec.newlyUnlockedLote03
         ? ' ★ LOTE 03 & PALETAS ASTRAIS DESBLOQUEADAS!'

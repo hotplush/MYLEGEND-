@@ -24,6 +24,7 @@ export const EXPANSION_PACKS: ExpansionPackSpec[] = [
     bannerBg: '#9E1B5E',
     bannerAccent: '#FF70C2',
     rowTint: 'rgba(255, 42, 157, 0.22)',
+    crestSrc: './ui/crests/crest_abyss_forge.png',
     maxSlots: 5,
     characterIds: ['neon_crab'],
   },
@@ -37,6 +38,7 @@ export const EXPANSION_PACKS: ExpansionPackSpec[] = [
     bannerBg: '#0E5866',
     bannerAccent: '#54FFE8',
     rowTint: 'rgba(46, 232, 232, 0.16)',
+    crestSrc: './ui/crests/crest_cyber_arcane.png',
     maxSlots: 5,
     characterIds: ['soul_reaper', 'musg', 'curupira'],
   },
@@ -50,6 +52,7 @@ export const EXPANSION_PACKS: ExpansionPackSpec[] = [
     bannerBg: '#4A2B82',
     bannerAccent: '#FFD166',
     rowTint: 'rgba(180, 92, 255, 0.18)',
+    crestSrc: './ui/crests/crest_stellar_ruins.png',
     maxSlots: 5,
     characterIds: [],
     unlockRequirement: {

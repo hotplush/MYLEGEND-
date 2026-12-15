@@ -541,8 +541,16 @@ class SpriteNormalizerPipeline {
       ['./sprites/vfx/hitspark_heavy.png', 96],
       ['./sprites/vfx/hitspark_parry.png', 96],
       ['./sprites/vfx/hitspark_guard_crush.png', 96],
+      ['./sprites/vfx/dust_dash.jpg', 72],
+      ['./sprites/vfx/dust_land.jpg', 72],
+      ['./sprites/stage/decal_crack.jpg', 84],
+      ['./sprites/stage/decal_scorch.png', 84],
+      ['./sprites/stage/stage_eruption_vfx.jpg', 120],
       ['./sprites/stage/drop_heart.png', 48],
       ['./sprites/stage/drop_energy.png', 48],
+      ['./sprites/stage/drop_star.png', 48],
+      ['./sprites/stage/drop_rage.png', 48],
+      ['./sprites/stage/drop_shield.png', 48],
     ];
     this.globalVfxPromise = Promise.allSettled(
       specs.map(([src, maxDim]) => this.loadAutoStrip(src, maxDim))

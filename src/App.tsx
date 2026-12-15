@@ -61,7 +61,7 @@ export const App: React.FC = () => {
     setP2Palette('original');
     setOpponentType('cpu');
     setFightTheme(nextStage.theme);
-    setScene('arcade_story');
+    setScene('vs');
   };
 
   return (
@@ -117,7 +117,7 @@ export const App: React.FC = () => {
                 setP2Palette('original');
                 setOpponentType('cpu');
                 setFightTheme(firstStage.theme);
-                setScene('arcade_story');
+                setScene('vs');
               } else {
                 setP2Id(chosenP2);
                 setP2Palette(chosenP2Pal);

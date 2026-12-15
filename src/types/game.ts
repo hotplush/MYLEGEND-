@@ -126,6 +126,7 @@ export interface ExpansionPackSpec {
   bannerBg: string;
   bannerAccent: string;
   rowTint: string;
+  crestSrc?: string;
   maxSlots: number;
   characterIds: CharacterId[];
   unlockRequirement?: ExpansionPackUnlockSpec;
@@ -334,6 +335,12 @@ export interface CharacterSpec {
     rng: number;
     spc: number;
   };
+  introQuote: string;
+  winQuote: string;
+  loseQuote: string;
+  isBoss: boolean;
+  canUseSpecialsInHorde: boolean;
+  allowedHordeSpecials: Array<'special1' | 'special2' | 'special3'>;
   sheets: Record<AnimationState, SpriteSheetSpec>;
   specials: [SpecialMoveSpec, SpecialMoveSpec, SpecialMoveSpec];
 }
@@ -519,9 +526,11 @@ export interface PixelHitspark {
 /**
  * Drops de Recompensa Variável (Game Design Core Loop: Action -> Feedback -> Reward -> Repeat)
  */
+export type LootDropKind = 'health_heart' | 'energy_orb' | 'star' | 'rage' | 'shield';
+
 export interface PixelLootDrop {
   id: number;
-  kind: 'health_heart' | 'energy_orb';
+  kind: LootDropKind;
   x: number;
   y: number;
   vx: number;
@@ -529,6 +538,15 @@ export interface PixelLootDrop {
   value: number;
   life: number;
   bobPhase: number;
+}
+
+export interface PixelDustEffect {
+  x: number;
+  y: number;
+  facing: 1 | -1;
+  kind: 'dash' | 'land';
+  frame: number;
+  timer: number;
 }
 
 export interface FloatingPixelNumber {
@@ -565,6 +583,8 @@ export interface FighterActor {
   palette: PaletteId;
   team: 'p1' | 'p2';
   isBoss: boolean;
+  canUseSpecialsInHorde: boolean;
+  allowedHordeSpecials: Array<'special1' | 'special2' | 'special3'>;
   aiProfile: AiProfileId;
   bossPhase: 1 | 2 | 3;
   isSummon?: boolean;
