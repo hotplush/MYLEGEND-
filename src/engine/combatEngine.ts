@@ -1,0 +1,3278 @@
+import type {
+  AdditiveLightSource,
+  AnimationState,
+  ArenaTheme,
+  CharacterId,
+  CombatMilestoneEvent,
+  CombatSnapshot,
+  ComboRank,
+  DifficultyLevel,
+  FightOpponentType,
+  FightRoundPhase,
+  FighterActor,
+  GameMode,
+  HordeUpgradeId,
+  PaletteId,
+  PixelAfterimage,
+  SpecialMoveSpec,
+  StageCrystal,
+  StagePlatform,
+  StatusEffectType,
+} from '../types/game';
+import { CHARACTERS_DB } from '../data/charactersDb';
+import { getPaletteSpec } from '../data/expansionPacks';
+import { paletteCanvasFilter, tintForPalette } from './paletteTint';
+import { STAGE_HAZARDS } from '../data/stageHazards';
+import { spriteNormalizer } from './spriteNormalizer';
+import {
+  GROUND_Y,
+  LOGICAL_HEIGHT,
+  LOGICAL_WIDTH,
+  PixelArenaRenderer,
+  type PixelShadowSpec,
+} from '../renderer/pixelArenaRenderer';
+import { PixelVfxSystem, type VfxHitPayload } from './vfxSystem';
+import { getOptionalImage } from './energyVfx';
+import { inputManager } from './inputManager';
+import { saveManager } from './saveManager';
+import { BOSS_RUSH_STAGES, HORDE_UPGRADES, STAGES, StageManager } from '../modes/stageManager';
+import { FIGHT_BALANCE_RULES, FightBalancer } from '../modes/fightBalancer';
+import { evaluateModularAI } from '../modes/aiProfiles';
+import { soundEngine } from '../audio/soundEngine';
+
+export const FIXED_STEP_MS = 1000 / 60;
+const FIXED_DT = 1 / 60;
+const MAX_DELTA_MS = 100;
+const GRAVITY = 820;
+const ARENA_HALF_WIDTH = 440;
+const WALK_TO_RUN_THRESHOLD = 0.22;
+
+const INPUT_BUFFER_SEC = 0.12;
+const COYOTE_TIME_SEC = 0.09;
+const CHARGE_START_SEC = 0.22;
+const CHARGE_RELEASE_MIN_SEC = 0.34;
+const CHARGE_MAX_SEC = 0.85;
+const PARRY_WINDOW_FRAMES = 10;
+
+// Contramedidas Táticas Competitivas (Guarda, Agarrão, Throw Tech & Air Tech)
+const GUARD_MAX = 100;
+const GUARD_CRUSH_STUN_FRAMES = 45;
+const THROW_STARTUP_FRAMES = 5;
+const THROW_TECH_WINDOW_FRAMES = 7;
+const THROW_WHIFF_FRAMES = 18;
+const THROW_RANGE = 56;
+const AIR_TECH_INVULN_FRAMES = 10;
+
+const DIFFICULTY_TUNING: Record<
+  DifficultyLevel,
+  { enemyHpMult: number; enemyDmgMult: number; aiThinkScale: number }
+> = {
+  normal: { enemyHpMult: 0.9, enemyDmgMult: 0.85, aiThinkScale: 1.15 },
+  hard: { enemyHpMult: 1.15, enemyDmgMult: 1.05, aiThinkScale: 0.92 },
+  insane: { enemyHpMult: 1.4, enemyDmgMult: 1.28, aiThinkScale: 0.72 },
+};
+
+interface BufferedInput {
+  moveX: number;
+  jump: number;
+  attack: number;
+  attackHeld: boolean;
+  attackReleasePending: boolean;
+  blockHeld: boolean;
+  blockJustPressed: number;
+  dash: number;
+  throwBtn: number;
+  special1: number;
+  special2: number;
+  special3: number;
+}
+
+function createBufferedInput(): BufferedInput {
+  return {
+    moveX: 0,
+    jump: 0,
+    attack: 0,
+    attackHeld: false,
+    attackReleasePending: false,
+    blockHeld: false,
+    blockJustPressed: 0,
+    dash: 0,
+    throwBtn: 0,
+    special1: 0,
+    special2: 0,
+    special3: 0,
+  };
+}
+
+export interface PixelCombatConfig {
+  mode: GameMode;
+  opponentType: FightOpponentType;
+  difficulty: DifficultyLevel;
+  fightTheme: ArenaTheme;
+  p1Id: CharacterId;
+  p2Id: CharacterId;
+  p1Palette: PaletteId;
+  p2Palette: PaletteId;
+  arcadeIsFinal?: boolean;
+  onSnapshot: (snap: CombatSnapshot) => void;
+  onRequestPause?: () => void;
+  onCombatMilestone?: (event: CombatMilestoneEvent) => void;
+}
+
+function computeComboRank(combo: number): ComboRank {
+  if (combo >= 18) return 'SS';
+  if (combo >= 12) return 'S';
+  if (combo >= 8) return 'A';
+  if (combo >= 5) return 'B';
+  if (combo >= 3) return 'C';
+  return 'D';
+}
+
+/**
+ * ============================================================================
+ * PIXEL COMBAT ENGINE 3.0 — ARQUITETURA PLUG-AND-PLAY MODULAR (60 FPS)
+ * ============================================================================
+ * - SKILL_MODULES (Melee Launcher, Projétil Reto/Arco/Teleguiado, Beam, Ground Hazard,
+ *   Status Effects burn/slow/stun/superArmor/lifesteal, Summon)
+ * - Block, Parry (10f), Guard Gauge + Guard Crush (45f), Throw/Throw Tech (7f) & Air Tech (10f i-frames)
+ * - Sistema Competitivo Melhor de 3 Rounds no Fight 1x1 / Arcade com banners PNG animados
+ * - AI_PROFILES modulares (rushdown, zoner, bruiser, boss_multiphase 60%/30%)
+ * - STAGE_HAZARDS (plataformas atravessáveis, cristais destrutíveis, erupções, câmera 1v1)
+ * - TEST_ARENA (Modo Sandbox / Treino Rápido com telemetria e reset instantâneo)
+ */
+export class PixelCombatEngine {
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private fxScratchCanvas: HTMLCanvasElement;
+  private fxScratchCtx: CanvasRenderingContext2D;
+  private fxTintCanvas: HTMLCanvasElement;
+  private fxTintCtx: CanvasRenderingContext2D;
+  private vignetteCanvas: HTMLCanvasElement;
+  private config: PixelCombatConfig;
+
+  private arena = new PixelArenaRenderer();
+  private vfx = new PixelVfxSystem();
+  private stageManager: StageManager;
+
+  private rafId: number | null = null;
+  private lastTimestamp = 0;
+  private accumulatorMs = 0;
+  private hudEmitAccum = 0;
+
+  private p1: FighterActor;
+  private allies: FighterActor[] = [];
+  private enemies: FighterActor[] = [];
+  private afterimages: PixelAfterimage[] = [];
+
+  private p1Input: BufferedInput = createBufferedInput();
+  private p2Input: BufferedInput = createBufferedInput();
+  private p1CoyoteTimer = 0;
+  private p2CoyoteTimer = 0;
+  private padWasMoving: [boolean, boolean] = [false, false];
+  private padWasAttackHeld: [boolean, boolean] = [false, false];
+  private padWasBlockHeld: [boolean, boolean] = [false, false];
+
+  // Sistema Competitivo Melhor de 3 Rounds (Fight 1x1 e Arcade)
+  private fightRoundNumber = 1;
+  private p1RoundWins = 0;
+  private p2RoundWins = 0;
+  private fightRoundPhase: FightRoundPhase = 'fighting';
+  private fightPhaseTimer = 0;
+  private fightBannerTitle = '';
+  private fightBannerSubtitle = '';
+  private fightGoAnnounced = false;
+  private fightRoundPerfect = false;
+
+  // Câmera dinâmica (horizontal, vertical e zoom suave 1v1), Hitstop, Cinema & Slow-Mo
+  private cameraX = 0;
+  private cameraY = 0;
+  private cameraZoom = 1.0;
+  private hitstopFrames = 0;
+  private shakeFrames = 0;
+  private shakeIntensity = 0;
+  private zoomPunch = 0;
+  private slowMoTimer = 0;
+  private koFlashFrames = 0;
+  private superFlashFrames = 0;
+  private superFlashColor = '#FF2A9D';
+  private superFlashLabel = '';
+  private superFlashX = 0;
+  private bossIntroTimer = 0;
+  private bossIntroTitle = '';
+  private activeOverdriveCast = new Set<string>();
+
+  // Eventos ambientais (STAGE_HAZARDS) + Fumaça em Tela Cheia + Foley
+  private loadedHazardTheme: ArenaTheme | null = null;
+  private eruptionTimer = 5.0;
+  private screenSmokeTimer = 0;
+  private screenSmokeMax = 1;
+  private screenSmokeColor = '#2EE86B';
+  private footstepTimer = 0;
+
+  // Telemetria Sandbox / Treino (TEST_ARENA)
+  private trainingLastHit = 0;
+  private trainingComboDamage = 0;
+  private trainingTotalDamage = 0;
+  private trainingDummyAttacking = false;
+
+  // Pause, Acessibilidade e Modo Economia Mobile
+  private paused = false;
+  private screenShakeEnabled = true;
+  private lowFxMode = false;
+  private lowHpPulseAccum = 0;
+
+  private matchSeconds = 0;
+  private p1Combo = 0;
+  private p1MaxCombo = 0;
+  private p1ComboTimer = 0;
+  private p1Score = 0;
+  private p2Combo = 0;
+  private p2ComboTimer = 0;
+
+  private p1DamageBonus = 1.0;
+  private p1SpeedBonus = 1.0;
+  private p1CooldownBonus = 1.0;
+
+  private outcome: CombatSnapshot['outcome'] = null;
+  private enemyUidCounter = 1;
+
+  constructor(canvas: HTMLCanvasElement, config: PixelCombatConfig) {
+    this.canvas = canvas;
+    this.canvas.width = LOGICAL_WIDTH;
+    this.canvas.height = LOGICAL_HEIGHT;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Falha ao inicializar contexto 2D 640x360');
+    ctx.imageSmoothingEnabled = false;
+    this.ctx = ctx;
+
+    // Buffers offscreen reutilizados (zero alocação por frame / zero memory leak) para pós-processamento Ultimate/K.O.
+    this.fxScratchCanvas = document.createElement('canvas');
+    this.fxScratchCanvas.width = LOGICAL_WIDTH;
+    this.fxScratchCanvas.height = LOGICAL_HEIGHT;
+    this.fxScratchCtx = this.fxScratchCanvas.getContext('2d')!;
+    this.fxScratchCtx.imageSmoothingEnabled = false;
+
+    this.fxTintCanvas = document.createElement('canvas');
+    this.fxTintCanvas.width = LOGICAL_WIDTH;
+    this.fxTintCanvas.height = LOGICAL_HEIGHT;
+    this.fxTintCtx = this.fxTintCanvas.getContext('2d')!;
+    this.fxTintCtx.imageSmoothingEnabled = false;
+
+    this.vignetteCanvas = this.buildVignetteCanvas();
+
+    this.config = config;
+    this.stageManager = new StageManager(
+      config.mode === 'boss_rush' ? BOSS_RUSH_STAGES : STAGES,
+      config.mode === 'boss_rush'
+    );
+
+    this.p1 = this.createActor(
+      'p1',
+      config.p1Id,
+      'p1',
+      this.isWaveMode() ? 0 : -115,
+      1,
+      false,
+      config.p1Palette
+    );
+
+    if (this.isDuelMode()) {
+      const resolvedP2Pal: PaletteId =
+        config.p2Id === config.p1Id && config.p2Palette === config.p1Palette
+          ? config.p1Palette === 'original'
+            ? 'eclipse'
+            : 'original'
+          : config.p2Palette;
+      this.enemies.push(
+        this.createActor('p2', config.p2Id, 'p2', 115, -1, false, resolvedP2Pal)
+      );
+      this.startFightRound(1, true);
+    } else if (config.mode === 'training') {
+      const dummy = this.createActor('dummy', config.p2Id, 'p2', 115, -1, false, 'eclipse');
+      dummy.isTrainingDummy = true;
+      dummy.maxHp = 9999;
+      dummy.hp = 9999;
+      dummy.trailHp = 9999;
+      dummy.dummyRegenTimer = 0;
+      this.enemies.push(dummy);
+    } else {
+      this.stageManager.loadStage(0, 0);
+    }
+
+    this.setupStageHazards(this.getActiveTheme());
+    void spriteNormalizer.preloadAll();
+    getOptionalImage('./sprites/curupira/curupira_fog.png');
+    this.emitSnapshot();
+  }
+
+  private isDuelMode(): boolean {
+    return this.config.mode === 'fight' || this.config.mode === 'arcade';
+  }
+
+  private isWaveMode(): boolean {
+    return this.config.mode === 'horde' || this.config.mode === 'boss_rush';
+  }
+
+  private getActiveTheme(): ArenaTheme {
+    if (this.isWaveMode()) {
+      return this.stageManager.currentStage.arenaTheme;
+    }
+    return this.config.fightTheme;
+  }
+
+  private setupStageHazards(theme: ArenaTheme): void {
+    this.loadedHazardTheme = theme;
+    soundEngine.setBiomeTheme(theme);
+    const cfg = STAGE_HAZARDS[theme];
+    this.vfx.crystals = [];
+    this.vfx.eruptions = [];
+    this.eruptionTimer = cfg.eruptionInterval;
+    for (const c of cfg.crystalPositions) {
+      this.vfx.spawnCrystal(c.x, c.reward);
+    }
+  }
+
+  private createActor(
+    uid: string,
+    characterId: CharacterId,
+    team: 'p1' | 'p2',
+    x: number,
+    facing: 1 | -1,
+    isBoss: boolean,
+    palette: PaletteId = 'original'
+  ): FighterActor {
+    const spec = CHARACTERS_DB[characterId];
+    let maxHp = FightBalancer.getNormalizedHp(
+      this.isWaveMode() ? 'horde' : 'fight',
+      characterId,
+      isBoss
+    );
+    if (this.isWaveMode() && team === 'p2') {
+      maxHp = Math.round(maxHp * DIFFICULTY_TUNING[this.config.difficulty].enemyHpMult);
+    }
+    return {
+      uid,
+      characterId,
+      palette,
+      team,
+      isBoss: isBoss || spec.isBoss,
+      canUseSpecialsInHorde: spec.canUseSpecialsInHorde,
+      allowedHordeSpecials: [...spec.allowedHordeSpecials],
+      aiProfile: spec.aiProfile ?? (isBoss || spec.isBoss ? 'boss_multiphase' : 'rushdown'),
+      bossPhase: 1,
+      x,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      facing,
+      hp: maxHp,
+      maxHp,
+      trailHp: maxHp,
+      energy: team === 'p1' ? 40 : 20,
+      maxEnergy: 100,
+      state: 'idle',
+      frameIndex: 0,
+      frameTimer: 0,
+      stateTriggerFired: false,
+      moveHoldTime: 0,
+      comboStep: 0,
+      comboResetTimer: 0,
+      hitstunChainCount: 0,
+      hitstunChainResetTimer: 0,
+      attackCooldown: 0,
+      dashCooldown: 0,
+      dashTimer: 0,
+      specialCooldowns: [0, 0, 0],
+      hitstunFrames: 0,
+      hitFlashFrames: 0,
+      invulnFrames: 0,
+      superArmorFrames: 0,
+      isBlocking: false,
+      parryWindowFrames: 0,
+      parryCounterFrames: 0,
+      blockCooldown: 0,
+      consecutiveBlockTime: 0,
+      guardGauge: GUARD_MAX,
+      guardMax: GUARD_MAX,
+      guardCrushFrames: 0,
+      guardRegenDelay: 0,
+      throwStartupFrames: 0,
+      throwTechWindowFrames: 0,
+      throwWhiffFrames: 0,
+      throwCooldown: 0,
+      airTechReady: false,
+      airTechCooldown: 0,
+      airTechSpinFrames: 0,
+      dropThroughTimer: 0,
+      statuses: [],
+      chargeTime: 0,
+      chargeReleaseLevel: 0,
+      chargePulseTimer: 0,
+      chargeMaxNotified: false,
+      afterimageCounter: 0,
+      deathHoldTimer: 0.75,
+      aiDecisionTimer: 0.25,
+      aiPreferredDist: spec.attackRange * 0.85,
+      aiStrafeDir: 1,
+    };
+  }
+
+  public applyHordeUpgrade(choice: HordeUpgradeId): void {
+    if (!this.stageManager.pendingStageUpgrade) return;
+    if (choice === 'power_surge') {
+      this.p1DamageBonus += 0.25;
+      this.vfx.spawnDamageNumber(this.p1.x, -74, 'DMG +25%!', '#FF4E78');
+    } else if (choice === 'swift_flow') {
+      this.p1SpeedBonus += 0.15;
+      this.p1CooldownBonus *= 0.8;
+      this.vfx.spawnDamageNumber(this.p1.x, -74, 'FLUXO UP!', '#FFBE33');
+    } else {
+      this.p1.maxHp += 220;
+      this.p1.hp = this.p1.maxHp;
+      this.p1.trailHp = this.p1.maxHp;
+      this.vfx.spawnDamageNumber(this.p1.x, -74, 'MAX HP!', '#54FFE8');
+    }
+    this.p1.energy = this.p1.maxEnergy;
+    soundEngine.playWaveClear();
+    this.stageManager.advanceAfterUpgrade();
+    this.setupStageHazards(this.getActiveTheme());
+    this.emitSnapshot();
+  }
+
+  // ==================== CONTROLES SANDBOX / TREINO (TEST_ARENA) ====================
+  public resetTrainingCooldowns(): void {
+    this.p1.dashCooldown = 0;
+    this.p1.specialCooldowns = [0, 0, 0];
+    this.p1.energy = this.p1.maxEnergy;
+    this.p1.hp = this.p1.maxHp;
+    this.p1.trailHp = this.p1.maxHp;
+    this.trainingComboDamage = 0;
+    this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 72, 'CD ZERADO!', '#54FFE8');
+    soundEngine.playUiConfirm();
+    this.emitSnapshot();
+  }
+
+  public toggleTrainingDummyAttack(): void {
+    this.trainingDummyAttacking = !this.trainingDummyAttacking;
+    soundEngine.playModeSwitch();
+    if (this.enemies[0]) {
+      this.vfx.spawnDamageNumber(
+        this.enemies[0].x,
+        this.enemies[0].y - 72,
+        this.trainingDummyAttacking ? 'MODO PARRY!' : 'BONECO LIVRE',
+        '#FFD966'
+      );
+    }
+    this.emitSnapshot();
+  }
+
+  public spawnTrainingCrystal(): void {
+    const x = Math.round(Math.max(-280, Math.min(280, this.p1.x + this.p1.facing * 95)));
+    this.vfx.spawnCrystal(x, Math.random() > 0.5 ? 'cooldown_reset' : 'heal');
+    soundEngine.playUiClick();
+  }
+
+  public start(): void {
+    if (this.rafId !== null) return;
+    soundEngine.startBattleBgm();
+    this.lastTimestamp = performance.now();
+    const tick = (now: number) => {
+      const deltaMs = Math.min(MAX_DELTA_MS, Math.max(0, now - this.lastTimestamp));
+      this.lastTimestamp = now;
+      this.accumulatorMs += deltaMs;
+
+      while (this.accumulatorMs >= FIXED_STEP_MS) {
+        this.fixedUpdate(FIXED_DT);
+        this.accumulatorMs -= FIXED_STEP_MS;
+      }
+
+      this.renderFrame();
+      this.rafId = requestAnimationFrame(tick);
+    };
+    this.rafId = requestAnimationFrame(tick);
+  }
+
+  public stop(): void {
+    soundEngine.setPaused(false);
+    soundEngine.endBattleBgm();
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+  }
+
+  public setPaused(paused: boolean): void {
+    this.paused = paused;
+    soundEngine.setPaused(paused);
+    if (!paused) {
+      this.lastTimestamp = performance.now();
+      this.accumulatorMs = 0;
+    }
+  }
+
+  public setScreenShakeEnabled(enabled: boolean): void {
+    this.screenShakeEnabled = enabled;
+    if (!enabled) {
+      this.shakeFrames = 0;
+      this.shakeIntensity = 0;
+    }
+  }
+
+  public setLowFxMode(enabled: boolean): void {
+    this.lowFxMode = enabled;
+  }
+
+  private getSpatialPan(worldX: number): number {
+    return Math.max(-0.85, Math.min(0.85, (worldX - this.cameraX) / 280));
+  }
+
+  public setMoveX(player: 'p1' | 'p2', moveX: number): void {
+    const target = player === 'p1' ? this.p1Input : this.p2Input;
+    target.moveX = Math.max(-1, Math.min(1, moveX));
+  }
+
+  public setAttackHold(player: 'p1' | 'p2', held: boolean): void {
+    const target = player === 'p1' ? this.p1Input : this.p2Input;
+    if (held) {
+      if (!target.attackHeld && !this.paused) {
+        target.attack = INPUT_BUFFER_SEC;
+      }
+      target.attackHeld = true;
+    } else {
+      if (target.attackHeld) {
+        target.attackReleasePending = true;
+      }
+      target.attackHeld = false;
+    }
+  }
+
+  /**
+   * Defesa Ativa & Parry: segurar DEF protege (75% menos dano); ativar nos 10 frames antes do golpe faz PARRY!
+   * Pressionar DEF no ar após o hitstun inicial aciona Air Tech!
+   */
+  public setBlockHold(player: 'p1' | 'p2', held: boolean): void {
+    const target = player === 'p1' ? this.p1Input : this.p2Input;
+    const actor = player === 'p1' ? this.p1 : this.enemies[0];
+    if (held && !target.blockHeld && !this.paused) {
+      target.blockJustPressed = INPUT_BUFFER_SEC;
+      if (actor && actor.blockCooldown <= 0 && actor.guardCrushFrames <= 0) {
+        actor.parryWindowFrames = PARRY_WINDOW_FRAMES;
+        actor.blockCooldown = 0.25;
+        actor.chargeTime = 0;
+      }
+    }
+    target.blockHeld = held;
+  }
+
+  public triggerAction(
+    player: 'p1' | 'p2',
+    action: 'jump' | 'attack' | 'dash' | 'throw' | 'special1' | 'special2' | 'special3'
+  ): void {
+    if (this.paused) return;
+    const target = player === 'p1' ? this.p1Input : this.p2Input;
+    if (action === 'throw') {
+      target.throwBtn = INPUT_BUFFER_SEC;
+    } else {
+      target[action] = INPUT_BUFFER_SEC;
+    }
+  }
+
+  private decayBuffer(buf: BufferedInput, dt: number): void {
+    buf.jump = Math.max(0, buf.jump - dt);
+    buf.attack = Math.max(0, buf.attack - dt);
+    buf.dash = Math.max(0, buf.dash - dt);
+    buf.throwBtn = Math.max(0, buf.throwBtn - dt);
+    buf.blockJustPressed = Math.max(0, buf.blockJustPressed - dt);
+    buf.special1 = Math.max(0, buf.special1 - dt);
+    buf.special2 = Math.max(0, buf.special2 - dt);
+    buf.special3 = Math.max(0, buf.special3 - dt);
+  }
+
+  private resetActorForRound(actor: FighterActor, x: number, facing: 1 | -1): void {
+    actor.x = x;
+    actor.y = 0;
+    actor.vx = 0;
+    actor.vy = 0;
+    actor.facing = facing;
+    actor.hp = actor.maxHp;
+    actor.trailHp = actor.maxHp;
+    actor.energy = actor.team === 'p1' ? 35 : 25;
+    actor.guardGauge = actor.guardMax;
+    actor.guardCrushFrames = 0;
+    actor.guardRegenDelay = 0;
+    actor.consecutiveBlockTime = 0;
+    actor.isBlocking = false;
+    actor.parryWindowFrames = 0;
+    actor.parryCounterFrames = 0;
+    actor.blockCooldown = 0;
+    actor.hitstunFrames = 0;
+    actor.hitFlashFrames = 0;
+    actor.invulnFrames = 0;
+    actor.superArmorFrames = 0;
+    actor.hitstunChainCount = 0;
+    actor.hitstunChainResetTimer = 0;
+    actor.attackCooldown = 0;
+    actor.dashCooldown = 0;
+    actor.dashTimer = 0;
+    actor.specialCooldowns = [0, 0, 0];
+    actor.throwStartupFrames = 0;
+    actor.throwTechWindowFrames = 0;
+    actor.throwWhiffFrames = 0;
+    actor.throwCooldown = 0;
+    actor.airTechReady = false;
+    actor.airTechCooldown = 0;
+    actor.airTechSpinFrames = 0;
+    actor.chargeTime = 0;
+    actor.chargeReleaseLevel = 0;
+    actor.chargePulseTimer = 0;
+    actor.chargeMaxNotified = false;
+    actor.comboStep = 0;
+    actor.comboResetTimer = 0;
+    actor.deathHoldTimer = 0.75;
+    actor.statuses = [];
+    this.setActorState(actor, 'idle', true);
+  }
+
+  /**
+   * Inicia um round competitivo no modo Fight 1x1 (Melhor de 3):
+   * reseta posições, HP, barra de guarda e exibe banner animado bloqueando inputs até o `FIGHT!`.
+   */
+  private startFightRound(roundNum: number, initial = false): void {
+    this.fightRoundNumber = roundNum;
+    this.fightRoundPhase = 'intro';
+    this.fightPhaseTimer = 1.68;
+    this.fightGoAnnounced = false;
+    this.fightRoundPerfect = false;
+    const isFinal = this.p1RoundWins === 1 && this.p2RoundWins === 1;
+    this.fightBannerTitle = isFinal ? 'FINAL ROUND' : `ROUND ${roundNum}`;
+    this.fightBannerSubtitle = isFinal
+      ? 'DECISIVO · QUEM VENCER LEVA!'
+      : `MELHOR DE 3 · PLACAR ${this.p1RoundWins} - ${this.p2RoundWins}`;
+
+    this.p1Combo = 0;
+    this.p1ComboTimer = 0;
+    this.p2Combo = 0;
+    this.p2ComboTimer = 0;
+    this.slowMoTimer = 0;
+    this.hitstopFrames = 0;
+    this.koFlashFrames = 0;
+    this.superFlashFrames = 0;
+    this.screenSmokeTimer = 0;
+    this.afterimages = [];
+    this.allies = [];
+    this.vfx.clear();
+
+    this.p1Input = createBufferedInput();
+    this.p2Input = createBufferedInput();
+
+    this.resetActorForRound(this.p1, -115, 1);
+    if (this.enemies[0]) {
+      this.resetActorForRound(this.enemies[0], 115, -1);
+    }
+    this.cameraX = 0;
+    this.cameraY = 0;
+    this.cameraZoom = 1.0;
+
+    soundEngine.playAnnouncer(
+      isFinal ? 'final_round' : roundNum === 1 ? 'round_1' : 'round_2'
+    );
+    if (!initial) {
+      this.setupStageHazards(this.getActiveTheme());
+      this.emitSnapshot();
+    }
+  }
+
+  private setActorState(actor: FighterActor, next: AnimationState, forceReset = false): void {
+    if (actor.state === next && !forceReset) return;
+    actor.state = next;
+    actor.frameIndex = 0;
+    actor.frameTimer = 0;
+    actor.stateTriggerFired = false;
+  }
+
+  private applyStatus(
+    target: FighterActor,
+    type: StatusEffectType,
+    duration: number,
+    power = 1
+  ): void {
+    const existing = target.statuses.find((s) => s.type === type);
+    if (existing) {
+      existing.remaining = Math.max(existing.remaining, duration);
+      existing.power = Math.max(existing.power, power);
+    } else {
+      target.statuses.push({ type, remaining: duration, power, tickTimer: 0.55 });
+    }
+    if (type === 'superArmor') {
+      target.superArmorFrames = Math.max(target.superArmorFrames, Math.round(duration * 60));
+    }
+    if (type === 'stun') {
+      target.hitstunFrames = Math.max(target.hitstunFrames, Math.round(duration * 60));
+      this.setActorState(target, 'hit', true);
+    }
+  }
+
+  private hasStatus(actor: FighterActor, type: StatusEffectType): boolean {
+    return actor.statuses.some((s) => s.type === type && s.remaining > 0);
+  }
+
+  private getSlowMultiplier(actor: FighterActor): number {
+    const slow = actor.statuses.find((s) => s.type === 'slow');
+    return slow ? Math.max(0.45, Math.min(0.85, slow.power || 0.6)) : 1.0;
+  }
+
+  private pollGamepadSlot(slot: 0 | 1, player: 'p1' | 'p2'): boolean {
+    const pad = inputManager.pollCombatGamepad(slot);
+    if (!pad.connected) {
+      if (this.padWasMoving[slot]) {
+        this.padWasMoving[slot] = false;
+        this.setMoveX(player, 0);
+      }
+      if (this.padWasAttackHeld[slot]) {
+        this.padWasAttackHeld[slot] = false;
+        this.setAttackHold(player, false);
+      }
+      if (this.padWasBlockHeld[slot]) {
+        this.padWasBlockHeld[slot] = false;
+        this.setBlockHold(player, false);
+      }
+      return false;
+    }
+
+    if (pad.pausePressed && slot === 0) {
+      this.config.onRequestPause?.();
+      return true;
+    }
+
+    // Só sobrescreve moveX / holds quando o controle está ativo ou acabou de soltar (preserva Teclado e Touch!)
+    if (Math.abs(pad.moveX) > 0.01) {
+      this.padWasMoving[slot] = true;
+      this.setMoveX(player, pad.moveX);
+    } else if (this.padWasMoving[slot]) {
+      this.padWasMoving[slot] = false;
+      this.setMoveX(player, 0);
+    }
+
+    if (pad.attackHeld) {
+      this.padWasAttackHeld[slot] = true;
+      this.setAttackHold(player, true);
+    } else if (this.padWasAttackHeld[slot]) {
+      this.padWasAttackHeld[slot] = false;
+      this.setAttackHold(player, false);
+    }
+
+    if (pad.blockHeld) {
+      this.padWasBlockHeld[slot] = true;
+      this.setBlockHold(player, true);
+    } else if (this.padWasBlockHeld[slot]) {
+      this.padWasBlockHeld[slot] = false;
+      this.setBlockHold(player, false);
+    }
+
+    if (pad.jumpPressed) this.triggerAction(player, 'jump');
+    if (pad.dashPressed) this.triggerAction(player, 'dash');
+    if (pad.throwPressed) this.triggerAction(player, 'throw');
+    if (pad.special1Pressed) this.triggerAction(player, 'special1');
+    if (pad.special2Pressed) this.triggerAction(player, 'special2');
+    if (pad.special3Pressed) this.triggerAction(player, 'special3');
+    return false;
+  }
+
+  private fixedUpdate(rawDt: number): void {
+    if (this.paused) return;
+
+    // Polling nativo de Gamepads (P1 e P2) a 60Hz no motor, preservando o Input Buffer de 120ms!
+    if (!this.outcome && !this.stageManager.pendingStageUpgrade) {
+      if (this.pollGamepadSlot(0, 'p1')) return;
+      if (this.config.mode === 'fight' && this.config.opponentType === 'p2') {
+        this.pollGamepadSlot(1, 'p2');
+      }
+    }
+
+    if (this.zoomPunch > 0) this.zoomPunch = Math.max(0, this.zoomPunch - rawDt * 0.24);
+    if (this.koFlashFrames > 0) this.koFlashFrames -= 1;
+    if (this.superFlashFrames > 0) this.superFlashFrames -= 1;
+    if (this.bossIntroTimer > 0) this.bossIntroTimer = Math.max(0, this.bossIntroTimer - rawDt);
+
+    if (this.stageManager.pendingStageUpgrade) {
+      this.updateActorAnimationOnly(this.p1, rawDt);
+      return;
+    }
+
+    let dt = rawDt;
+    if (this.slowMoTimer > 0) {
+      this.slowMoTimer = Math.max(0, this.slowMoTimer - rawDt);
+      dt = rawDt * 0.28;
+    }
+
+    const activeTheme = this.getActiveTheme();
+    if (this.loadedHazardTheme !== activeTheme) {
+      this.setupStageHazards(activeTheme);
+    }
+
+    const targetCamY = Math.max(-24, Math.min(0, this.p1.y * 0.24));
+    this.cameraY += (targetCamY - this.cameraY) * Math.min(1, rawDt * 8);
+
+    const hasBossAlive = this.enemies.some((e) => e.isBoss && e.state !== 'death');
+    const p1Critical = this.p1.hp > 0 && this.p1.hp <= this.p1.maxHp * 0.28;
+    soundEngine.setMusicIntensity(
+      hasBossAlive || p1Critical || this.p1Combo >= 10
+        ? 2
+        : this.p1Combo >= 4 || this.isDuelMode()
+          ? 1
+          : 0
+    );
+
+    if (p1Critical && !this.lowFxMode && this.p1.state !== 'death') {
+      this.lowHpPulseAccum += rawDt;
+      if (this.lowHpPulseAccum >= 0.42) {
+        this.lowHpPulseAccum = 0;
+        this.vfx.spawnBurst(
+          Math.round(this.p1.x),
+          Math.round(this.p1.y - 38),
+          '#FF3864',
+          '#FFD166',
+          2
+        );
+      }
+    }
+
+    // Transição de Rounds Melhor de 3 no Modo Fight 1x1 e Arcade
+    if (this.isDuelMode() && !this.outcome) {
+      if (this.fightRoundPhase === 'intro') {
+        this.fightPhaseTimer = Math.max(0, this.fightPhaseTimer - rawDt);
+        this.updateActorAnimationOnly(this.p1, rawDt);
+        for (const e of this.enemies) this.updateActorAnimationOnly(e, rawDt);
+        this.decayBuffer(this.p1Input, rawDt);
+        this.decayBuffer(this.p2Input, rawDt);
+
+        if (!this.fightGoAnnounced && this.fightPhaseTimer <= 0.56) {
+          this.fightGoAnnounced = true;
+          const isFinal = this.p1RoundWins === 1 && this.p2RoundWins === 1;
+          this.fightBannerTitle = isFinal ? 'FINAL ROUND — FIGHT!' : `ROUND ${this.fightRoundNumber} — FIGHT!`;
+          this.fightBannerSubtitle = 'COMBATE LIBERADO!';
+          soundEngine.playAnnouncer('fight');
+          this.emitSnapshot();
+        }
+        if (this.fightPhaseTimer <= 0) {
+          this.fightRoundPhase = 'fighting';
+          this.fightBannerTitle = '';
+          this.fightBannerSubtitle = '';
+          this.emitSnapshot();
+        } else {
+          this.hudEmitAccum += rawDt;
+          if (this.hudEmitAccum >= 0.05) {
+            this.hudEmitAccum = 0;
+            this.emitSnapshot();
+          }
+          return;
+        }
+      } else if (this.fightRoundPhase === 'round_ko') {
+        this.fightPhaseTimer = Math.max(0, this.fightPhaseTimer - rawDt);
+        this.updateActorAnimationOnly(this.p1, dt);
+        for (const e of this.enemies) this.updateActorAnimationOnly(e, dt);
+        this.decayAfterimages(dt);
+        this.vfx.update(dt, ARENA_HALF_WIDTH, this.p1, () => [], () => {}, () => {});
+
+        if (this.fightPhaseTimer <= 0) {
+          if (this.p1RoundWins >= 2 || this.p2RoundWins >= 2) {
+            const p1Champion = this.p1RoundWins >= 2;
+            this.fightRoundPhase = 'match_over';
+            this.fightBannerTitle = p1Champion ? 'VICTORY!' : 'DEFEAT';
+            this.fightBannerSubtitle = `PLACAR FINAL · ${this.p1RoundWins} - ${this.p2RoundWins}`;
+            const finalRank = computeComboRank(this.p1MaxCombo);
+            const finalScore = this.p1Score + (p1Champion ? 2500 : 0);
+            const rec = saveManager.recordMatchOutcome({
+              mode: this.config.mode,
+              charId: this.config.p1Id,
+              victory: p1Champion,
+              score: finalScore,
+              maxCombo: this.p1MaxCombo,
+              arcadeFinalCleared:
+                this.config.mode === 'arcade' && Boolean(this.config.arcadeIsFinal) && p1Champion,
+            });
+            if (p1Champion) {
+              soundEngine.playAnnouncerSequence(
+                this.fightRoundPerfect ? ['perfect', 'you_win'] : ['you_win']
+              );
+            }
+            soundEngine.playCharacterVoice(this.config.p1Id, p1Champion ? 'win' : 'lose');
+            const unlockTag = rec.newlyUnlockedLote03
+              ? ' ★ LOTE 03 & PALETAS ASTRAIS DESBLOQUEADAS!'
+              : rec.newlyUnlockedPalettes.length > 0
+                ? ' ★ PALETA ESTELAR DESBLOQUEADA!'
+                : '';
+            this.outcome = {
+              victory: p1Champion,
+              headline: p1Champion ? 'VICTORY · CAMPEÃO!' : 'DERROTA · K.O.',
+              detail:
+                (p1Champion
+                  ? `${CHARACTERS_DB[this.config.p1Id].name} VENCEU POR ${this.p1RoundWins}-${this.p2RoundWins} (${Math.round(this.matchSeconds)}s)`
+                  : `${CHARACTERS_DB[this.config.p2Id].name} VENCEU POR ${this.p2RoundWins}-${this.p1RoundWins}`) +
+                unlockTag,
+              rank: finalRank,
+              score: finalScore,
+            };
+            if (p1Champion) {
+              soundEngine.playVictoryBgm();
+            }
+            this.emitSnapshot();
+          } else {
+            this.startFightRound(this.fightRoundNumber + 1);
+          }
+          return;
+        }
+
+        this.hudEmitAccum += rawDt;
+        if (this.hudEmitAccum >= 0.05) {
+          this.hudEmitAccum = 0;
+          this.emitSnapshot();
+        }
+        return;
+      }
+    }
+
+    if (this.outcome) {
+      this.updateActorAnimationOnly(this.p1, dt);
+      for (const e of this.enemies) this.updateActorAnimationOnly(e, dt);
+      this.decayAfterimages(dt);
+      this.vfx.update(dt, ARENA_HALF_WIDTH, this.p1, () => [], () => {}, () => {});
+      return;
+    }
+
+    if (this.hitstopFrames > 0) {
+      this.hitstopFrames -= 1;
+      if (this.shakeFrames > 0) this.shakeFrames -= 1;
+      this.decayBuffer(this.p1Input, rawDt * 0.25);
+      this.decayBuffer(this.p2Input, rawDt * 0.25);
+      return;
+    }
+
+    this.matchSeconds += dt;
+    if (this.shakeFrames > 0) this.shakeFrames -= 1;
+    if (this.p1ComboTimer > 0) {
+      this.p1ComboTimer -= dt;
+      if (this.p1ComboTimer <= 0) {
+        this.p1Combo = 0;
+        this.trainingComboDamage = 0;
+      }
+    }
+    if (this.p2ComboTimer > 0) {
+      this.p2ComboTimer -= dt;
+      if (this.p2ComboTimer <= 0) this.p2Combo = 0;
+    }
+
+    // Erupções ambientais opcionais por bioma (STAGE_HAZARDS)
+    const hazardCfg = STAGE_HAZARDS[activeTheme];
+    if (hazardCfg.eruptionsEnabled && this.config.mode !== 'training') {
+      this.eruptionTimer -= dt;
+      if (this.eruptionTimer <= 0) {
+        this.eruptionTimer = hazardCfg.eruptionInterval;
+        const targetX = this.p1.x + (Math.random() - 0.5) * 140;
+        this.vfx.spawnEruption(
+          Math.max(-ARENA_HALF_WIDTH + 60, Math.min(ARENA_HALF_WIDTH - 60, targetX))
+        );
+      }
+    }
+
+    // Coyote Time (no chão OU em cima de plataforma!)
+    const p1Grounded = this.isActorGrounded(this.p1, hazardCfg.platforms);
+    this.p1CoyoteTimer = p1Grounded ? COYOTE_TIME_SEC : Math.max(0, this.p1CoyoteTimer - dt);
+    if (this.enemies[0]) {
+      const p2Grounded = this.isActorGrounded(this.enemies[0], hazardCfg.platforms);
+      this.p2CoyoteTimer = p2Grounded ? COYOTE_TIME_SEC : Math.max(0, this.p2CoyoteTimer - dt);
+    }
+
+    this.applyPlayerControls(this.p1, this.p1Input, this.p1CoyoteTimer > 0, dt);
+    this.decayBuffer(this.p1Input, rawDt);
+
+    // Invocações aliadas (Summons) perseguem inimigos!
+    for (let i = this.allies.length - 1; i >= 0; i--) {
+      const ally = this.allies[i];
+      if (ally.summonLife !== undefined) {
+        ally.summonLife -= dt;
+        if (ally.summonLife <= 0 || ally.hp <= 0) {
+          this.vfx.spawnBurst(ally.x, ally.y - 24, '#FF70C2', '#FFFFFF', 8);
+          this.allies.splice(i, 1);
+          continue;
+        }
+      }
+      const foe = this.enemies.find((e) => e.state !== 'death');
+      if (foe) {
+        this.runModularAI(ally, foe, dt, 1.0);
+      }
+      this.updateActor(ally, dt, hazardCfg.platforms);
+    }
+
+    if (this.isWaveMode()) {
+      this.updateHordeSpawns(dt);
+      for (const mob of this.enemies) {
+        if (mob.state !== 'death') {
+          this.runModularAI(mob, this.p1, dt, DIFFICULTY_TUNING[this.config.difficulty].aiThinkScale);
+        }
+      }
+    } else if (this.isDuelMode() && this.enemies[0]) {
+      if (this.config.mode === 'fight' && this.config.opponentType === 'p2') {
+        this.applyPlayerControls(this.enemies[0], this.p2Input, this.p2CoyoteTimer > 0, dt);
+        this.decayBuffer(this.p2Input, rawDt);
+      } else {
+        this.runModularAI(
+          this.enemies[0],
+          this.p1,
+          dt,
+          DIFFICULTY_TUNING[this.config.difficulty].aiThinkScale
+        );
+      }
+    } else if (this.config.mode === 'training' && this.enemies[0]) {
+      const dummy = this.enemies[0];
+      if (dummy.dummyRegenTimer && dummy.dummyRegenTimer > 0) {
+        dummy.dummyRegenTimer -= dt;
+        if (dummy.dummyRegenTimer <= 0 && dummy.hp < dummy.maxHp) {
+          dummy.hp = dummy.maxHp;
+          dummy.trailHp = dummy.maxHp;
+        }
+      }
+      if (this.trainingDummyAttacking) {
+        this.runModularAI(dummy, this.p1, dt, 1.25);
+      } else {
+        dummy.facing = this.p1.x >= dummy.x ? 1 : -1;
+        dummy.vx *= 0.78;
+        if (dummy.hitstunFrames <= 0 && dummy.y === 0) {
+          this.setActorState(dummy, 'idle');
+        }
+      }
+    }
+
+    this.updateActor(this.p1, dt, hazardCfg.platforms);
+    for (const enemy of this.enemies) {
+      this.updateActor(enemy, dt, hazardCfg.platforms);
+    }
+
+    if (this.isWaveMode()) {
+      this.enemies = this.enemies.filter((e) => !(e.state === 'death' && e.deathHoldTimer <= 0));
+    }
+
+    this.vfx.update(
+      dt,
+      ARENA_HALF_WIDTH,
+      this.p1,
+      (team) => (team === 'p1' ? this.enemies : [this.p1, ...this.allies]),
+      (payload: VfxHitPayload) => {
+        const attacker = this.findActorByUid(payload.ownerUid);
+        const moveClass =
+          attacker &&
+          (attacker.state === 'special1' ||
+            attacker.state === 'special2' ||
+            attacker.state === 'special3')
+            ? attacker.state
+            : 'special1';
+        this.applyDamageImpact(
+          attacker,
+          payload.target,
+          payload.damage,
+          payload.kbX,
+          payload.kbY,
+          payload.hitstunFrames,
+          moveClass,
+          payload.color,
+          false,
+          Boolean(payload.armorBreak),
+          payload.onHitStatus
+        );
+      },
+      (drop) => {
+        if (drop.kind === 'health_heart') {
+          this.p1.hp = Math.min(this.p1.maxHp, this.p1.hp + drop.value);
+          this.p1.trailHp = Math.max(this.p1.trailHp, this.p1.hp);
+          this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, `+${drop.value} HP`, '#FF4E78');
+        } else if (drop.kind === 'energy_orb') {
+          this.p1.energy = Math.min(this.p1.maxEnergy, this.p1.energy + drop.value);
+          this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, `+${drop.value} EN`, '#FFD166');
+        } else if (drop.kind === 'star') {
+          this.p1Score += drop.value;
+          this.p1.specialCooldowns = this.p1.specialCooldowns.map((cd) => cd * 0.5) as [number, number, number];
+          this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, 'CD -50%!', '#FFE047');
+        } else if (drop.kind === 'rage') {
+          this.p1.energy = Math.min(this.p1.maxEnergy, this.p1.energy + drop.value);
+          this.applyStatus(this.p1, 'superArmor', 2.4);
+          this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, 'FÚRIA!', '#FF5A1F');
+        } else {
+          this.p1.guardGauge = this.p1.guardMax;
+          this.applyStatus(this.p1, 'superArmor', 3.0);
+          this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, 'ESCUDO!', '#54FFE8');
+        }
+        this.p1Score += 150;
+        soundEngine.playLootPickup(drop.kind);
+      },
+      (crystal) => this.handleCrystalBreak(crystal)
+    );
+
+    this.decayAfterimages(dt);
+    if (this.screenSmokeTimer > 0) {
+      this.screenSmokeTimer = Math.max(0, this.screenSmokeTimer - dt);
+    }
+
+    // Câmera Dinâmica (Zoom IN cinematográfico em Ultimates/SlowMo/Carga + Zoom OUT em 1v1 afastado!)
+    const targetCamX =
+      (this.isDuelMode() || this.config.mode === 'training') && this.enemies[0]
+        ? (this.p1.x + this.enemies[0].x) * 0.5
+        : this.p1.x;
+    const clampedCam = Math.max(
+      -(ARENA_HALF_WIDTH - LOGICAL_WIDTH * 0.48),
+      Math.min(ARENA_HALF_WIDTH - LOGICAL_WIDTH * 0.48, targetCamX)
+    );
+    this.cameraX += (clampedCam - this.cameraX) * Math.min(1, dt * 7.5);
+
+    let targetZoom = 1.0;
+    if (this.superFlashFrames > 0 || this.slowMoTimer > 0) {
+      targetZoom = 1.15;
+    } else if (this.p1.state === 'heavy' || this.p1.state === 'special3') {
+      targetZoom = 1.09;
+    } else if (this.isDuelMode() && this.enemies[0]) {
+      const sep = Math.abs(this.p1.x - this.enemies[0].x);
+      if (sep > 260) {
+        targetZoom = Math.max(0.86, 1 - ((sep - 260) / 360) * 0.14);
+      }
+    }
+    this.cameraZoom += (targetZoom - this.cameraZoom) * Math.min(1, dt * 6.0);
+
+    this.checkOutcome();
+
+    this.hudEmitAccum += rawDt;
+    if (this.hudEmitAccum >= 0.05) {
+      this.hudEmitAccum = 0;
+      this.emitSnapshot();
+    }
+  }
+
+  private handleCrystalBreak(crystal: StageCrystal): void {
+    soundEngine.playCrystalBreak(this.getSpatialPan(crystal.x));
+    if (crystal.reward === 'heal') {
+      this.vfx.spawnLootDrop(crystal.x, 'health_heart');
+      this.vfx.spawnDamageNumber(crystal.x, -42, 'CRISTAL CURA!', '#FF4E78');
+    } else {
+      this.p1.dashCooldown *= 0.4;
+      for (let i = 0; i < 3; i++) {
+        this.p1.specialCooldowns[i] *= 0.5;
+      }
+      this.p1.energy = Math.min(this.p1.maxEnergy, this.p1.energy + 35);
+      this.vfx.spawnDamageNumber(crystal.x, -42, '-50% RECARGA!', '#54FFE8');
+    }
+  }
+
+  private isActorGrounded(actor: FighterActor, platforms: StagePlatform[]): boolean {
+    if (actor.y === 0) return true;
+    for (const pl of platforms) {
+      if (Math.abs(actor.y - pl.y) <= 2 && Math.abs(actor.x - pl.x) <= pl.width * 0.5 + 14) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private findActorByUid(uid: string): FighterActor | null {
+    if (this.p1.uid === uid) return this.p1;
+    const ally = this.allies.find((a) => a.uid === uid);
+    if (ally) return ally;
+    return this.enemies.find((e) => e.uid === uid) ?? null;
+  }
+
+  private runModularAI(
+    actor: FighterActor,
+    target: FighterActor,
+    dt: number,
+    thinkScale: number
+  ): void {
+    const incomingThreat =
+      this.vfx.projectiles.some((p) => p.team !== actor.team && Math.abs(p.x - actor.x) < 115) ||
+      (target.state.startsWith('special') && Math.abs(target.x - actor.x) < 175);
+
+    evaluateModularAI({
+      actor,
+      target,
+      dt,
+      thinkScale,
+      incomingThreat,
+      isHordeMode: this.config.mode === 'horde',
+      onStartDash: (a, dir) => this.startDash(a, dir),
+      onStartAttack: (a) => this.startBasicAttack(a),
+      onStartThrow: (a) => this.startThrow(a),
+      onAirTech: (a) => this.performAirTech(a, -a.facing),
+      onStartSpecial: (a, idx) => this.tryStartSpecial(a, idx),
+      onSetState: (a, st) => this.setActorState(a, st),
+      onBossPhaseChange: (boss, newPhase) => {
+        this.applyStatus(boss, 'superArmor', 2.4);
+        boss.specialCooldowns = [0, 0, 0];
+        this.zoomPunch = 0.05;
+        this.triggerScreenShake(10, 4);
+        this.vfx.spawnBurst(boss.x, boss.y - 36, '#FF3D00', '#FFD166', 24);
+        this.bossIntroTimer = 1.1;
+        this.bossIntroTitle =
+          newPhase === 2 ? '⚠ FASE 2 · FÚRIA VULCÂNICA!' : '⚠ FASE 3 · COLAPSO OBSIDIANA!';
+        soundEngine.playBossPhase();
+      },
+    });
+  }
+
+  /**
+   * Inicia um Agarrão (Throw) de curto alcance com startup rápido (5f) e janela de Throw Tech (7f).
+   */
+  private startThrow(actor: FighterActor): void {
+    if (
+      actor.state === 'death' ||
+      actor.y < -4 ||
+      actor.throwCooldown > 0 ||
+      actor.throwStartupFrames > 0 ||
+      actor.throwWhiffFrames > 0 ||
+      actor.guardCrushFrames > 0
+    ) {
+      return;
+    }
+
+    actor.isBlocking = false;
+    actor.chargeTime = 0;
+    actor.throwStartupFrames = THROW_STARTUP_FRAMES;
+    actor.throwTechWindowFrames = THROW_TECH_WINDOW_FRAMES;
+    actor.throwCooldown = 0.58;
+    actor.vx = actor.facing * 92;
+    this.setActorState(actor, 'attack', true);
+    soundEngine.playDash(this.getSpatialPan(actor.x));
+  }
+
+  /**
+   * Resolve o Agarrão no fim do startup:
+   * - Se ambos apertarem Throw dentro da janela de 7 frames -> THROW TECH (empurrão neutro sem dano!)
+   * - Se conectar no alcance curto -> ignora/quebra Defesa Ativa, dano fixo moderado + knockdown!
+   * - Se errar -> recuperação de Whiff vulnerável (18 frames)!
+   */
+  private resolveThrowAttempt(attacker: FighterActor): void {
+    const targets = attacker.team === 'p1' ? this.enemies : [this.p1, ...this.allies];
+    let grabbed: FighterActor | null = null;
+    let bestDist = Number.MAX_SAFE_INTEGER;
+
+    for (const t of targets) {
+      if (t.state === 'death' || t.invulnFrames > 0 || Math.abs(t.y) > 20) continue;
+      const dx = (t.x - attacker.x) * attacker.facing;
+      if (dx >= -14 && dx <= THROW_RANGE && Math.abs(dx) < bestDist) {
+        bestDist = Math.abs(dx);
+        grabbed = t;
+      }
+    }
+
+    if (!grabbed) {
+      // WHIFF: errou o agarrão, entra em recuperação vulnerável!
+      attacker.throwWhiffFrames = THROW_WHIFF_FRAMES;
+      attacker.vx = attacker.facing * 24;
+      this.vfx.spawnDamageNumber(attacker.x, attacker.y - 54, 'WHIFF!', '#9B94B8');
+      return;
+    }
+
+    // 1. THROW TECH (ambos pressionaram Agarrão na janela de 7 frames!)
+    if (grabbed.throwTechWindowFrames > 0 || grabbed.throwStartupFrames > 0) {
+      attacker.throwTechWindowFrames = 0;
+      attacker.throwStartupFrames = 0;
+      grabbed.throwTechWindowFrames = 0;
+      grabbed.throwStartupFrames = 0;
+
+      const pushDir: 1 | -1 = grabbed.x >= attacker.x ? 1 : -1;
+      attacker.vx = -pushDir * 165;
+      grabbed.vx = pushDir * 165;
+      attacker.invulnFrames = 8;
+      grabbed.invulnFrames = 8;
+      this.setActorState(attacker, 'idle', true);
+      this.setActorState(grabbed, 'idle', true);
+
+      const midX = Math.round((attacker.x + grabbed.x) * 0.5);
+      const midY = Math.round(attacker.y - 34);
+      this.hitstopFrames = 5;
+      this.triggerScreenShake(5, 2);
+      this.vfx.spawnHitspark(midX, midY, pushDir, '#54FFE8', '#FFFFFF', true);
+      this.vfx.spawnDirectionalSparks(midX, midY, pushDir, '#54FFE8', '#FFFFFF', 10);
+      this.vfx.spawnDirectionalSparks(midX, midY, (-pushDir) as 1 | -1, '#54FFE8', '#FFFFFF', 10);
+      this.vfx.spawnDamageNumber(midX, midY - 38, 'THROW TECH!', '#54FFE8');
+      soundEngine.playParry(this.getSpatialPan(midX));
+      inputManager.rumble('parry', 0);
+      return;
+    }
+
+    // 2. AGARRÃO CONECTADO! Ignora e quebra a Defesa Ativa + dano fixo moderado + Knockdown!
+    grabbed.isBlocking = false;
+    grabbed.parryWindowFrames = 0;
+    grabbed.consecutiveBlockTime = 0;
+
+    const throwDmg = this.isDuelMode() ? 95 : Math.round(115 * this.p1DamageBonus);
+    const dir = attacker.facing;
+    grabbed.hp = grabbed.isTrainingDummy
+      ? Math.max(1, grabbed.hp - throwDmg)
+      : Math.max(0, grabbed.hp - throwDmg);
+    if (grabbed.isTrainingDummy) {
+      grabbed.dummyRegenTimer = 2.2;
+      this.trainingLastHit = throwDmg;
+      this.trainingComboDamage += throwDmg;
+      this.trainingTotalDamage += throwDmg;
+    }
+
+    grabbed.hitFlashFrames = 2;
+    grabbed.chargeTime = 0;
+    grabbed.chargeMaxNotified = false;
+    grabbed.vx = dir * 185;
+    grabbed.vy = -148;
+    grabbed.hitstunFrames = 18;
+    grabbed.airTechReady = true;
+    this.setActorState(grabbed, 'hit', true);
+
+    attacker.energy = Math.min(attacker.maxEnergy, attacker.energy + 16);
+    if (attacker.team === 'p1') {
+      this.p1Combo += 1;
+      this.p1MaxCombo = Math.max(this.p1MaxCombo, this.p1Combo);
+      this.p1ComboTimer = 2.1;
+      this.p1Score += throwDmg * 2;
+      saveManager.recordCombo(this.p1.characterId, this.p1MaxCombo);
+      this.config.onCombatMilestone?.('throw_or_special');
+    } else {
+      this.p2Combo += 1;
+      this.p2ComboTimer = 2.0;
+    }
+
+    this.hitstopFrames = 5;
+    this.triggerScreenShake(7, 4);
+    this.vfx.spawnHitspark(grabbed.x, grabbed.y - 32, dir, '#FF3864', '#FFD966', true, 'heavy');
+    this.vfx.spawnDirectionalSparks(grabbed.x, grabbed.y - 32, dir, '#FF3864', '#FFD966', 12);
+    this.vfx.spawnGroundDecal(grabbed.x, 'crack', 22, '#FF3864');
+    this.vfx.spawnDamageNumber(grabbed.x, grabbed.y - 68, `AGARRÃO! -${throwDmg}`, '#FF70C2');
+    soundEngine.playHit('lava', true, Math.max(2, this.p1Combo), true, this.getSpatialPan(grabbed.x));
+    inputManager.rumble('heavy', attacker.team === 'p2' ? 1 : 0);
+
+    if (grabbed.hp <= 0 && !grabbed.isTrainingDummy) {
+      this.handleActorDeath(grabbed, dir * 165);
+    }
+  }
+
+  /**
+   * Air Tech / Recuperação Aérea:
+   * Giro rápido no ar com clarão branco e 10 frames de invulnerabilidade, evitando combos aéreos infinitos!
+   */
+  private performAirTech(actor: FighterActor, moveDir: number): void {
+    actor.hitstunFrames = 0;
+    actor.hitstunChainCount = 0;
+    actor.invulnFrames = AIR_TECH_INVULN_FRAMES;
+    actor.airTechSpinFrames = 12;
+    actor.airTechReady = false;
+    actor.airTechCooldown = 0.45;
+    actor.isBlocking = false;
+    actor.chargeTime = 0;
+
+    const dir = moveDir < -0.15 ? -1 : moveDir > 0.15 ? 1 : -actor.facing;
+    actor.vx = dir * 115;
+    actor.vy = -128;
+    this.setActorState(actor, 'jump', true);
+    this.pushAfterimage(actor, '#FFFFFF');
+
+    this.vfx.spawnHitspark(actor.x, actor.y - 28, actor.facing, '#FFFFFF', '#7CF9FF', false);
+    this.vfx.spawnBurst(Math.round(actor.x), Math.round(actor.y - 28), '#FFFFFF', '#7CF9FF', 10);
+    this.vfx.spawnDamageNumber(actor.x, actor.y - 62, 'AIR TECH!', '#FFFFFF');
+    soundEngine.playDash(this.getSpatialPan(actor.x));
+  }
+
+  private hasCloseGroundedOpponent(actor: FighterActor): boolean {
+    const targets = actor.team === 'p1' ? this.enemies : [this.p1, ...this.allies];
+    for (const t of targets) {
+      if (t.state === 'death' || Math.abs(t.y) > 20) continue;
+      const dx = (t.x - actor.x) * actor.facing;
+      if (dx >= -10 && dx <= THROW_RANGE) return true;
+    }
+    return false;
+  }
+
+  private applyPlayerControls(
+    actor: FighterActor,
+    buf: BufferedInput,
+    canCoyoteJump: boolean,
+    dt: number
+  ): void {
+    if (actor.state === 'death') {
+      actor.isBlocking = false;
+      return;
+    }
+
+    // 0A. AIR TECH (Recuperação Aérea): pressionar Pulo ou Defesa no ar após o hitstun inicial!
+    if (
+      actor.y < -8 &&
+      actor.airTechReady &&
+      actor.hitstunFrames <= 2 &&
+      actor.airTechCooldown <= 0 &&
+      actor.guardCrushFrames <= 0 &&
+      (buf.jump > 0 || buf.blockJustPressed > 0)
+    ) {
+      buf.jump = 0;
+      buf.blockJustPressed = 0;
+      this.performAirTech(actor, buf.moveX);
+      return;
+    }
+
+    if (
+      actor.hitstunFrames > 0 ||
+      actor.guardCrushFrames > 0 ||
+      actor.throwStartupFrames > 0 ||
+      actor.throwWhiffFrames > 0 ||
+      this.hasStatus(actor, 'stun')
+    ) {
+      actor.isBlocking = false;
+      return;
+    }
+
+    const spec = CHARACTERS_DB[actor.characterId];
+    const slowMult = this.getSlowMultiplier(actor);
+    const spdMult = (actor.team === 'p1' ? this.p1SpeedBonus : 1.0) * slowMult;
+
+    // 0B. Bloqueio / Defesa Ativa (segurar DEF ou S/Baixo — usa animação real `block`!)
+    const canBlock =
+      actor.state !== 'dash' &&
+      !actor.state.startsWith('special') &&
+      actor.state !== 'attack' &&
+      actor.state !== 'heavy';
+    if (buf.blockHeld && canBlock) {
+      // Descer de plataforma elevada ao apertar Baixo/DEF + Pulo!
+      if (buf.jump > 0 && actor.y < 0) {
+        buf.jump = 0;
+        actor.dropThroughTimer = 0.26;
+        actor.vy = 45;
+        actor.isBlocking = false;
+        this.setActorState(actor, 'jump', true);
+        return;
+      }
+      actor.isBlocking = true;
+      actor.vx *= 0.55;
+      actor.chargeTime = 0;
+      if (actor.y === 0) this.setActorState(actor, 'block');
+      return;
+    }
+    actor.isBlocking = false;
+    if (actor.state === 'block') {
+      this.setActorState(actor, actor.y < 0 ? 'jump' : 'idle');
+    }
+
+    // 0C. AGARRÃO / THROW dedicado (Tecla H / RT / Botão AGAR) — pode quebrar defesa ou fazer Throw Tech!
+    if (buf.throwBtn > 0 && actor.y === 0 && actor.throwCooldown <= 0) {
+      buf.throwBtn = 0;
+      this.startThrow(actor);
+      return;
+    }
+
+    // 1. DASH cancela ataque ou especial
+    if (buf.dash > 0 && actor.dashCooldown <= 0 && actor.state !== 'dash') {
+      buf.dash = 0;
+      const dir: 1 | -1 = buf.moveX < -0.1 ? -1 : buf.moveX > 0.1 ? 1 : actor.facing;
+      this.startDash(actor, dir);
+      return;
+    }
+
+    // 2. PULO cancela Dash + Coyote Time
+    if (buf.jump > 0 && canCoyoteJump && (actor.state === 'dash' || !actor.state.startsWith('special'))) {
+      buf.jump = 0;
+      actor.vy = spec.jumpVelocity;
+      this.setActorState(actor, 'jump', true);
+      soundEngine.playDash(this.getSpatialPan(actor.x));
+      return;
+    }
+
+    // 3. Especiais 1/2/3 cancelam ataque básico
+    const canSpecial = actor.state !== 'dash' && !actor.state.startsWith('special');
+    if (canSpecial) {
+      if (buf.special3 > 0 && this.tryStartSpecial(actor, 2)) {
+        buf.special3 = 0;
+        return;
+      }
+      if (buf.special2 > 0 && this.tryStartSpecial(actor, 1)) {
+        buf.special2 = 0;
+        return;
+      }
+      if (buf.special1 > 0 && this.tryStartSpecial(actor, 0)) {
+        buf.special1 = 0;
+        return;
+      }
+    }
+
+    const busy =
+      actor.state === 'attack' ||
+      actor.state === 'heavy' ||
+      actor.state === 'dash' ||
+      actor.state.startsWith('special');
+
+    // 4A. Soltar Golpe Carregado (Socão)
+    if (buf.attackReleasePending) {
+      buf.attackReleasePending = false;
+      const heldTime = actor.chargeTime;
+      actor.chargeTime = 0;
+      actor.chargePulseTimer = 0;
+      actor.chargeMaxNotified = false;
+      if (heldTime >= CHARGE_RELEASE_MIN_SEC && actor.state !== 'dash' && !actor.state.startsWith('special')) {
+        this.startChargedAttack(actor, heldTime >= CHARGE_MAX_SEC);
+        return;
+      }
+    }
+
+    // 4B. Acumular carga enquanto segura ATK
+    if (buf.attackHeld && actor.state !== 'dash' && !actor.state.startsWith('special')) {
+      actor.chargeTime = Math.min(CHARGE_MAX_SEC, actor.chargeTime + dt);
+      if (actor.chargeTime >= CHARGE_START_SEC) {
+        const ratio = Math.min(
+          1,
+          (actor.chargeTime - CHARGE_START_SEC) / (CHARGE_MAX_SEC - CHARGE_START_SEC)
+        );
+        actor.chargePulseTimer += dt;
+        if (actor.chargeTime >= CHARGE_MAX_SEC && !actor.chargeMaxNotified) {
+          actor.chargeMaxNotified = true;
+          soundEngine.playChargePulse(1, true, this.getSpatialPan(actor.x));
+          this.vfx.spawnBurst(
+            Math.round(actor.x),
+            Math.round(actor.y - 34),
+            '#FFD966',
+            '#54FFE8',
+            this.lowFxMode ? 5 : 10
+          );
+          this.vfx.spawnDamageNumber(actor.x, actor.y - 72, 'CARGA MÁX!', '#FFD966');
+        } else if (actor.chargePulseTimer >= 0.17 && actor.chargeTime < CHARGE_MAX_SEC) {
+          actor.chargePulseTimer = 0;
+          soundEngine.playChargePulse(ratio, false, this.getSpatialPan(actor.x));
+          if (!this.lowFxMode) {
+            this.vfx.spawnBurst(
+              Math.round(actor.x),
+              Math.round(actor.y - 28),
+              '#FFAE00',
+              '#FFFFFF',
+              2
+            );
+          }
+        }
+      }
+    } else if (!buf.attackHeld) {
+      actor.chargeTime = 0;
+      actor.chargePulseTimer = 0;
+      actor.chargeMaxNotified = false;
+    }
+
+    // 4C. Frente + Ataque em curta distância -> Agarrão clássico de Fighting Game!
+    const pressingForward = buf.moveX * actor.facing > 0.45;
+    if (
+      buf.attack > 0 &&
+      !busy &&
+      actor.y === 0 &&
+      pressingForward &&
+      actor.throwCooldown <= 0 &&
+      this.hasCloseGroundedOpponent(actor)
+    ) {
+      buf.attack = 0;
+      this.startThrow(actor);
+      return;
+    }
+
+    // 4D. Ataque Básico encadeável
+    if (
+      buf.attack > 0 &&
+      actor.attackCooldown <= 0 &&
+      (!busy || (actor.state === 'attack' && actor.frameIndex >= 2))
+    ) {
+      buf.attack = 0;
+      this.startBasicAttack(actor);
+      return;
+    }
+
+    if (busy) return;
+
+    const isCharging = actor.chargeTime >= CHARGE_START_SEC;
+
+    // 5. Locomoção Walk -> Run
+    if (Math.abs(buf.moveX) > 0.15) {
+      const dir: 1 | -1 = buf.moveX > 0 ? 1 : -1;
+      actor.facing = dir;
+      actor.moveHoldTime += dt;
+      const isRunning = !isCharging && actor.moveHoldTime >= WALK_TO_RUN_THRESHOLD;
+      const baseSpd = isCharging
+        ? spec.walkSpeed * 0.42
+        : isRunning
+          ? spec.runSpeed
+          : spec.walkSpeed;
+      actor.vx = dir * baseSpd * spdMult;
+      if (actor.vy === 0) {
+        this.setActorState(actor, isRunning ? 'run' : 'walk');
+      }
+    } else {
+      actor.moveHoldTime = 0;
+      actor.vx *= actor.vy !== 0 ? 0.88 : 0.65;
+      if (Math.abs(actor.vx) < 8) actor.vx = 0;
+      if (actor.vy === 0) this.setActorState(actor, 'idle');
+    }
+  }
+
+  private startDash(actor: FighterActor, dir: 1 | -1): void {
+    const spec = CHARACTERS_DB[actor.characterId];
+    const cdMult = actor.team === 'p1' ? this.p1CooldownBonus : 1.0;
+    actor.chargeTime = 0;
+    const wasAttacking = actor.state === 'attack' || actor.state === 'heavy';
+    actor.chargeMaxNotified = false;
+    actor.isBlocking = false;
+    actor.facing = dir;
+    actor.vx = dir * spec.dashSpeed * this.getSlowMultiplier(actor);
+    actor.dashTimer = spec.dashDuration;
+    actor.dashCooldown = spec.dashCooldown * cdMult;
+    actor.invulnFrames = Math.round(spec.dashDuration * 60) + 4;
+    this.setActorState(actor, 'dash', true);
+    this.pushAfterimage(actor);
+    if (actor.team === 'p1' && (wasAttacking || this.p1Combo >= 2)) {
+      this.config.onCombatMilestone?.('combo_dash');
+    }
+
+    const pan = this.getSpatialPan(actor.x);
+    const foes = actor.team === 'p1' ? this.enemies : [this.p1];
+    const meleeThreat = foes.some(
+      (f) =>
+        f.state !== 'death' &&
+        (f.state === 'attack' || f.state.startsWith('special')) &&
+        Math.abs(f.x - actor.x) <= 118
+    );
+    const projThreat = this.vfx.projectiles.some(
+      (p) => p.team !== actor.team && Math.abs(p.x - actor.x) <= 88
+    );
+
+    if (meleeThreat || projThreat) {
+      actor.energy = Math.min(actor.maxEnergy, actor.energy + 22);
+      actor.invulnFrames += 8;
+      this.slowMoTimer = Math.max(this.slowMoTimer, 0.14);
+      this.vfx.spawnBurst(Math.round(actor.x), Math.round(actor.y - 32), '#54FFE8', '#FFFFFF', 10);
+      this.vfx.spawnDamageNumber(actor.x, actor.y - 72, 'ESQUIVA PERFEITA!', '#54FFE8');
+      soundEngine.playPerfectDodge(pan);
+    } else {
+      soundEngine.playDash(pan);
+    }
+    if (!this.lowFxMode) {
+      this.vfx.spawnDust(actor.x, actor.y, actor.facing, 'dash');
+    }
+  }
+
+  private startBasicAttack(actor: FighterActor): void {
+    const spec = CHARACTERS_DB[actor.characterId];
+    actor.chargeReleaseLevel = 0;
+    actor.isBlocking = false;
+    actor.comboStep = actor.comboResetTimer > 0 ? (actor.comboStep + 1) % 3 : 0;
+    const isFinisher = actor.comboStep === 2;
+    actor.comboResetTimer = 0.62;
+    actor.attackCooldown =
+      (actor.characterId === 'neon_crab' ? 0.19 : 0.27) + (isFinisher ? 0.08 : 0);
+    actor.vx = actor.facing * (isFinisher ? 92 : 52);
+    this.setActorState(actor, 'attack', true);
+    soundEngine.playSwing(
+      spec.sizeTier !== 'minion' && actor.characterId === 'lava_knight',
+      isFinisher,
+      this.getSpatialPan(actor.x)
+    );
+  }
+
+  private startChargedAttack(actor: FighterActor, maxLevel: boolean): void {
+    const spec = CHARACTERS_DB[actor.characterId];
+    actor.chargeReleaseLevel = maxLevel ? 2 : 1;
+    actor.isBlocking = false;
+    actor.comboStep = 2;
+    actor.comboResetTimer = 0.72;
+    actor.attackCooldown = maxLevel ? 0.38 : 0.3;
+    actor.superArmorFrames = maxLevel ? 18 : 10;
+    actor.vx = actor.facing * (maxLevel ? 168 : 122);
+    this.setActorState(actor, 'heavy', true);
+    this.pushAfterimage(actor);
+    if (maxLevel) {
+      this.zoomPunch = Math.max(this.zoomPunch, 0.036);
+      this.vfx.spawnDamageNumber(actor.x, actor.y - 74, 'SOCÃO MÁXIMO!', '#FFD966');
+    } else {
+      this.vfx.spawnDamageNumber(actor.x, actor.y - 70, 'GOLPE PESADO!', '#FFAE00');
+    }
+    this.vfx.spawnChargedShockwave(
+      actor,
+      tintForPalette(spec.primaryColor, actor.palette),
+      '#FFD966',
+      maxLevel
+    );
+    soundEngine.playChargedRelease(maxLevel, this.getSpatialPan(actor.x));
+    if (actor.team === 'p1') {
+      this.config.onCombatMilestone?.('charged_hit');
+    }
+  }
+
+  private tryStartSpecial(actor: FighterActor, idx: 0 | 1 | 2): boolean {
+    if (actor.specialCooldowns[idx] > 0) return false;
+    const spec = CHARACTERS_DB[actor.characterId];
+    const move = spec.specials[idx];
+    if (this.config.mode === 'horde' && actor.team === 'p2' && !actor.isBoss) {
+      if (!actor.canUseSpecialsInHorde) return false;
+      if (actor.allowedHordeSpecials.length > 0 && !actor.allowedHordeSpecials.includes(move.id)) {
+        return false;
+      }
+    }
+    const cdMult = actor.team === 'p1' ? this.p1CooldownBonus : 1.0;
+    actor.isBlocking = false;
+    if (actor.team === 'p1') {
+      this.config.onCombatMilestone?.('throw_or_special');
+    }
+
+    const isOverdrive = actor.energy >= actor.maxEnergy;
+    actor.specialCooldowns[idx] = move.cooldown * cdMult * (isOverdrive ? 0.78 : 1.0);
+    if (isOverdrive) {
+      actor.energy = 0;
+      this.activeOverdriveCast.add(actor.uid);
+      this.zoomPunch = Math.max(this.zoomPunch, 0.045);
+      this.vfx.spawnDamageNumber(actor.x, actor.y - 72, 'OVERDRIVE!', '#FFE047');
+    } else {
+      this.activeOverdriveCast.delete(actor.uid);
+    }
+
+    // Aplica buffs de início (ex: superArmor imediata durante o cast!)
+    if (move.modules) {
+      for (const mod of move.modules) {
+        if (mod.kind === 'status_effect' && mod.target === 'self') {
+          this.applyStatus(actor, mod.effect, mod.duration, mod.power ?? 1);
+        }
+      }
+    }
+
+    if (idx === 2 || isOverdrive) {
+      this.zoomPunch = Math.max(this.zoomPunch, 0.042);
+      if (!this.lowFxMode) {
+        this.superFlashFrames = 20;
+        this.superFlashColor = isOverdrive ? '#FFE047' : move.primaryColor;
+        this.superFlashLabel = isOverdrive ? `OVERDRIVE · ${move.name}` : move.name;
+        this.superFlashX = actor.x;
+        this.hitstopFrames = Math.max(this.hitstopFrames, 7);
+        soundEngine.playSuperFlash();
+      }
+    }
+
+    if (move.invulnerable) {
+      actor.invulnFrames = 16;
+    }
+    if (move.lungeSpeed) {
+      actor.vx = actor.facing * move.lungeSpeed;
+    } else {
+      actor.vx *= 0.2;
+    }
+
+    this.setActorState(actor, move.id, true);
+    soundEngine.playSpecial(
+      actor.characterId === 'lava_knight' || actor.characterId === 'obsidian_titan'
+        ? 'lava'
+        : 'neon',
+      (idx + 1) as 1 | 2 | 3,
+      isOverdrive,
+      this.getSpatialPan(actor.x),
+      actor.characterId
+    );
+    return true;
+  }
+
+  /**
+   * Executor Modular Plug-and-Play dos SKILL_MODULES no quadro exato de disparo (`triggerFrame`)
+   */
+  private executeSkillModules(
+    actor: FighterActor,
+    move: SpecialMoveSpec,
+    effectiveDamage: number
+  ): void {
+    this.vfx.spawnSpecialVfx(actor, move, effectiveDamage);
+    if (!move.modules) return;
+
+    const targets = actor.team === 'p1' ? this.enemies : [this.p1, ...this.allies];
+
+    for (const mod of move.modules) {
+      if (mod.kind === 'melee_launcher') {
+        const dmg = Math.round(effectiveDamage * (mod.damageMult ?? 0.65));
+        for (const t of targets) {
+          if (t.state === 'death' || t.invulnFrames > 0) continue;
+          const dx = (t.x - actor.x) * actor.facing;
+          if (dx >= -24 && dx <= mod.range && Math.abs(t.y - actor.y) <= 68) {
+            this.applyDamageImpact(
+              actor,
+              t,
+              dmg,
+              actor.facing * 95,
+              mod.knockup,
+              18,
+              move.id,
+              move.primaryColor,
+              true,
+              Boolean(mod.armorBreak)
+            );
+          }
+        }
+      } else if (mod.kind === 'ground_hazard') {
+        const hx = Math.max(
+          -ARENA_HALF_WIDTH + 40,
+          Math.min(ARENA_HALF_WIDTH - 40, actor.x + actor.facing * (mod.offsetX ?? 48))
+        );
+        this.vfx.spawnGroundHazard(
+          actor.uid,
+          actor.team,
+          hx,
+          mod.hazardKind,
+          mod.radius,
+          mod.duration,
+          mod.dps,
+          mod.slowFactor ?? 1.0,
+          tintForPalette(mod.color, actor.palette),
+          tintForPalette(mod.secondaryColor, actor.palette),
+          mod.vfxSrc,
+          paletteCanvasFilter(actor.palette)
+        );
+      } else if (mod.kind === 'summon' && actor.team === 'p1' && this.allies.length < 2) {
+        const sx = Math.max(
+          -ARENA_HALF_WIDTH + 30,
+          Math.min(ARENA_HALF_WIDTH - 30, actor.x + actor.facing * mod.offsetX)
+        );
+        const summon = this.createActor(
+          `summon_${this.enemyUidCounter++}`,
+          mod.characterId,
+          'p1',
+          sx,
+          actor.facing,
+          false,
+          actor.palette
+        );
+        summon.isSummon = true;
+        summon.summonLife = mod.duration;
+        summon.aiProfile = 'rushdown';
+        summon.maxHp = 220;
+        summon.hp = 220;
+        this.allies.push(summon);
+        this.vfx.spawnBurst(sx, -24, tintForPalette(move.primaryColor, actor.palette), '#FFFFFF', 12);
+        this.vfx.spawnDamageNumber(sx, -56, 'INVOCAÇÃO!', '#FF9AE2');
+      } else if (mod.kind === 'screen_smoke') {
+        const smokeColor = tintForPalette(mod.color, actor.palette);
+        this.screenSmokeTimer = mod.duration;
+        this.screenSmokeMax = mod.duration;
+        this.screenSmokeColor = smokeColor;
+        for (const t of targets) {
+          if (t.state === 'death') continue;
+          this.applyStatus(t, 'poison', mod.duration, mod.dps);
+          this.vfx.spawnBurst(Math.round(t.x), Math.round(t.y - 28), smokeColor, '#D6FFE3', 10);
+        }
+      } else if (mod.kind === 'status_effect' && mod.target === 'enemy') {
+        for (const t of targets) {
+          if (t.state === 'death') continue;
+          this.applyStatus(t, mod.effect, mod.duration, mod.power ?? 12);
+        }
+      }
+    }
+  }
+
+  private updateActorAnimationOnly(actor: FighterActor, dt: number): void {
+    const sprites = spriteNormalizer.getCharacter(actor.characterId);
+    if (!sprites) return;
+    const sheet = sprites.sheets[actor.state];
+    if (!sheet || sheet.frames.length === 0) return;
+
+    actor.frameTimer += dt;
+    const frameStep = 1 / Math.max(1, sheet.fps);
+    while (actor.frameTimer >= frameStep) {
+      actor.frameTimer -= frameStep;
+      if (actor.frameIndex + 1 < sheet.frames.length) {
+        actor.frameIndex += 1;
+      } else if (sheet.loop) {
+        actor.frameIndex = 0;
+      }
+    }
+  }
+
+  private updateActor(actor: FighterActor, dt: number, platforms: StagePlatform[]): void {
+    if (actor.trailHp > actor.hp) {
+      actor.trailHp = Math.max(actor.hp, actor.trailHp - actor.maxHp * 0.45 * dt);
+    } else {
+      actor.trailHp = actor.hp;
+    }
+
+    if (actor.state !== 'death') {
+      actor.energy = Math.min(actor.maxEnergy, actor.energy + 4.5 * dt);
+    }
+
+    // Status Effects (burn DoT, slow, stun, superArmor, lifesteal)
+    for (let i = actor.statuses.length - 1; i >= 0; i--) {
+      const st = actor.statuses[i];
+      st.remaining -= dt;
+      if ((st.type === 'burn' || st.type === 'poison') && actor.state !== 'death') {
+        st.tickTimer -= dt;
+        if (st.tickTimer <= 0) {
+          st.tickTimer = 0.6;
+          const dotDmg = Math.max(6, Math.round(st.power));
+          actor.hp = actor.isTrainingDummy
+            ? Math.max(1, actor.hp - dotDmg)
+            : Math.max(0, actor.hp - dotDmg);
+          this.vfx.spawnDamageNumber(
+            actor.x,
+            actor.y - 52,
+            `${st.type === 'poison' ? '☠' : '🔥'}${dotDmg}`,
+            st.type === 'poison' ? '#3BFF6F' : '#FF6E0F'
+          );
+          if (!actor.isTrainingDummy && actor.hp <= 0) {
+            this.setActorState(actor, 'death', true);
+          }
+        }
+      }
+      if (st.remaining <= 0) {
+        actor.statuses.splice(i, 1);
+      }
+    }
+
+    actor.attackCooldown = Math.max(0, actor.attackCooldown - dt);
+    actor.dashCooldown = Math.max(0, actor.dashCooldown - dt);
+    actor.blockCooldown = Math.max(0, actor.blockCooldown - dt);
+    actor.throwCooldown = Math.max(0, actor.throwCooldown - dt);
+    actor.airTechCooldown = Math.max(0, actor.airTechCooldown - dt);
+    actor.dropThroughTimer = Math.max(0, actor.dropThroughTimer - dt);
+    actor.comboResetTimer = Math.max(0, actor.comboResetTimer - dt);
+    if (actor.hitstunChainResetTimer > 0) {
+      actor.hitstunChainResetTimer -= dt;
+      if (actor.hitstunChainResetTimer <= 0) actor.hitstunChainCount = 0;
+    }
+    for (let i = 0; i < 3; i++) {
+      actor.specialCooldowns[i] = Math.max(0, actor.specialCooldowns[i] - dt);
+    }
+
+    // Rastreia bloqueio contínuo (para IA punir com Agarrão) + regeneração da Barra de Guarda
+    if (actor.isBlocking && actor.state !== 'death') {
+      actor.consecutiveBlockTime += dt;
+    } else {
+      actor.consecutiveBlockTime = Math.max(0, actor.consecutiveBlockTime - dt * 2.2);
+      if (actor.guardCrushFrames <= 0 && actor.guardGauge < actor.guardMax) {
+        if (actor.guardRegenDelay > 0) {
+          actor.guardRegenDelay = Math.max(0, actor.guardRegenDelay - dt);
+        } else {
+          actor.guardGauge = Math.min(actor.guardMax, actor.guardGauge + 18 * dt);
+        }
+      }
+    }
+
+    if (actor.hitFlashFrames > 0) actor.hitFlashFrames -= 1;
+    if (actor.invulnFrames > 0) actor.invulnFrames -= 1;
+    if (actor.superArmorFrames > 0) actor.superArmorFrames -= 1;
+    if (actor.parryWindowFrames > 0) actor.parryWindowFrames -= 1;
+    if (actor.airTechSpinFrames > 0) actor.airTechSpinFrames -= 1;
+    if (actor.throwTechWindowFrames > 0) actor.throwTechWindowFrames -= 1;
+    if (actor.throwWhiffFrames > 0) {
+      actor.throwWhiffFrames -= 1;
+      actor.vx *= 0.82;
+      if (actor.throwWhiffFrames === 0 && actor.state === 'attack') {
+        this.setActorState(actor, actor.y < 0 ? 'jump' : 'idle');
+      }
+    }
+    if (actor.throwStartupFrames > 0) {
+      actor.throwStartupFrames -= 1;
+      actor.stateTriggerFired = true; // Garante que o Agarrão não dispare hitbox melee comum
+      if (actor.throwStartupFrames === 0 && actor.state !== 'death') {
+        this.resolveThrowAttempt(actor);
+      }
+    }
+    if (actor.guardCrushFrames > 0) {
+      actor.guardCrushFrames -= 1;
+      if (actor.guardCrushFrames === 0) {
+        // Regenera integralmente a barra de guarda ao sair do atordoamento de Guard Crush!
+        actor.guardGauge = actor.guardMax;
+        actor.guardRegenDelay = 0;
+        if (actor.state === 'hit') {
+          this.setActorState(actor, actor.y < 0 ? 'jump' : 'idle');
+        }
+      }
+    }
+    if (actor.parryCounterFrames && actor.parryCounterFrames > 0) {
+      actor.parryCounterFrames -= 1;
+      if (actor.parryCounterFrames % 4 === 0) {
+        this.pushAfterimage(actor, '#54FFE8');
+      }
+    }
+
+    if (actor.hitstunFrames > 0) {
+      actor.hitstunFrames -= 1;
+      actor.vx *= 0.85;
+      if (actor.hitstunFrames === 0 && actor.guardCrushFrames <= 0 && actor.state === 'hit') {
+        this.setActorState(actor, actor.y < 0 ? 'jump' : 'idle');
+      }
+    }
+
+    if (actor.state === 'dash') {
+      actor.dashTimer -= dt;
+      actor.afterimageCounter += 1;
+      if (actor.afterimageCounter % 2 === 0) this.pushAfterimage(actor);
+      if (actor.dashTimer <= 0) {
+        actor.vx *= 0.35;
+        this.setActorState(actor, actor.y < 0 ? 'jump' : 'idle');
+      }
+    } else if (actor.state === 'run' || actor.state === 'walk') {
+      if (actor.state === 'run') {
+        actor.afterimageCounter += 1;
+        if (actor.afterimageCounter % 6 === 0) this.pushAfterimage(actor);
+      }
+      if (actor.team === 'p1') {
+        this.footstepTimer -= dt;
+        if (this.footstepTimer <= 0) {
+          this.footstepTimer = actor.state === 'run' ? 0.21 : 0.34;
+          const isHeavy = CHARACTERS_DB[actor.characterId].sizeTier === 'boss' || actor.characterId === 'lava_knight';
+          soundEngine.playFootstep(isHeavy, this.getSpatialPan(actor.x));
+        }
+      }
+    } else if (
+      actor.state === 'attack' ||
+      actor.state === 'heavy' ||
+      actor.state.startsWith('special')
+    ) {
+      actor.vx *= 0.88;
+      if (actor.state === 'heavy') {
+        actor.afterimageCounter += 1;
+        if (actor.afterimageCounter % 3 === 0) this.pushAfterimage(actor, '#FFB830');
+      }
+    }
+
+    // Rastro dourado/âmbar durante carregamento ou janela ativa de Super Armor (Golpe Carregado)
+    if (
+      (actor.chargeTime >= CHARGE_START_SEC || actor.superArmorFrames > 0) &&
+      actor.state !== 'death'
+    ) {
+      actor.afterimageCounter += 1;
+      const armorPulse = actor.chargeTime >= CHARGE_MAX_SEC || actor.superArmorFrames > 0;
+      if (actor.afterimageCounter % (armorPulse ? 3 : 5) === 0) {
+        this.pushAfterimage(actor, armorPulse ? '#FFD966' : '#FFB830');
+      }
+    }
+
+    const sprites = spriteNormalizer.getCharacter(actor.characterId);
+    const sheet = sprites?.sheets[actor.state];
+    const totalFrames = sheet?.frames.length ?? 4;
+    const fps = sheet?.fps ?? CHARACTERS_DB[actor.characterId].sheets[actor.state].fps;
+    const loop = sheet?.loop ?? CHARACTERS_DB[actor.characterId].sheets[actor.state].loop;
+    const triggerFrame =
+      sheet?.triggerFrame ??
+      CHARACTERS_DB[actor.characterId].sheets[actor.state].triggerFrame ??
+      2;
+
+    actor.frameTimer += dt;
+    const stepSec = 1 / Math.max(1, fps);
+    while (actor.frameTimer >= stepSec) {
+      actor.frameTimer -= stepSec;
+      if (actor.state === 'block' && actor.isBlocking) {
+        if (actor.frameIndex >= 2) {
+          actor.frameIndex = Math.min(totalFrames - 1, actor.frameIndex + 1);
+        } else {
+          actor.frameIndex = Math.min(1, totalFrames - 1);
+        }
+      } else if (actor.frameIndex + 1 < totalFrames) {
+        actor.frameIndex += 1;
+      } else if (loop) {
+        actor.frameIndex = 0;
+      } else if (actor.state === 'death') {
+        actor.deathHoldTimer -= stepSec;
+      } else if (actor.state !== 'jump' && actor.state !== 'hit' && actor.state !== 'block') {
+        this.setActorState(actor, actor.y < 0 ? 'jump' : 'idle');
+      }
+    }
+
+    if (!actor.stateTriggerFired && actor.frameIndex >= triggerFrame) {
+      if (actor.state === 'attack' || actor.state === 'heavy') {
+        actor.stateTriggerFired = true;
+        this.executeMeleeAttack(actor);
+      } else if (
+        actor.state === 'special1' ||
+        actor.state === 'special2' ||
+        actor.state === 'special3'
+      ) {
+        actor.stateTriggerFired = true;
+        const idx = actor.state === 'special1' ? 0 : actor.state === 'special2' ? 1 : 2;
+        const move = CHARACTERS_DB[actor.characterId].specials[idx];
+        const isOd = this.activeOverdriveCast.has(actor.uid);
+        this.activeOverdriveCast.delete(actor.uid);
+        const dmgMult =
+          actor.team === 'p1'
+            ? this.p1DamageBonus * (isOd ? 1.28 : 1.0)
+            : DIFFICULTY_TUNING[this.config.difficulty].enemyDmgMult;
+        this.executeSkillModules(actor, move, Math.round(move.damage * dmgMult));
+        this.triggerScreenShake(idx === 2 ? 10 : 6, idx === 2 ? 4 : 2);
+      }
+    }
+
+    const prevY = actor.y;
+    actor.x += actor.vx * dt;
+
+    // Física vertical com suporte a Plataformas Elevadas One-Way (STAGE_HAZARDS!)
+    const standingOnPlatform =
+      actor.dropThroughTimer <= 0 &&
+      platforms.some(
+        (pl) => Math.abs(actor.y - pl.y) <= 2 && Math.abs(actor.x - pl.x) <= pl.width * 0.5 + 14
+      );
+
+    if (actor.y < 0 || actor.vy < 0 || (!standingOnPlatform && actor.y < 0)) {
+      if (!standingOnPlatform || actor.vy < 0) {
+        actor.vy += GRAVITY * dt;
+        actor.y += actor.vy * dt;
+      }
+      // Pouso One-Way: atravessável ao subir (vy < 0), pousa somente na descida (vy >= 0 e prevY <= pl.y + 10)
+      if (actor.vy >= 0 && actor.dropThroughTimer <= 0) {
+        for (const pl of platforms) {
+          if (
+            prevY <= pl.y + 10 &&
+            actor.y >= pl.y &&
+            Math.abs(actor.x - pl.x) <= pl.width * 0.5 + 14
+          ) {
+            actor.y = pl.y;
+            actor.vy = 0;
+            actor.airTechReady = false;
+            if (prevY < pl.y - 6 && !this.lowFxMode) {
+              this.vfx.spawnDust(actor.x, pl.y, actor.facing, 'land');
+            }
+            if (actor.state === 'jump') this.setActorState(actor, 'idle');
+            break;
+          }
+        }
+      }
+      if (actor.y >= 0) {
+        actor.y = 0;
+        actor.vy = 0;
+        actor.airTechReady = false;
+        if (prevY < -6) {
+          const isHeavy = CHARACTERS_DB[actor.characterId].sizeTier === 'boss' || actor.characterId === 'lava_knight';
+          soundEngine.playLand(isHeavy, this.getSpatialPan(actor.x));
+          if (!this.lowFxMode) {
+            this.vfx.spawnDust(actor.x, 0, actor.facing, 'land');
+            this.vfx.spawnBurst(Math.round(actor.x), -2, '#A89BC4', '#E6DCF8', isHeavy ? 7 : 4);
+          }
+        }
+        if (actor.state === 'jump') this.setActorState(actor, 'idle');
+      }
+    }
+    actor.x = Math.max(-ARENA_HALF_WIDTH, Math.min(ARENA_HALF_WIDTH, actor.x));
+  }
+
+  private executeMeleeAttack(attacker: FighterActor): void {
+    const spec = CHARACTERS_DB[attacker.characterId];
+    const targets = attacker.team === 'p1' ? this.enemies : [this.p1, ...this.allies];
+    const chargeLvl = attacker.chargeReleaseLevel;
+    attacker.chargeReleaseLevel = 0;
+
+    const isFinisher = chargeLvl > 0 || attacker.comboStep === 2;
+    const comboMult =
+      chargeLvl === 2
+        ? 2.55
+        : chargeLvl === 1
+          ? 1.78
+          : isFinisher
+            ? 1.45
+            : attacker.comboStep === 1
+              ? 1.14
+              : 1.0;
+    const dmgBonus =
+      attacker.team === 'p1'
+        ? this.p1DamageBonus
+        : this.isWaveMode()
+          ? DIFFICULTY_TUNING[this.config.difficulty].enemyDmgMult
+          : 1.0;
+    const rawDamage = Math.round(spec.attackDamage * comboMult * dmgBonus);
+    const reach =
+      spec.attackRange +
+      (chargeLvl === 2 ? 26 : chargeLvl === 1 ? 16 : isFinisher ? 10 : 0);
+
+    // Golpes corpo-a-corpo também quebram cristais da arena!
+    if (attacker.team === 'p1') {
+      this.vfx.damageCrystalsAt(attacker.x, reach, attacker.facing, rawDamage, (c) =>
+        this.handleCrystalBreak(c)
+      );
+    }
+
+    for (const target of targets) {
+      if (target.state === 'death' || target.invulnFrames > 0) continue;
+      const dx = (target.x - attacker.x) * attacker.facing;
+      const dy = Math.abs(target.y - attacker.y);
+      if (dx >= -16 && dx <= reach && dy <= 58) {
+        this.applyDamageImpact(
+          attacker,
+          target,
+          rawDamage,
+          spec.attackKnockback *
+            (chargeLvl === 2 ? 1.85 : chargeLvl === 1 ? 1.5 : isFinisher ? 1.45 : 1.0) *
+            attacker.facing,
+          chargeLvl === 2 ? -148 : chargeLvl === 1 ? -112 : isFinisher ? -96 : -36,
+          chargeLvl === 2 ? 22 : chargeLvl === 1 ? 17 : isFinisher ? 16 : 11,
+          chargeLvl === 2 ? 'special2' : 'attack',
+          chargeLvl > 0 ? '#FFD966' : spec.primaryColor,
+          isFinisher,
+          chargeLvl > 0
+        );
+      }
+    }
+  }
+
+  private applyDamageImpact(
+    attacker: FighterActor | null,
+    target: FighterActor,
+    rawDamage: number,
+    rawKbX: number,
+    rawKbY: number,
+    rawHitstunFrames: number,
+    moveClass: 'attack' | 'special1' | 'special2' | 'special3',
+    accentColor: string,
+    isFinisher: boolean,
+    armorBreak = false,
+    onHitStatus?: { effect: StatusEffectType; duration: number; power?: number }
+  ): void {
+    if (target.state === 'death' || target.invulnFrames > 0) return;
+
+    // 1. PARRY PERFEITO! (Janela de 10 frames de Defesa Ativa — ZERO dreno e restaura +15 de guarda!)
+    if (target.parryWindowFrames > 0) {
+      target.parryWindowFrames = 0;
+      target.parryCounterFrames = 20;
+      target.invulnFrames = 14;
+      target.energy = Math.min(target.maxEnergy, target.energy + 26);
+      target.guardGauge = Math.min(target.guardMax, target.guardGauge + 15);
+      target.guardRegenDelay = 0;
+      this.setActorState(target, 'block', true);
+      target.frameIndex = Math.min(
+        2,
+        Math.max(0, (spriteNormalizer.getCharacter(target.characterId)?.sheets.block.frames.length ?? 1) - 1)
+      );
+      this.pushAfterimage(target, '#54FFE8');
+      this.hitstopFrames = 5;
+      this.slowMoTimer = Math.max(this.slowMoTimer, 0.14);
+      this.vfx.spawnHitspark(target.x, target.y - 34, target.facing, '#54FFE8', '#FFD966', true, 'parry');
+      this.vfx.spawnDirectionalSparks(target.x, target.y - 34, target.facing, '#54FFE8', '#FFFFFF', 10);
+      this.vfx.spawnBurst(target.x, target.y - 34, '#54FFE8', '#FFFFFF', 14);
+      this.vfx.spawnDamageNumber(target.x, target.y - 72, 'PARRY! +15', '#54FFE8');
+      soundEngine.playParry(this.getSpatialPan(target.x));
+      inputManager.rumble('parry', target.team === 'p2' ? 1 : 0);
+      if (target.team === 'p1') {
+        saveManager.recordParry();
+        this.config.onCombatMilestone?.('parry');
+      }
+      if (attacker && attacker.state !== 'death') {
+        this.applyStatus(attacker, 'stun', 0.65);
+        this.vfx.spawnDamageNumber(attacker.x, attacker.y - 64, 'ABERTO!', '#FFD966');
+      }
+      return;
+    }
+
+    const attackerId: CharacterId = attacker ? attacker.characterId : 'lava_knight';
+    const resolved = FightBalancer.resolveImpact({
+      mode: this.isWaveMode() ? 'horde' : 'fight',
+      attackerId,
+      target,
+      rawDamage,
+      rawKnockbackX: rawKbX,
+      rawKnockbackY: rawKbY,
+      rawHitstunFrames,
+      moveClass,
+    });
+
+    // 2. BLOQUEIO COMUM + BARRA DE GUARDA & GUARD CRUSH (45 frames de atordoamento ao zerar!)
+    if (target.isBlocking && !armorBreak) {
+      const chip = Math.max(4, Math.round(resolved.damage * 0.25));
+      const guardDrain = Math.max(8, Math.round(resolved.damage * 0.24));
+      target.guardGauge = Math.max(0, target.guardGauge - guardDrain);
+      target.guardRegenDelay = 1.65;
+
+      if (target.guardGauge <= 0) {
+        // GUARD CRUSH! Quebra total com estilhaço visual, 45 frames de atordoamento e recarga após recuperação!
+        target.isBlocking = false;
+        target.consecutiveBlockTime = 0;
+        target.guardCrushFrames = GUARD_CRUSH_STUN_FRAMES;
+        target.hitstunFrames = GUARD_CRUSH_STUN_FRAMES;
+        target.hitFlashFrames = 2;
+        target.vx = resolved.knockbackX * 0.52;
+        this.setActorState(target, 'hit', true);
+        this.hitstopFrames = 6;
+        this.triggerScreenShake(8, 4);
+        const crashDir: 1 | -1 = attacker ? attacker.facing : 1;
+        this.vfx.spawnHitspark(
+          target.x,
+          target.y - 34,
+          crashDir,
+          '#FF3864',
+          '#7CF9FF',
+          true,
+          'guard_crush'
+        );
+        this.vfx.spawnDirectionalSparks(target.x, target.y - 34, crashDir, '#7CF9FF', '#FF3864', 16);
+        this.vfx.spawnBurst(target.x, target.y - 34, '#FF3864', '#FFFFFF', 16);
+        this.vfx.spawnGroundDecal(target.x, 'crack', 24, '#FF3864');
+        this.vfx.spawnDamageNumber(target.x, target.y - 76, 'GUARD CRUSH!', '#FF3864');
+        soundEngine.playGuardCrush(this.getSpatialPan(target.x));
+        inputManager.rumble('guardBreak', target.team === 'p2' ? 1 : 0);
+        if (attacker?.team === 'p1') {
+          saveManager.recordGuardCrush();
+        }
+        return;
+      }
+
+      target.hp = target.isTrainingDummy ? Math.max(1, target.hp - chip) : Math.max(0, target.hp - chip);
+      target.vx = resolved.knockbackX * 0.28;
+      this.hitstopFrames = 2;
+      this.vfx.spawnBurst(target.x, target.y - 32, '#8CE7FF', '#FFFFFF', 6);
+      this.vfx.spawnDamageNumber(target.x, target.y - 62, `DEF -${chip}`, '#8CE7FF');
+      soundEngine.playBlock(this.getSpatialPan(target.x));
+      if (target.hp <= 0 && !target.isTrainingDummy) {
+        this.handleActorDeath(target, resolved.knockbackX * 0.5);
+      }
+      return;
+    } else if (target.isBlocking && armorBreak) {
+      target.isBlocking = false;
+      target.guardGauge = Math.max(0, target.guardGauge - 32);
+      target.guardRegenDelay = 1.65;
+      this.vfx.spawnDirectionalSparks(target.x, target.y - 34, attacker ? attacker.facing : 1, '#FF3864', '#FFD966', 10);
+      this.vfx.spawnDamageNumber(target.x, target.y - 72, 'QUEBRA!', '#FF3864');
+      inputManager.rumble('guardBreak', target.team === 'p2' ? 1 : 0);
+    }
+
+    target.hp = target.isTrainingDummy
+      ? Math.max(1, target.hp - resolved.damage)
+      : Math.max(0, target.hp - resolved.damage);
+    if (target.isTrainingDummy) {
+      target.dummyRegenTimer = 2.2;
+      this.trainingLastHit = resolved.damage;
+      this.trainingComboDamage += resolved.damage;
+      this.trainingTotalDamage += resolved.damage;
+    }
+
+    target.hitFlashFrames = 2;
+    target.hitstunChainCount += 1;
+    target.hitstunChainResetTimer = 1.15;
+    target.energy = Math.min(target.maxEnergy, target.energy + 8);
+
+    if (onHitStatus && target.hp > 0) {
+      this.applyStatus(target, onHitStatus.effect, onHitStatus.duration, onHitStatus.power ?? 1);
+    }
+
+    // Lifesteal buff no atacante
+    if (attacker && this.hasStatus(attacker, 'lifesteal')) {
+      const ls = attacker.statuses.find((s) => s.type === 'lifesteal');
+      const heal = Math.max(6, Math.round(resolved.damage * (ls?.power ?? 0.22)));
+      attacker.hp = Math.min(attacker.maxHp, attacker.hp + heal);
+      attacker.trailHp = Math.max(attacker.trailHp, attacker.hp);
+    }
+
+    if (resolved.triggeredBurstEscape && !target.isTrainingDummy) {
+      target.invulnFrames = FIGHT_BALANCE_RULES.burstEscapeInvulnFrames;
+      target.hitstunChainCount = 0;
+      this.vfx.spawnDamageNumber(target.x, target.y - 68, 'BREAK!', '#00FFE5');
+    }
+
+    let currentCombo = 1;
+    if (attacker) {
+      attacker.energy = Math.min(
+        attacker.maxEnergy,
+        attacker.energy + (moveClass === 'attack' ? (isFinisher ? 18 : 13) : 14)
+      );
+      if (attacker.team === 'p1') {
+        this.p1Combo += 1;
+        this.p1MaxCombo = Math.max(this.p1MaxCombo, this.p1Combo);
+        this.p1ComboTimer = 2.3;
+        this.p1Score += resolved.damage * (1 + Math.floor(this.p1Combo / 4));
+        currentCombo = this.p1Combo;
+        saveManager.recordCombo(this.p1.characterId, this.p1MaxCombo);
+        if (this.p1Combo >= 3) {
+          this.config.onCombatMilestone?.('combo_dash');
+        }
+      } else {
+        this.p2Combo += 1;
+        this.p2ComboTimer = 2.0;
+        currentCombo = this.p2Combo;
+      }
+    }
+
+    const isHeavy = isFinisher || moveClass !== 'attack';
+    const isUltimate = moveClass === 'special3';
+    this.hitstopFrames = isUltimate ? 6 : isHeavy ? 4 : 2;
+    this.triggerScreenShake(
+      isUltimate ? 8 : isHeavy ? 5 : 3,
+      isUltimate ? 5 : isHeavy ? 3 : 1
+    );
+
+    const contactX = attacker ? Math.round((attacker.x + target.x) * 0.5) : target.x;
+    const contactY = Math.round(target.y - 30);
+    const dir: 1 | -1 = attacker ? attacker.facing : 1;
+    this.vfx.spawnHitspark(
+      contactX,
+      contactY,
+      dir,
+      accentColor,
+      CHARACTERS_DB[attackerId].secondaryColor,
+      isHeavy,
+      isHeavy ? 'heavy' : 'light'
+    );
+    this.vfx.spawnDirectionalSparks(
+      contactX,
+      contactY,
+      dir,
+      accentColor,
+      CHARACTERS_DB[attackerId].secondaryColor,
+      this.lowFxMode ? 3 : isUltimate ? 14 : isHeavy ? 9 : 4
+    );
+
+    if (isHeavy || isUltimate) {
+      this.vfx.spawnGroundDecal(
+        target.x,
+        isUltimate ? 'scorch' : 'crack',
+        isUltimate ? 30 : 18,
+        accentColor
+      );
+      inputManager.rumble('heavy', attacker?.team === 'p2' ? 1 : 0);
+    }
+
+    this.vfx.spawnBurst(
+      Math.round(target.x),
+      contactY,
+      accentColor,
+      '#FFFFFF',
+      this.lowFxMode ? 4 : isUltimate ? 14 : isHeavy ? 9 : 5
+    );
+    this.vfx.spawnDamageNumber(
+      target.x,
+      target.y - 56,
+      isFinisher ? `${resolved.damage}!` : `${resolved.damage}`,
+      isFinisher ? '#FFD966' : moveClass === 'attack' ? '#FFFFFF' : '#FFE082'
+    );
+
+    soundEngine.playHit(
+      attackerId === 'lava_knight' || attackerId === 'obsidian_titan' ? 'lava' : 'neon',
+      isHeavy,
+      currentCombo,
+      isFinisher || isUltimate,
+      this.getSpatialPan(target.x)
+    );
+
+    if (target.hp <= 0 && !target.isTrainingDummy) {
+      this.handleActorDeath(target, resolved.knockbackX * 0.78);
+    } else if (target.superArmorFrames > 0 || this.hasStatus(target, 'superArmor')) {
+      this.vfx.spawnDamageNumber(target.x, target.y - 72, 'ARMADURA!', '#FFD966');
+    } else if (resolved.hitstunFrames > 0) {
+      target.chargeTime = 0;
+      target.chargeMaxNotified = false;
+      target.vx = resolved.knockbackX;
+      if (resolved.knockbackY < 0) {
+        target.vy = resolved.knockbackY;
+        if (resolved.knockbackY <= -55 || target.y < -6) {
+          target.airTechReady = true;
+        }
+      }
+      target.hitstunFrames = resolved.hitstunFrames;
+      this.setActorState(target, 'hit', true);
+    }
+  }
+
+  private handleActorDeath(target: FighterActor, kbX: number): void {
+    target.chargeTime = 0;
+    target.chargeMaxNotified = false;
+    target.isBlocking = false;
+    target.guardCrushFrames = 0;
+    this.setActorState(target, 'death', true);
+    target.vx = kbX;
+    target.vy = -135;
+    target.deathHoldTimer = 0.72;
+
+    const isDramaticKo =
+      this.isDuelMode() || target.isBoss || target.team === 'p1';
+    if (isDramaticKo) {
+      this.slowMoTimer = 0.44;
+      this.hitstopFrames = 6;
+      this.zoomPunch = 0.055;
+      this.koFlashFrames = 2;
+      this.triggerScreenShake(10, 5);
+      this.vfx.spawnGroundDecal(target.x, 'crack', 34, '#FF3864');
+      soundEngine.playKo(target.team === 'p2');
+      inputManager.rumble('ko', 0);
+    }
+
+    if (this.isWaveMode() && target.team === 'p2') {
+      this.stageManager.kills += 1;
+      this.p1Score += target.isBoss ? 2500 : 350;
+      const roll = Math.random();
+      if (target.isBoss) {
+        this.vfx.spawnLootDrop(target.x - 16, 'health_heart');
+        this.vfx.spawnLootDrop(target.x, 'star');
+        this.vfx.spawnLootDrop(target.x + 16, 'energy_orb');
+      } else if (this.p1.hp < this.p1.maxHp * 0.85 && roll < 0.32) {
+        this.vfx.spawnLootDrop(target.x, 'health_heart');
+      } else if (roll < 0.56) {
+        this.vfx.spawnLootDrop(target.x, 'energy_orb');
+      } else if (roll < 0.68) {
+        this.vfx.spawnLootDrop(target.x, 'star');
+      } else if (roll < 0.78) {
+        this.vfx.spawnLootDrop(target.x, 'rage');
+      } else if (roll < 0.86) {
+        this.vfx.spawnLootDrop(target.x, 'shield');
+      }
+    }
+  }
+
+  private triggerScreenShake(frames: number, intensityPx: number): void {
+    if (!this.screenShakeEnabled) return;
+    this.shakeFrames = Math.max(this.shakeFrames, frames);
+    this.shakeIntensity = Math.max(this.shakeIntensity, intensityPx);
+  }
+
+  private pushAfterimage(actor: FighterActor, colorOverride?: string): void {
+    const spec = CHARACTERS_DB[actor.characterId];
+    const palSpec = getPaletteSpec(actor.palette);
+    this.afterimages.push({
+      characterId: actor.characterId,
+      palette: actor.palette,
+      state: actor.state,
+      frameIndex: actor.frameIndex,
+      x: Math.round(actor.x),
+      y: Math.round(actor.y),
+      facing: actor.facing,
+      alpha: 0.72,
+      color: colorOverride ?? palSpec.afterimageOverride ?? spec.afterimageColor,
+    });
+    if (this.afterimages.length > (this.lowFxMode ? 12 : 26)) this.afterimages.shift();
+  }
+
+  private decayAfterimages(dt: number): void {
+    for (let i = this.afterimages.length - 1; i >= 0; i--) {
+      this.afterimages[i].alpha -= dt * 4.8;
+      if (this.afterimages[i].alpha <= 0) this.afterimages.splice(i, 1);
+    }
+  }
+
+  private updateHordeSpawns(dt: number): void {
+    const alive = this.enemies.filter((e) => e.state !== 'death').length;
+    const nextSpawn = this.stageManager.tickSpawn(dt, alive);
+    if (nextSpawn) {
+      const spawnX = nextSpawn.side === 'right' ? ARENA_HALF_WIDTH - 24 : -(ARENA_HALF_WIDTH - 24);
+      const facing: 1 | -1 = nextSpawn.side === 'right' ? -1 : 1;
+      const mob = this.createActor(
+        `mob_${this.enemyUidCounter++}`,
+        nextSpawn.characterId,
+        'p2',
+        spawnX,
+        facing,
+        nextSpawn.isBoss
+      );
+      this.enemies.push(mob);
+      this.vfx.spawnBurst(
+        spawnX,
+        -28,
+        CHARACTERS_DB[nextSpawn.characterId].primaryColor,
+        '#FFFFFF',
+        this.lowFxMode ? 5 : 10
+      );
+      if (nextSpawn.isBoss) {
+        this.bossIntroTimer = 1.45;
+        this.bossIntroTitle = `⚠ CHEFE · ${CHARACTERS_DB[nextSpawn.characterId].name}`;
+        this.triggerScreenShake(8, 3);
+        soundEngine.playBossIntro();
+      }
+    }
+
+    const prog = this.stageManager.checkWaveProgression(alive);
+    if (prog.advanced) {
+      if (prog.healRatio > 0 && this.p1.hp > 0) {
+        const heal = Math.round(this.p1.maxHp * prog.healRatio);
+        this.p1.hp = Math.min(this.p1.maxHp, this.p1.hp + heal);
+        this.vfx.spawnDamageNumber(this.p1.x, -66, `+${heal}`, '#FF4E78');
+      }
+      soundEngine.playWaveClear();
+      const nextTheme = this.getActiveTheme();
+      if (this.loadedHazardTheme !== nextTheme) {
+        this.setupStageHazards(nextTheme);
+      }
+      if (this.config.mode === 'horde') {
+        saveManager.recordHordeProgress(
+          this.p1Score,
+          this.stageManager.stageIndex + 1,
+          this.stageManager.waveIndex + 1
+        );
+      }
+      this.emitSnapshot();
+    }
+  }
+
+  private checkOutcome(): void {
+    if (this.config.mode === 'training') return;
+
+    // MODO FIGHT 1x1 & ARCADE: Melhor de 3 Rounds (primeiro a vencer 2 rounds ganha a luta!)
+    if (this.isDuelMode()) {
+      if (this.fightRoundPhase !== 'fighting') return;
+      const p2 = this.enemies[0];
+      if (!p2) return;
+      const p1Dead = this.p1.hp <= 0;
+      const p2Dead = p2.hp <= 0;
+      if (!p1Dead && !p2Dead) return;
+
+      this.fightRoundPhase = 'round_ko';
+      this.fightPhaseTimer = 2.05;
+      this.p1Input = createBufferedInput();
+      this.p2Input = createBufferedInput();
+      soundEngine.playAnnouncer('ko');
+
+      if (p1Dead && p2Dead) {
+        this.fightRoundPerfect = false;
+        if (this.p1RoundWins < 1) this.p1RoundWins += 1;
+        if (this.p2RoundWins < 1) this.p2RoundWins += 1;
+        this.fightBannerTitle = 'DOUBLE K.O.!';
+        this.fightBannerSubtitle = `EMPATE NO ROUND ${this.fightRoundNumber}`;
+      } else if (p2Dead) {
+        const isPerfect = this.p1.hp >= this.p1.maxHp;
+        this.fightRoundPerfect = isPerfect;
+        this.p1RoundWins += 1;
+        this.p1Score += isPerfect ? 1500 : 1000;
+        if (isPerfect) {
+          saveManager.recordPerfectRound();
+          this.fightBannerTitle = 'PERFECT!';
+          this.fightBannerSubtitle = `${CHARACTERS_DB[this.config.p1Id].name} INTACTO NO ROUND!`;
+        } else {
+          this.fightBannerTitle = 'K.O.!';
+          this.fightBannerSubtitle = `${CHARACTERS_DB[this.config.p1Id].name} VENCEU O ROUND!`;
+        }
+      } else {
+        this.fightRoundPerfect = false;
+        this.p2RoundWins += 1;
+        this.fightBannerTitle = 'K.O.!';
+        this.fightBannerSubtitle = `${CHARACTERS_DB[this.config.p2Id].name} VENCEU O ROUND!`;
+      }
+      this.emitSnapshot();
+      return;
+    }
+
+    if (this.slowMoTimer > 0.05) return;
+
+    const finalRank = computeComboRank(this.p1MaxCombo);
+    if (this.p1.hp <= 0) {
+      const rec = saveManager.recordMatchOutcome({
+        mode: this.config.mode,
+        charId: this.config.p1Id,
+        victory: false,
+        score: this.p1Score,
+        maxCombo: this.p1MaxCombo,
+        stageOneBased: this.stageManager.stageIndex + 1,
+        waveOneBased: this.stageManager.waveIndex + 1,
+        hordeCleared: false,
+      });
+      soundEngine.playCharacterVoice(this.config.p1Id, 'lose');
+      const unlockTag =
+        rec.newlyUnlockedPalettes.length > 0 ? ' ★ PALETA ESTELAR DESBLOQUEADA!' : '';
+      this.outcome = {
+        victory: false,
+        headline: this.config.mode === 'boss_rush' ? 'DERROTADO PELO CHEFE' : 'GAME OVER',
+        detail:
+          `FASE ${this.stageManager.stageIndex + 1}/${this.stageManager.totalStages} · ONDA ${this.stageManager.waveIndex + 1} · ${this.stageManager.kills} ABATES` +
+          unlockTag,
+        rank: finalRank,
+        score: this.p1Score,
+      };
+      this.emitSnapshot();
+      return;
+    }
+
+    if (this.isWaveMode() && this.stageManager.allStagesCleared) {
+      const isBossRush = this.config.mode === 'boss_rush';
+      const finalScore = this.p1Score + (isBossRush ? 7500 : 5000);
+      const rec = saveManager.recordMatchOutcome({
+        mode: this.config.mode,
+        charId: this.config.p1Id,
+        victory: true,
+        score: finalScore,
+        maxCombo: this.p1MaxCombo,
+        stageOneBased: this.stageManager.totalStages,
+        waveOneBased: this.stageManager.currentStage.waves.length,
+        hordeCleared: !isBossRush,
+        bossRushCleared: isBossRush,
+        elapsedSec: this.matchSeconds,
+      });
+      soundEngine.playAnnouncer('you_win');
+      soundEngine.playCharacterVoice(this.config.p1Id, 'win');
+      const unlockTag = rec.newlyUnlockedLote03
+        ? ' ★ LOTE 03 & PALETAS ASTRAIS DESBLOQUEADAS!'
+        : rec.newlyUnlockedPalettes.length > 0
+          ? ' ★ NOVAS PALETAS DESBLOQUEADAS!'
+          : '';
+      this.outcome = {
+        victory: true,
+        headline: isBossRush ? 'BOSS RUSH DOMINADO!' : 'HORDAS ANIQUILADAS!',
+        detail: isBossRush
+          ? `4 CHEFES VENCIDOS EM ${this.matchSeconds.toFixed(1)}s${unlockTag}`
+          : `TODAS AS ${this.stageManager.totalStages} FASES VENCIDAS · ${this.stageManager.kills} ABATES${unlockTag}`,
+        rank: finalRank,
+        score: finalScore,
+      };
+      soundEngine.playVictoryBgm();
+      this.emitSnapshot();
+    }
+  }
+
+  private emitSnapshot(): void {
+    const p1Spec = CHARACTERS_DB[this.p1.characterId];
+    const p2Actor =
+      this.isDuelMode() || this.config.mode === 'training'
+        ? this.enemies[0]
+        : undefined;
+    const stage = this.stageManager.currentStage;
+    const alive = this.enemies.filter((e) => e.state !== 'death').length;
+
+    this.config.onSnapshot({
+      mode: this.config.mode,
+      opponentType: this.config.opponentType,
+      difficulty: this.config.difficulty,
+      p1: {
+        characterId: this.p1.characterId,
+        name: p1Spec.name,
+        hp: Math.ceil(this.p1.hp),
+        trailHp: Math.ceil(this.p1.trailHp),
+        maxHp: this.p1.maxHp,
+        energy: Math.round(this.p1.energy),
+        maxEnergy: this.p1.maxEnergy,
+        guardGauge: Math.round(this.p1.guardGauge),
+        guardMax: this.p1.guardMax,
+        guardCrushed: this.p1.guardCrushFrames > 0,
+        overdriveReady: this.p1.energy >= this.p1.maxEnergy,
+        chargeRatio:
+          this.p1.chargeTime >= CHARGE_START_SEC
+            ? Math.min(
+                1,
+                (this.p1.chargeTime - CHARGE_START_SEC) / (CHARGE_MAX_SEC - CHARGE_START_SEC)
+              )
+            : 0,
+        blocking: this.p1.isBlocking,
+        dashCd: this.p1.dashCooldown,
+        dashMaxCd: p1Spec.dashCooldown * this.p1CooldownBonus,
+        specialCds: [...this.p1.specialCooldowns] as [number, number, number],
+        specialMaxCds: [
+          p1Spec.specials[0].cooldown * this.p1CooldownBonus,
+          p1Spec.specials[1].cooldown * this.p1CooldownBonus,
+          p1Spec.specials[2].cooldown * this.p1CooldownBonus,
+        ],
+        comboCount: this.p1Combo,
+        comboRank: computeComboRank(this.p1Combo),
+        score: this.p1Score,
+      },
+      p2: p2Actor
+        ? {
+            characterId: p2Actor.characterId,
+            name: p2Actor.isTrainingDummy
+              ? 'BONECO DE TESTES'
+              : CHARACTERS_DB[p2Actor.characterId].name,
+            hp: Math.ceil(p2Actor.hp),
+            trailHp: Math.ceil(p2Actor.trailHp),
+            maxHp: p2Actor.maxHp,
+            energy: Math.round(p2Actor.energy),
+            maxEnergy: p2Actor.maxEnergy,
+            guardGauge: Math.round(p2Actor.guardGauge),
+            guardMax: p2Actor.guardMax,
+            guardCrushed: p2Actor.guardCrushFrames > 0,
+            comboCount: this.p2Combo,
+          }
+        : undefined,
+      fight:
+        this.isDuelMode()
+          ? {
+              roundNumber: this.fightRoundNumber,
+              maxRounds: 3,
+              p1Wins: this.p1RoundWins,
+              p2Wins: this.p2RoundWins,
+              phase: this.fightRoundPhase,
+              bannerTitle: this.fightBannerTitle,
+              bannerSubtitle: this.fightBannerSubtitle,
+              bannerTimer: this.fightPhaseTimer,
+              perfectRound: this.fightRoundPerfect,
+            }
+          : undefined,
+      horde: {
+        stageIndex: this.stageManager.stageIndex,
+        stageName: stage.name,
+        totalStages: this.stageManager.totalStages,
+        waveIndex: this.stageManager.waveIndex,
+        totalWaves: stage.waves.length,
+        kills: this.stageManager.kills,
+        remainingEnemies: alive + this.stageManager.remainingInQueue,
+        bannerText: this.stageManager.bannerText,
+        bannerTimer: this.stageManager.bannerTimer,
+        pendingUpgrade: this.stageManager.pendingStageUpgrade,
+        upgradeChoices: HORDE_UPGRADES,
+        isBossWave: this.stageManager.currentWaveHasBoss,
+      },
+      training:
+        this.config.mode === 'training'
+          ? {
+              lastHitDamage: this.trainingLastHit,
+              comboDamage: this.trainingComboDamage,
+              totalDamage: this.trainingTotalDamage,
+              dummyAttacking: this.trainingDummyAttacking,
+            }
+          : undefined,
+      matchSeconds: this.matchSeconds,
+      outcome: this.outcome,
+    });
+  }
+
+  private renderFrame(): void {
+    const ctx = this.ctx;
+    ctx.imageSmoothingEnabled = false;
+    ctx.save();
+
+    // Câmera dinâmica 1v1 + Zoom Punch cinematográfico
+    const totalZoom = this.cameraZoom + this.zoomPunch;
+    if (Math.abs(totalZoom - 1) > 0.002) {
+      ctx.translate(LOGICAL_WIDTH * 0.5, LOGICAL_HEIGHT * 0.58);
+      ctx.scale(totalZoom, totalZoom);
+      ctx.translate(-LOGICAL_WIDTH * 0.5, -LOGICAL_HEIGHT * 0.58);
+    }
+
+    if (this.shakeFrames > 0) {
+      const sx = Math.round((Math.random() - 0.5) * this.shakeIntensity * 2);
+      const sy = Math.round((Math.random() - 0.5) * this.shakeIntensity * 2);
+      ctx.translate(sx, sy);
+    }
+
+    const camInt = Math.round(this.cameraX);
+    const camYInt = Math.round(this.cameraY);
+    const theme = this.getActiveTheme();
+    const hazardCfg = STAGE_HAZARDS[theme];
+
+    const allActors = [...this.enemies, ...this.allies, this.p1];
+    const shadows: PixelShadowSpec[] = allActors.map((a) => ({
+      x: Math.round(a.x),
+      y: Math.round(a.y),
+      width:
+        CHARACTERS_DB[a.characterId].sizeTier === 'boss'
+          ? 44
+          : CHARACTERS_DB[a.characterId].sizeTier === 'minion'
+            ? 24
+            : 34,
+      accentColor: CHARACTERS_DB[a.characterId].primaryColor,
+    }));
+
+    const renderDt = this.paused ? 0 : this.slowMoTimer > 0 ? FIXED_DT * 0.28 : FIXED_DT;
+    this.arena.renderBackground(ctx, camInt, renderDt, theme, shadows, camYInt);
+
+    // Plataformas elevadas atravessáveis por baixo (STAGE_HAZARDS)
+    const platAccent =
+      theme === 'gothic_castle'
+        ? '#C77DFF'
+        : theme === 'gothic_jungle'
+          ? '#54FFE8'
+          : theme === 'enchanted_igapo'
+            ? '#4DFFF0'
+            : theme === 'gothic_oasis'
+              ? '#E8C47A'
+              : theme === 'crystal_cavern'
+                ? '#54FFE8'
+                : theme === 'sunset_abyss'
+                  ? '#FF7B24'
+                  : '#FFD166';
+    this.vfx.renderPlatforms(ctx, camInt, hazardCfg.platforms, platAccent, theme);
+    this.vfx.renderDecals(ctx, camInt);
+
+    if (this.superFlashFrames > 0) {
+      ctx.fillStyle = 'rgba(7, 3, 18, 0.56)';
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+      const focusX = Math.round(this.superFlashX - camInt + LOGICAL_WIDTH * 0.5);
+      const focusY = Math.round(GROUND_Y - 38);
+      const ringR = Math.round(18 + (20 - this.superFlashFrames) * 5);
+      ctx.strokeStyle = this.superFlashColor;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(focusX - ringR, focusY - ringR, ringR * 2, ringR * 2);
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.strokeRect(
+        focusX - Math.round(ringR * 0.6),
+        focusY - Math.round(ringR * 0.6),
+        Math.round(ringR * 1.2),
+        Math.round(ringR * 1.2)
+      );
+    }
+
+    for (const af of this.afterimages) {
+      this.drawPixelAfterimage(ctx, af, camInt);
+    }
+
+    for (const enemy of this.enemies) {
+      this.drawNormalizedActor(ctx, enemy, camInt);
+    }
+    for (const ally of this.allies) {
+      this.drawNormalizedActor(ctx, ally, camInt);
+    }
+    this.drawNormalizedActor(ctx, this.p1, camInt);
+
+    this.vfx.render(ctx, camInt);
+
+    // Camada dedicada de Iluminação Aditiva (`globalCompositeOperation = 'lighter'`) + reflexos no piso
+    const extraLights: AdditiveLightSource[] = [];
+    for (const a of allActors) {
+      if (a.state === 'death') continue;
+      if (a.characterId === 'lava_knight' || a.characterId === 'obsidian_titan') {
+        extraLights.push({
+          x: a.x,
+          y: a.y - 34,
+          radius: 30,
+          color: '#FF6E0F',
+          intensity: 0.24,
+          floorReflect: true,
+        });
+      } else if (a.characterId === 'soul_reaper') {
+        extraLights.push({
+          x: a.x,
+          y: a.y - 34,
+          radius: 30,
+          color: '#2EE8E8',
+          intensity: 0.24,
+          floorReflect: true,
+        });
+      } else if (a.characterId === 'neon_crab') {
+        extraLights.push({
+          x: a.x,
+          y: a.y - 26,
+          radius: 26,
+          color: '#FF2A9D',
+          intensity: 0.2,
+          floorReflect: true,
+        });
+      } else if (a.characterId === 'curupira') {
+        extraLights.push({
+          x: a.x,
+          y: a.y - 32,
+          radius: 28,
+          color: '#FF6A1A',
+          intensity: 0.22,
+          floorReflect: true,
+        });
+      } else if (a.characterId === 'musg') {
+        extraLights.push({
+          x: a.x,
+          y: a.y - 32,
+          radius: 28,
+          color: '#48FF78',
+          intensity: 0.2,
+          floorReflect: true,
+        });
+      }
+
+      if (a.parryWindowFrames > 0 || (a.parryCounterFrames ?? 0) > 0) {
+        extraLights.push({
+          x: a.x,
+          y: a.y - 34,
+          radius: 38,
+          color: '#54FFE8',
+          intensity: 0.42,
+          floorReflect: true,
+        });
+      } else if (a.chargeTime >= CHARGE_START_SEC || a.state === 'heavy') {
+        extraLights.push({
+          x: a.x,
+          y: a.y - 32,
+          radius: a.chargeTime >= CHARGE_MAX_SEC ? 40 : 30,
+          color: a.chargeTime >= CHARGE_MAX_SEC ? '#66F6FF' : '#FFB830',
+          intensity: 0.36,
+          floorReflect: true,
+        });
+      } else if (a.energy >= a.maxEnergy) {
+        extraLights.push({
+          x: a.x,
+          y: a.y - 32,
+          radius: 28,
+          color: CHARACTERS_DB[a.characterId].primaryColor,
+          intensity: 0.22,
+          floorReflect: true,
+        });
+      }
+    }
+    this.vfx.renderAdditiveLighting(ctx, camInt, extraLights, this.lowFxMode);
+
+    this.arena.renderForegroundParallax(ctx, camInt, renderDt, camYInt, this.lowFxMode);
+
+    if (this.superFlashFrames > 0 || this.bossIntroTimer > 0) {
+      const barH =
+        this.superFlashFrames > 0 ? 22 : Math.round(Math.min(18, this.bossIntroTimer * 28));
+      ctx.fillStyle = '#07040F';
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, barH);
+      ctx.fillRect(0, LOGICAL_HEIGHT - barH, LOGICAL_WIDTH, barH);
+      ctx.fillStyle = this.superFlashFrames > 0 ? this.superFlashColor : '#FF3864';
+      ctx.fillRect(0, barH, LOGICAL_WIDTH, 2);
+      ctx.fillRect(0, LOGICAL_HEIGHT - barH - 2, LOGICAL_WIDTH, 2);
+
+      const label = this.superFlashFrames > 0 ? this.superFlashLabel : this.bossIntroTitle;
+      if (label) {
+        ctx.font = 'bold 10px "Press Start 2P", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#000000';
+        ctx.fillText(label, LOGICAL_WIDTH * 0.5 + 2, 15);
+        ctx.fillStyle = this.superFlashFrames > 0 ? '#FFF2B2' : '#FF70C2';
+        ctx.fillText(label, LOGICAL_WIDTH * 0.5, 13);
+        ctx.textAlign = 'start';
+      }
+    }
+
+    if (this.screenSmokeTimer > 0) {
+      const smokeProgress = this.screenSmokeTimer / Math.max(0.1, this.screenSmokeMax);
+      const smokeAlpha = Math.min(0.62, smokeProgress * 0.78);
+      const fogImg = getOptionalImage('./sprites/curupira/curupira_fog.png');
+      ctx.save();
+      if (fogImg && fogImg.complete && fogImg.naturalWidth > 0) {
+        const scrollX = Math.round((this.matchSeconds * 54) % LOGICAL_WIDTH);
+        const swayY = Math.round(Math.sin(this.matchSeconds * 2.2) * 6);
+        ctx.globalAlpha = smokeAlpha * 0.42;
+        ctx.fillStyle = '#071B10';
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+        ctx.globalAlpha = smokeAlpha;
+        ctx.drawImage(fogImg, -scrollX, swayY, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+        ctx.drawImage(fogImg, LOGICAL_WIDTH - scrollX, swayY, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+      } else {
+        const grad = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
+        grad.addColorStop(0, '#071B10');
+        grad.addColorStop(0.5, this.screenSmokeColor);
+        grad.addColorStop(1, '#071B10');
+        ctx.globalAlpha = smokeAlpha * 0.45;
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+      }
+      ctx.restore();
+    }
+
+    if (this.koFlashFrames > 0) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    }
+
+    ctx.restore();
+
+    // Pulso de vinheta escura + leve aberração cromática nos frames iniciais de Ultimates (U) e K.O. slow-mo
+    if (!this.lowFxMode && (this.superFlashFrames > 10 || this.koFlashFrames > 0 || this.slowMoTimer > 0.2)) {
+      this.renderCinemaJuicePass(ctx);
+    }
+  }
+
+  private buildVignetteCanvas(): HTMLCanvasElement {
+    const c = document.createElement('canvas');
+    c.width = LOGICAL_WIDTH;
+    c.height = LOGICAL_HEIGHT;
+    const vctx = c.getContext('2d')!;
+    const vig = vctx.createRadialGradient(
+      LOGICAL_WIDTH * 0.5,
+      LOGICAL_HEIGHT * 0.5,
+      LOGICAL_HEIGHT * 0.28,
+      LOGICAL_WIDTH * 0.5,
+      LOGICAL_HEIGHT * 0.5,
+      LOGICAL_WIDTH * 0.62
+    );
+    vig.addColorStop(0, 'rgba(6, 3, 14, 0)');
+    vig.addColorStop(1, 'rgba(6, 3, 14, 0.58)');
+    vctx.fillStyle = vig;
+    vctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    return c;
+  }
+
+  /**
+   * Pós-processamento rápido e sem alocação (buffers pré-alocados) para Ultimates e K.O. slow-motion:
+   * separação cromática carmesim/ciano (±2..3px preservando luminância) + vinheta radial pré-rasterizada.
+   */
+  private renderCinemaJuicePass(ctx: CanvasRenderingContext2D): void {
+    this.fxScratchCtx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    this.fxScratchCtx.drawImage(this.canvas, 0, 0);
+
+    const shift = this.koFlashFrames > 0 ? 3 : 2;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.2;
+
+    // Canal carmesim (+shift px) via multiply no buffer reutilizado
+    this.fxTintCtx.globalCompositeOperation = 'source-over';
+    this.fxTintCtx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    this.fxTintCtx.drawImage(this.fxScratchCanvas, 0, 0);
+    this.fxTintCtx.globalCompositeOperation = 'multiply';
+    this.fxTintCtx.fillStyle = '#FF2A5E';
+    this.fxTintCtx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    ctx.drawImage(this.fxTintCanvas, shift, 0);
+
+    // Canal ciano (-shift px) via multiply no buffer reutilizado
+    this.fxTintCtx.globalCompositeOperation = 'source-over';
+    this.fxTintCtx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    this.fxTintCtx.drawImage(this.fxScratchCanvas, 0, 0);
+    this.fxTintCtx.globalCompositeOperation = 'multiply';
+    this.fxTintCtx.fillStyle = '#2AF0FF';
+    this.fxTintCtx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    ctx.drawImage(this.fxTintCanvas, -shift, 0);
+    this.fxTintCtx.globalCompositeOperation = 'source-over';
+
+    // Vinheta escura radial pré-rasterizada (zero createRadialGradient por frame)
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = this.koFlashFrames > 0 ? 1 : 0.88;
+    ctx.drawImage(this.vignetteCanvas, 0, 0);
+    ctx.restore();
+  }
+
+  private drawPixelAfterimage(
+    ctx: CanvasRenderingContext2D,
+    af: PixelAfterimage,
+    camInt: number
+  ): void {
+    const char = spriteNormalizer.getCharacter(af.characterId);
+    if (!char) return;
+    const sheet = char.sheets[af.state];
+    const frame = sheet.frames[af.frameIndex % sheet.frames.length];
+    const tinted = spriteNormalizer.getTintedAfterimage(
+      af.characterId,
+      af.state,
+      af.frameIndex,
+      af.color
+    );
+    if (!frame || !tinted) return;
+
+    const sx = Math.round(af.x - camInt + LOGICAL_WIDTH * 0.5);
+    const sy = Math.round(GROUND_Y + af.y);
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = Math.max(0, Math.min(0.6, af.alpha));
+    ctx.translate(sx, sy);
+    ctx.scale(af.facing, 1);
+    ctx.drawImage(tinted, -frame.anchorOffsetX, -frame.anchorOffsetY);
+    ctx.restore();
+  }
+
+  private drawNormalizedActor(
+    ctx: CanvasRenderingContext2D,
+    actor: FighterActor,
+    camInt: number
+  ): void {
+    const char = spriteNormalizer.getCharacter(actor.characterId);
+    if (!char) return;
+    const sheet = char.sheets[actor.state];
+    const frame = sheet.frames[actor.frameIndex % sheet.frames.length];
+    if (!frame) return;
+
+    const sx = Math.round(actor.x - camInt + LOGICAL_WIDTH * 0.5);
+    const sy = Math.round(GROUND_Y + actor.y);
+
+    const palFrame =
+      spriteNormalizer.getPalettedFrame(
+        actor.characterId,
+        actor.state,
+        actor.frameIndex,
+        actor.palette
+      ) ?? frame.canvas;
+
+    // 1. Shader de Motion Blur Direcional (arrasto multi-tap em alta velocidade / dash / heavy)
+    if (!this.lowFxMode && (Math.abs(actor.vx) >= 210 || actor.state === 'dash' || actor.state === 'heavy')) {
+      const blurDir = actor.vx !== 0 ? (actor.vx > 0 ? -1 : 1) : -actor.facing;
+      const spec = CHARACTERS_DB[actor.characterId];
+      const blurTint = spriteNormalizer.getTintedAfterimage(
+        actor.characterId,
+        actor.state,
+        actor.frameIndex,
+        spec.afterimageColor
+      );
+      if (blurTint) {
+        [
+          { dist: 5, alpha: 0.28 },
+          { dist: 10, alpha: 0.14 },
+        ].forEach((tap) => {
+          ctx.save();
+          ctx.imageSmoothingEnabled = false;
+          ctx.globalAlpha = tap.alpha;
+          ctx.translate(sx + blurDir * tap.dist, sy);
+          ctx.scale(actor.facing, 1);
+          ctx.drawImage(blurTint, -frame.anchorOffsetX, -frame.anchorOffsetY);
+          ctx.restore();
+        });
+      }
+    }
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(sx, sy);
+    ctx.scale(actor.facing, 1);
+
+    // Giro rápido de Air Tech no ar com clarão branco!
+    if (actor.airTechSpinFrames > 0) {
+      const spinProgress = 1 - actor.airTechSpinFrames / 12;
+      const pivotY = -Math.round(frame.height * 0.48);
+      ctx.translate(0, pivotY);
+      ctx.rotate(-spinProgress * Math.PI * 2);
+      ctx.translate(0, -pivotY);
+    }
+
+    if (actor.invulnFrames > 0 && actor.invulnFrames % 4 < 2 && actor.hitFlashFrames === 0) {
+      ctx.globalAlpha = 0.55;
+    }
+
+    // Hit-Flash de 2 frames de alto contraste (Frame 1: Branco Puro -> Frame 2: Ciano Elétrico), sincronizado ao hitstop!
+    const imgToDraw =
+      actor.airTechSpinFrames >= 9
+        ? frame.whiteFlashCanvas
+        : actor.hitFlashFrames >= 2
+          ? frame.whiteFlashCanvas
+          : actor.hitFlashFrames === 1
+            ? frame.cyanFlashCanvas
+            : palFrame;
+    ctx.drawImage(imgToDraw, -frame.anchorOffsetX, -frame.anchorOffsetY);
+
+    // Pisca em Carmesim/Âmbar durante atordoamento de GUARD CRUSH!
+    if (actor.guardCrushFrames > 0 && actor.state !== 'death' && actor.hitFlashFrames === 0) {
+      if (Math.floor(this.matchSeconds * 18) % 2 === 0) {
+        const crushTint = spriteNormalizer.getTintedAfterimage(
+          actor.characterId,
+          actor.state,
+          actor.frameIndex,
+          '#FF3864'
+        );
+        if (crushTint) {
+          ctx.globalAlpha = 0.55;
+          ctx.drawImage(crushTint, -frame.anchorOffsetX, -frame.anchorOffsetY);
+        }
+      }
+    }
+
+    // 2. Filtro Iluminado estilo Mega Man X direto no sprite ao carregar golpe! (ZERO caixas/barras!)
+    if (actor.chargeTime >= CHARGE_START_SEC && actor.state !== 'death' && actor.hitFlashFrames === 0) {
+      const cRatio = Math.min(
+        1,
+        (actor.chargeTime - CHARGE_START_SEC) / (CHARGE_MAX_SEC - CHARGE_START_SEC)
+      );
+      const isMax = cRatio >= 1;
+      const blinkOn = Math.floor(this.matchSeconds * (isMax ? 26 : 16)) % 2 === 0;
+      if (blinkOn) {
+        const glowColor = isMax ? '#66F6FF' : cRatio > 0.55 ? '#FFE066' : '#FF922B';
+        const chargeTint = spriteNormalizer.getTintedAfterimage(
+          actor.characterId,
+          actor.state,
+          actor.frameIndex,
+          glowColor
+        );
+        if (chargeTint) {
+          ctx.globalAlpha = isMax ? 0.62 : 0.44;
+          ctx.drawImage(chargeTint, -frame.anchorOffsetX, -frame.anchorOffsetY);
+        }
+      }
+    }
+
+    // 3. Pisca em Verde Tóxico no próprio sprite quando envenenado (Névoa do Curupira / Lodo)
+    const isPoisoned = actor.statuses.some((s) => s.type === 'poison');
+    if (isPoisoned && actor.state !== 'death' && actor.hitFlashFrames === 0) {
+      if (Math.floor(this.matchSeconds * 14) % 2 === 0) {
+        const poisonTint = spriteNormalizer.getTintedAfterimage(
+          actor.characterId,
+          actor.state,
+          actor.frameIndex,
+          '#3BFF6F'
+        );
+        if (poisonTint) {
+          ctx.globalAlpha = 0.58;
+          ctx.drawImage(poisonTint, -frame.anchorOffsetX, -frame.anchorOffsetY);
+        }
+      }
+    }
+
+    // 4. Brilho sutil de Parry no próprio sprite ao defender (sem barra vertical feia!)
+    if (actor.isBlocking && actor.state !== 'death' && actor.parryWindowFrames > 0) {
+      const parryTint = spriteNormalizer.getTintedAfterimage(
+        actor.characterId,
+        actor.state,
+        actor.frameIndex,
+        '#7CF9FF'
+      );
+      if (parryTint) {
+        ctx.globalAlpha = 0.45;
+        ctx.drawImage(parryTint, -frame.anchorOffsetX, -frame.anchorOffsetY);
+      }
+    }
+
+    ctx.restore();
+  }
+}

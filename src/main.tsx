@@ -1,0 +1,32 @@
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import App from './App';
+import './styles/pixel-arcade.css';
+
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+document.addEventListener(
+  'touchmove',
+  (e) => {
+    if (e.touches.length > 1) e.preventDefault();
+  },
+  { passive: false }
+);
+
+if (typeof screen !== 'undefined' && 'orientation' in screen) {
+  const orientation = screen.orientation as unknown as {
+    lock?: (orientation: string) => Promise<void>;
+  };
+  orientation.lock?.('landscape').catch(() => {});
+}
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+  });
+}
+
+ReactDOM.createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+);

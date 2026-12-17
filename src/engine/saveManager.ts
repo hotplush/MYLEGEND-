@@ -1,0 +1,686 @@
+import type {
+  AchievementId,
+  CharacterId,
+  CharacterProgressStats,
+  ControlSettings,
+  GameMode,
+  PaletteId,
+  PlayerPreferences,
+  SaveDataV1,
+  SaveDataV2,
+  SavedGamepadMap,
+} from '../types/game';
+import { ACHIEVEMENT_MAP, evaluateUnlockedAchievements } from '../data/achievements';
+
+const SAVE_STORAGE_KEY = 'grimm_mara_save_v2';
+const LEGACY_V1_SAVE_KEY = 'esoteric_battle_save_v1';
+const LEGACY_CONTROLS_KEY = 'esoteric_battle_controls_v1';
+
+const BASE_PALETTES: PaletteId[] = ['original', 'eclipse', 'solar'];
+const ALL_VALID_PALETTES: PaletteId[] = ['original', 'eclipse', 'solar', 'astral', 'nebula'];
+const VALID_CHARACTER_IDS: CharacterId[] = [
+  'lava_knight',
+  'neon_crab',
+  'soul_reaper',
+  'musg',
+  'curupira',
+  'obsidian_titan',
+];
+
+export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
+  touchScale: 'md',
+  touchOpacity: 0.9,
+  flipTouchSides: false,
+  touchVisibility: 'auto',
+  gamepadDeadzone: 0.22,
+};
+
+export const DEFAULT_GAMEPAD_MAP: SavedGamepadMap = {
+  attack: [2],
+  special1: [3],
+  special2: [1],
+  special3: [5],
+  dash: [4, 0],
+  block: [6],
+  throwBtn: [7],
+  jump: [12],
+  pause: [9],
+};
+
+function clamp(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
+}
+
+function sanitizeControlSettings(raw: unknown): ControlSettings {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_CONTROL_SETTINGS };
+  const obj = raw as Partial<ControlSettings>;
+  return {
+    touchScale:
+      obj.touchScale === 'sm' || obj.touchScale === 'md' || obj.touchScale === 'lg'
+        ? obj.touchScale
+        : DEFAULT_CONTROL_SETTINGS.touchScale,
+    touchOpacity:
+      typeof obj.touchOpacity === 'number' && Number.isFinite(obj.touchOpacity)
+        ? clamp(obj.touchOpacity, 0.3, 1)
+        : DEFAULT_CONTROL_SETTINGS.touchOpacity,
+    flipTouchSides: Boolean(obj.flipTouchSides),
+    touchVisibility:
+      obj.touchVisibility === 'auto' ||
+      obj.touchVisibility === 'show' ||
+      obj.touchVisibility === 'hide'
+        ? obj.touchVisibility
+        : DEFAULT_CONTROL_SETTINGS.touchVisibility,
+    gamepadDeadzone:
+      typeof obj.gamepadDeadzone === 'number' && Number.isFinite(obj.gamepadDeadzone)
+        ? Math.round(clamp(obj.gamepadDeadzone, 0.1, 0.45) * 100) / 100
+        : DEFAULT_CONTROL_SETTINGS.gamepadDeadzone,
+  };
+}
+
+function sanitizeBtnIndices(raw: unknown, fallback: number[]): number[] {
+  if (!Array.isArray(raw)) return [...fallback];
+  const clean = raw
+    .filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 31)
+    .slice(0, 4);
+  return clean.length > 0 ? clean : [...fallback];
+}
+
+function sanitizeGamepadMap(raw: unknown): SavedGamepadMap {
+  if (!raw || typeof raw !== 'object') {
+    return {
+      attack: [...DEFAULT_GAMEPAD_MAP.attack],
+      special1: [...DEFAULT_GAMEPAD_MAP.special1],
+      special2: [...DEFAULT_GAMEPAD_MAP.special2],
+      special3: [...DEFAULT_GAMEPAD_MAP.special3],
+      dash: [...DEFAULT_GAMEPAD_MAP.dash],
+      block: [...DEFAULT_GAMEPAD_MAP.block],
+      throwBtn: [...DEFAULT_GAMEPAD_MAP.throwBtn],
+      jump: [...DEFAULT_GAMEPAD_MAP.jump],
+      pause: [...DEFAULT_GAMEPAD_MAP.pause],
+    };
+  }
+  const obj = raw as Partial<SavedGamepadMap>;
+  return {
+    attack: sanitizeBtnIndices(obj.attack, DEFAULT_GAMEPAD_MAP.attack),
+    special1: sanitizeBtnIndices(obj.special1, DEFAULT_GAMEPAD_MAP.special1),
+    special2: sanitizeBtnIndices(obj.special2, DEFAULT_GAMEPAD_MAP.special2),
+    special3: sanitizeBtnIndices(obj.special3, DEFAULT_GAMEPAD_MAP.special3),
+    dash: sanitizeBtnIndices(obj.dash, DEFAULT_GAMEPAD_MAP.dash),
+    block: sanitizeBtnIndices(obj.block, DEFAULT_GAMEPAD_MAP.block),
+    throwBtn: sanitizeBtnIndices(obj.throwBtn, DEFAULT_GAMEPAD_MAP.throwBtn),
+    jump: sanitizeBtnIndices(obj.jump, DEFAULT_GAMEPAD_MAP.jump),
+    pause: sanitizeBtnIndices(obj.pause, DEFAULT_GAMEPAD_MAP.pause),
+  };
+}
+
+function sanitizeCharacterStats(raw: unknown): Record<string, CharacterProgressStats> {
+  if (!raw || typeof raw !== 'object') return {};
+  const result: Record<string, CharacterProgressStats> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!v || typeof v !== 'object') continue;
+    const item = v as Partial<CharacterProgressStats>;
+    result[k] = {
+      wins: typeof item.wins === 'number' && Number.isFinite(item.wins) ? Math.max(0, Math.floor(item.wins)) : 0,
+      bestCombo:
+        typeof item.bestCombo === 'number' && Number.isFinite(item.bestCombo)
+          ? Math.max(0, Math.floor(item.bestCombo))
+          : 0,
+      matches:
+        typeof item.matches === 'number' && Number.isFinite(item.matches)
+          ? Math.max(0, Math.floor(item.matches))
+          : 0,
+    };
+  }
+  return result;
+}
+
+function sanitizePalettes(raw: unknown): PaletteId[] {
+  const set = new Set<PaletteId>(BASE_PALETTES);
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (typeof item === 'string' && (ALL_VALID_PALETTES as string[]).includes(item)) {
+        set.add(item as PaletteId);
+      }
+    }
+  }
+  return Array.from(set);
+}
+
+function sanitizeCharacterList(raw: unknown): CharacterId[] {
+  if (!Array.isArray(raw)) return [];
+  const set = new Set<CharacterId>();
+  for (const item of raw) {
+    if (typeof item === 'string' && (VALID_CHARACTER_IDS as string[]).includes(item)) {
+      set.add(item as CharacterId);
+    }
+  }
+  return Array.from(set);
+}
+
+function sanitizeAchievements(raw: unknown): AchievementId[] {
+  if (!Array.isArray(raw)) return [];
+  const set = new Set<AchievementId>();
+  for (const item of raw) {
+    if (typeof item === 'string' && item in ACHIEVEMENT_MAP) {
+      set.add(item as AchievementId);
+    }
+  }
+  return Array.from(set);
+}
+
+function sanitizePreferences(raw: unknown, fallback: PlayerPreferences): PlayerPreferences {
+  const prefsRaw = (raw ?? {}) as Partial<PlayerPreferences>;
+  return {
+    bgmVolume:
+      typeof prefsRaw.bgmVolume === 'number' && Number.isFinite(prefsRaw.bgmVolume)
+        ? clamp(prefsRaw.bgmVolume, 0, 1)
+        : fallback.bgmVolume,
+    sfxVolume:
+      typeof prefsRaw.sfxVolume === 'number' && Number.isFinite(prefsRaw.sfxVolume)
+        ? clamp(prefsRaw.sfxVolume, 0, 1)
+        : fallback.sfxVolume,
+    bgmEnabled:
+      typeof prefsRaw.bgmEnabled === 'boolean'
+        ? prefsRaw.bgmEnabled
+        : fallback.bgmEnabled,
+    sfxMuted:
+      typeof prefsRaw.sfxMuted === 'boolean'
+        ? prefsRaw.sfxMuted
+        : fallback.sfxMuted,
+    hapticsEnabled:
+      typeof prefsRaw.hapticsEnabled === 'boolean'
+        ? prefsRaw.hapticsEnabled
+        : fallback.hapticsEnabled,
+    crtEnabled:
+      typeof prefsRaw.crtEnabled === 'boolean'
+        ? prefsRaw.crtEnabled
+        : fallback.crtEnabled,
+    controlSettings: sanitizeControlSettings(prefsRaw.controlSettings),
+    gamepadMap: sanitizeGamepadMap(prefsRaw.gamepadMap),
+    tutorialCompleted: Boolean(prefsRaw.tutorialCompleted),
+  };
+}
+
+function makeDefaultSave(): SaveDataV2 {
+  return {
+    version: 2,
+    hordeHighScore: 0,
+    hordeMaxStage: 1,
+    hordeMaxWave: 1,
+    hordeCleared: false,
+    totalFightWins: 0,
+    arcadeClearedCharacters: [],
+    bossRushCleared: false,
+    bossRushBestTimeSec: null,
+    unlockedAchievements: [],
+    perfectRounds: 0,
+    totalParries: 0,
+    totalGuardCrushes: 0,
+    characterStats: {},
+    unlockedPalettes: [...BASE_PALETTES],
+    lote03Unlocked: false,
+    preferences: {
+      bgmVolume: 0.78,
+      sfxVolume: 0.92,
+      bgmEnabled: true,
+      sfxMuted: false,
+      hapticsEnabled: true,
+      crtEnabled: true,
+      controlSettings: { ...DEFAULT_CONTROL_SETTINGS },
+      gamepadMap: sanitizeGamepadMap(null),
+      tutorialCompleted: false,
+    },
+  };
+}
+
+function readLegacyControls(): ControlSettings | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(LEGACY_CONTROLS_KEY);
+    if (!raw) return null;
+    return sanitizeControlSettings(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+function reconcileDerivedUnlocks(save: SaveDataV2): SaveDataV2 {
+  const palettes = new Set<PaletteId>(sanitizePalettes(save.unlockedPalettes));
+  let lote03 = save.lote03Unlocked;
+
+  if (
+    save.hordeCleared ||
+    save.totalFightWins >= 3 ||
+    save.arcadeClearedCharacters.length >= 1 ||
+    save.bossRushCleared
+  ) {
+    lote03 = true;
+    palettes.add('astral');
+    palettes.add('nebula');
+  } else if (save.totalFightWins >= 1 || save.hordeHighScore >= 1500) {
+    palettes.add('astral');
+  }
+
+  const next: SaveDataV2 = {
+    ...save,
+    lote03Unlocked: lote03,
+    unlockedPalettes: Array.from(palettes),
+  };
+  next.unlockedAchievements = evaluateUnlockedAchievements(next);
+  return next;
+}
+
+function migrateFromV1(rawV1: Partial<SaveDataV1>, fallback: SaveDataV2): SaveDataV2 {
+  const hydrated: SaveDataV2 = {
+    ...fallback,
+    version: 2,
+    hordeHighScore:
+      typeof rawV1.hordeHighScore === 'number' && Number.isFinite(rawV1.hordeHighScore)
+        ? Math.max(0, Math.floor(rawV1.hordeHighScore))
+        : 0,
+    hordeMaxStage:
+      typeof rawV1.hordeMaxStage === 'number' && Number.isFinite(rawV1.hordeMaxStage)
+        ? clamp(Math.floor(rawV1.hordeMaxStage), 1, 99)
+        : 1,
+    hordeMaxWave:
+      typeof rawV1.hordeMaxWave === 'number' && Number.isFinite(rawV1.hordeMaxWave)
+        ? clamp(Math.floor(rawV1.hordeMaxWave), 1, 99)
+        : 1,
+    hordeCleared: Boolean(rawV1.hordeCleared),
+    totalFightWins:
+      typeof rawV1.totalFightWins === 'number' && Number.isFinite(rawV1.totalFightWins)
+        ? Math.max(0, Math.floor(rawV1.totalFightWins))
+        : 0,
+    characterStats: sanitizeCharacterStats(rawV1.characterStats),
+    unlockedPalettes: sanitizePalettes(rawV1.unlockedPalettes),
+    lote03Unlocked: Boolean(rawV1.lote03Unlocked),
+    preferences: sanitizePreferences(rawV1.preferences, fallback.preferences),
+  };
+  return reconcileDerivedUnlocks(hydrated);
+}
+
+function loadValidatedSave(): SaveDataV2 {
+  const fallback = makeDefaultSave();
+  if (typeof window === 'undefined') return fallback;
+
+  try {
+    const rawV2 = window.localStorage.getItem(SAVE_STORAGE_KEY);
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2) as Partial<SaveDataV2>;
+      if (parsed && typeof parsed === 'object' && parsed.version === 2) {
+        const hydrated: SaveDataV2 = {
+          version: 2,
+          hordeHighScore:
+            typeof parsed.hordeHighScore === 'number' && Number.isFinite(parsed.hordeHighScore)
+              ? Math.max(0, Math.floor(parsed.hordeHighScore))
+              : 0,
+          hordeMaxStage:
+            typeof parsed.hordeMaxStage === 'number' && Number.isFinite(parsed.hordeMaxStage)
+              ? clamp(Math.floor(parsed.hordeMaxStage), 1, 99)
+              : 1,
+          hordeMaxWave:
+            typeof parsed.hordeMaxWave === 'number' && Number.isFinite(parsed.hordeMaxWave)
+              ? clamp(Math.floor(parsed.hordeMaxWave), 1, 99)
+              : 1,
+          hordeCleared: Boolean(parsed.hordeCleared),
+          totalFightWins:
+            typeof parsed.totalFightWins === 'number' && Number.isFinite(parsed.totalFightWins)
+              ? Math.max(0, Math.floor(parsed.totalFightWins))
+              : 0,
+          arcadeClearedCharacters: sanitizeCharacterList(parsed.arcadeClearedCharacters),
+          bossRushCleared: Boolean(parsed.bossRushCleared),
+          bossRushBestTimeSec:
+            typeof parsed.bossRushBestTimeSec === 'number' &&
+            Number.isFinite(parsed.bossRushBestTimeSec) &&
+            parsed.bossRushBestTimeSec > 0
+              ? Math.round(parsed.bossRushBestTimeSec * 10) / 10
+              : null,
+          unlockedAchievements: sanitizeAchievements(parsed.unlockedAchievements),
+          perfectRounds:
+            typeof parsed.perfectRounds === 'number' && Number.isFinite(parsed.perfectRounds)
+              ? Math.max(0, Math.floor(parsed.perfectRounds))
+              : 0,
+          totalParries:
+            typeof parsed.totalParries === 'number' && Number.isFinite(parsed.totalParries)
+              ? Math.max(0, Math.floor(parsed.totalParries))
+              : 0,
+          totalGuardCrushes:
+            typeof parsed.totalGuardCrushes === 'number' && Number.isFinite(parsed.totalGuardCrushes)
+              ? Math.max(0, Math.floor(parsed.totalGuardCrushes))
+              : 0,
+          characterStats: sanitizeCharacterStats(parsed.characterStats),
+          unlockedPalettes: sanitizePalettes(parsed.unlockedPalettes),
+          lote03Unlocked: Boolean(parsed.lote03Unlocked),
+          preferences: sanitizePreferences(parsed.preferences, fallback.preferences),
+        };
+        return reconcileDerivedUnlocks(hydrated);
+      }
+    }
+
+    // Migração automática do save v1 sem perda de progresso
+    const rawV1 = window.localStorage.getItem(LEGACY_V1_SAVE_KEY);
+    if (rawV1) {
+      const parsedV1 = JSON.parse(rawV1) as Partial<SaveDataV1>;
+      if (parsedV1 && typeof parsedV1 === 'object' && parsedV1.version === 1) {
+        const migrated = migrateFromV1(parsedV1, fallback);
+        try {
+          window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(migrated));
+        } catch {
+          // Ignora erro de cota
+        }
+        return migrated;
+      }
+    }
+
+    const legacy = readLegacyControls();
+    if (legacy) {
+      fallback.preferences.controlSettings = legacy;
+    }
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export interface MatchOutcomeRecordResult {
+  newlyUnlockedLote03: boolean;
+  newlyUnlockedPalettes: PaletteId[];
+  newlyUnlockedAchievements: AchievementId[];
+}
+
+class VersionedSaveManager {
+  private data: SaveDataV2 = loadValidatedSave();
+  private listeners = new Set<(save: SaveDataV2) => void>();
+  private achievementListeners = new Set<(achievementId: AchievementId) => void>();
+
+  public getSave(): SaveDataV2 {
+    return this.data;
+  }
+
+  public subscribe(cb: (save: SaveDataV2) => void): () => void {
+    this.listeners.add(cb);
+    return () => {
+      this.listeners.delete(cb);
+    };
+  }
+
+  public subscribeAchievements(cb: (achievementId: AchievementId) => void): () => void {
+    this.achievementListeners.add(cb);
+    return () => {
+      this.achievementListeners.delete(cb);
+    };
+  }
+
+  private persistAndNotify(): AchievementId[] {
+    const prevAchievements = new Set<AchievementId>(this.data.unlockedAchievements);
+    this.data = reconcileDerivedUnlocks(this.data);
+    const newlyUnlocked = this.data.unlockedAchievements.filter((id) => !prevAchievements.has(id));
+
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(this.data));
+      } catch {
+        // Fallback silencioso em WebViews restritas / modo privado sem cota
+      }
+    }
+
+    const snapshot = { ...this.data };
+    for (const cb of this.listeners) {
+      cb(snapshot);
+    }
+    for (const achievementId of newlyUnlocked) {
+      for (const cb of this.achievementListeners) {
+        cb(achievementId);
+      }
+    }
+    return newlyUnlocked;
+  }
+
+  public getCharacterStats(charId: CharacterId): CharacterProgressStats {
+    return this.data.characterStats[charId] ?? { wins: 0, bestCombo: 0, matches: 0 };
+  }
+
+  public isPaletteUnlocked(palette: PaletteId): boolean {
+    if (BASE_PALETTES.includes(palette)) return true;
+    return this.data.unlockedPalettes.includes(palette);
+  }
+
+  public isLote03Unlocked(): boolean {
+    return this.data.lote03Unlocked;
+  }
+
+  public isAchievementUnlocked(id: AchievementId): boolean {
+    return this.data.unlockedAchievements.includes(id);
+  }
+
+  public updatePreferences(patch: Partial<PlayerPreferences>): SaveDataV2 {
+    const nextPrefs: PlayerPreferences = {
+      ...this.data.preferences,
+      ...patch,
+      bgmVolume:
+        patch.bgmVolume !== undefined
+          ? clamp(patch.bgmVolume, 0, 1)
+          : this.data.preferences.bgmVolume,
+      sfxVolume:
+        patch.sfxVolume !== undefined
+          ? clamp(patch.sfxVolume, 0, 1)
+          : this.data.preferences.sfxVolume,
+      controlSettings: patch.controlSettings
+        ? sanitizeControlSettings({
+            ...this.data.preferences.controlSettings,
+            ...patch.controlSettings,
+          })
+        : this.data.preferences.controlSettings,
+      gamepadMap: patch.gamepadMap
+        ? sanitizeGamepadMap({
+            ...this.data.preferences.gamepadMap,
+            ...patch.gamepadMap,
+          })
+        : this.data.preferences.gamepadMap,
+    };
+
+    this.data = {
+      ...this.data,
+      preferences: nextPrefs,
+    };
+    this.persistAndNotify();
+    return this.data;
+  }
+
+  public updateControlSettings(patch: Partial<ControlSettings>): ControlSettings {
+    const next = sanitizeControlSettings({
+      ...this.data.preferences.controlSettings,
+      ...patch,
+    });
+    this.updatePreferences({ controlSettings: next });
+    return next;
+  }
+
+  public updateGamepadMap(patch: Partial<SavedGamepadMap>): SavedGamepadMap {
+    const next = sanitizeGamepadMap({
+      ...this.data.preferences.gamepadMap,
+      ...patch,
+    });
+    this.updatePreferences({ gamepadMap: next });
+    return next;
+  }
+
+  public markTutorialCompleted(completed = true): void {
+    if (this.data.preferences.tutorialCompleted === completed) return;
+    this.updatePreferences({ tutorialCompleted: completed });
+  }
+
+  public recordCombo(charId: CharacterId, combo: number): void {
+    if (combo <= 1) return;
+    const prev = this.getCharacterStats(charId);
+    if (combo <= prev.bestCombo) return;
+    this.data = {
+      ...this.data,
+      characterStats: {
+        ...this.data.characterStats,
+        [charId]: {
+          ...prev,
+          bestCombo: combo,
+        },
+      },
+    };
+    this.persistAndNotify();
+  }
+
+  public recordParry(): void {
+    this.data = {
+      ...this.data,
+      totalParries: this.data.totalParries + 1,
+    };
+    this.persistAndNotify();
+  }
+
+  public recordGuardCrush(): void {
+    this.data = {
+      ...this.data,
+      totalGuardCrushes: this.data.totalGuardCrushes + 1,
+    };
+    this.persistAndNotify();
+  }
+
+  public recordPerfectRound(): void {
+    this.data = {
+      ...this.data,
+      perfectRounds: this.data.perfectRounds + 1,
+    };
+    this.persistAndNotify();
+  }
+
+  public recordHordeProgress(
+    score: number,
+    stageOneBased: number,
+    waveOneBased: number
+  ): void {
+    const cleanScore = Math.max(0, Math.floor(score));
+    const cleanStage = Math.max(1, Math.floor(stageOneBased));
+    const cleanWave = Math.max(1, Math.floor(waveOneBased));
+
+    const betterStage =
+      cleanStage > this.data.hordeMaxStage ||
+      (cleanStage === this.data.hordeMaxStage && cleanWave > this.data.hordeMaxWave);
+    const betterScore = cleanScore > this.data.hordeHighScore;
+
+    if (!betterStage && !betterScore) return;
+
+    this.data = {
+      ...this.data,
+      hordeHighScore: Math.max(this.data.hordeHighScore, cleanScore),
+      hordeMaxStage: betterStage ? cleanStage : this.data.hordeMaxStage,
+      hordeMaxWave: betterStage ? cleanWave : this.data.hordeMaxWave,
+    };
+    this.persistAndNotify();
+  }
+
+  public recordArcadeClear(charId: CharacterId): AchievementId[] {
+    const nextArcade = this.data.arcadeClearedCharacters.includes(charId)
+      ? this.data.arcadeClearedCharacters
+      : [...this.data.arcadeClearedCharacters, charId];
+
+    this.data = {
+      ...this.data,
+      arcadeClearedCharacters: nextArcade,
+    };
+    return this.persistAndNotify();
+  }
+
+  public recordBossRushClear(durationSec: number): AchievementId[] {
+    const cleanTime = Math.max(1, Math.round(durationSec * 10) / 10);
+    const prevBest = this.data.bossRushBestTimeSec;
+    this.data = {
+      ...this.data,
+      bossRushCleared: true,
+      bossRushBestTimeSec: prevBest === null ? cleanTime : Math.min(prevBest, cleanTime),
+    };
+    return this.persistAndNotify();
+  }
+
+  public recordMatchOutcome(params: {
+    mode: GameMode;
+    charId: CharacterId;
+    victory: boolean;
+    score: number;
+    maxCombo: number;
+    stageOneBased?: number;
+    waveOneBased?: number;
+    hordeCleared?: boolean;
+    arcadeFinalCleared?: boolean;
+    bossRushCleared?: boolean;
+    elapsedSec?: number;
+  }): MatchOutcomeRecordResult {
+    const prevPalettes = new Set<PaletteId>(this.data.unlockedPalettes);
+    const wasLote03 = this.data.lote03Unlocked;
+
+    const prevChar = this.getCharacterStats(params.charId);
+    const nextChar: CharacterProgressStats = {
+      wins: prevChar.wins + (params.victory ? 1 : 0),
+      bestCombo: Math.max(prevChar.bestCombo, Math.max(0, Math.floor(params.maxCombo))),
+      matches: prevChar.matches + 1,
+    };
+
+    const nextFightWins =
+      this.data.totalFightWins +
+      ((params.mode === 'fight' || params.mode === 'arcade') && params.victory ? 1 : 0);
+    const nextHordeCleared = this.data.hordeCleared || Boolean(params.hordeCleared);
+    const cleanScore = Math.max(0, Math.floor(params.score));
+    const nextHighScore =
+      params.mode === 'horde'
+        ? Math.max(this.data.hordeHighScore, cleanScore)
+        : this.data.hordeHighScore;
+
+    let nextStage = this.data.hordeMaxStage;
+    let nextWave = this.data.hordeMaxWave;
+    if (params.mode === 'horde' && params.stageOneBased && params.waveOneBased) {
+      const s = Math.max(1, Math.floor(params.stageOneBased));
+      const w = Math.max(1, Math.floor(params.waveOneBased));
+      if (s > nextStage || (s === nextStage && w > nextWave)) {
+        nextStage = s;
+        nextWave = w;
+      }
+    }
+
+    const nextArcade =
+      params.arcadeFinalCleared && !this.data.arcadeClearedCharacters.includes(params.charId)
+        ? [...this.data.arcadeClearedCharacters, params.charId]
+        : this.data.arcadeClearedCharacters;
+
+    const nextBossRushCleared = this.data.bossRushCleared || Boolean(params.bossRushCleared);
+    let nextBossRushBest = this.data.bossRushBestTimeSec;
+    if (params.bossRushCleared && typeof params.elapsedSec === 'number' && params.elapsedSec > 0) {
+      const t = Math.round(params.elapsedSec * 10) / 10;
+      nextBossRushBest = nextBossRushBest === null ? t : Math.min(nextBossRushBest, t);
+    }
+
+    this.data = {
+      ...this.data,
+      hordeHighScore: nextHighScore,
+      hordeMaxStage: nextStage,
+      hordeMaxWave: nextWave,
+      hordeCleared: nextHordeCleared,
+      totalFightWins: nextFightWins,
+      arcadeClearedCharacters: nextArcade,
+      bossRushCleared: nextBossRushCleared,
+      bossRushBestTimeSec: nextBossRushBest,
+      characterStats: {
+        ...this.data.characterStats,
+        [params.charId]: nextChar,
+      },
+    };
+
+    const newlyUnlockedAchievements = this.persistAndNotify();
+    const newlyUnlockedPalettes = this.data.unlockedPalettes.filter((p) => !prevPalettes.has(p));
+    const newlyUnlockedLote03 = !wasLote03 && this.data.lote03Unlocked;
+
+    return {
+      newlyUnlockedLote03,
+      newlyUnlockedPalettes,
+      newlyUnlockedAchievements,
+    };
+  }
+}
+
+export const saveManager = new VersionedSaveManager();
