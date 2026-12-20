@@ -24,18 +24,19 @@ export const FIGHTER_MEDIA: Partial<Record<CharacterId, FighterMediaSpec>> = {
     naturalFacing: 'right',
   },
   soul_reaper: {
-    tileSrc: './vs/tile_soul_reaper.jpg',
-    gifSrc: './vs/gif_soul_reaper.gif',
+    tileSrc: './vs/tile_ceifador_v2.jpg',
     naturalFacing: 'right',
   },
   musg: {
-    tileSrc: './vs/tile_musg.jpg',
-    gifSrc: './vs/gif_musg.gif',
+    tileSrc: './vs/tile_caboclo.jpg',
     naturalFacing: 'right',
   },
   curupira: {
-    tileSrc: './vs/tile_curupira.jpg',
-    gifSrc: './vs/gif_curupira.gif',
+    tileSrc: './vs/tile_curupira_v2.jpg',
+    naturalFacing: 'right',
+  },
+  cuca: {
+    tileSrc: './vs/tile_cuca.jpg',
     naturalFacing: 'right',
   },
 };

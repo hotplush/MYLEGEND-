@@ -1142,9 +1142,13 @@ class VisceralSoundEngine {
             ? 'fx_sludge'
             : characterId === 'curupira'
               ? 'fx_curupira'
-              : style === 'lava'
-                ? 'fx_lava'
-                : 'fx_plasma';
+              : characterId === 'cuca'
+                ? tier === 1
+                  ? 'fx_curupira'
+                  : 'fx_sludge'
+                : style === 'lava'
+                  ? 'fx_lava'
+                  : 'fx_plasma';
     if (this.tryPlaySample(charFxKey, overdrive ? 0.68 : tier === 3 ? 0.62 : 0.54, 0.07, pan)) {
       // Sub-bass sutil por baixo do MP3 para máximo impacto tátil no tablet
       const ctx = this.ensureContext();

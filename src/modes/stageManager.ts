@@ -54,13 +54,14 @@ export const STAGES: StageConfig[] = [
         enemies: [
           { characterId: 'crab_drone', count: 3, side: 'both' },
           { characterId: 'musg', count: 1, side: 'left' },
+          { characterId: 'cuca', count: 1, side: 'right' },
         ],
       },
       {
         spawnInterval: 1.1,
         enemies: [
           { characterId: 'curupira', count: 1, side: 'left', isBoss: true },
-          { characterId: 'musg', count: 1, side: 'right' },
+          { characterId: 'cuca', count: 1, side: 'right' },
         ],
       },
     ],

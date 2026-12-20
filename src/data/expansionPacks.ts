@@ -40,7 +40,7 @@ export const EXPANSION_PACKS: ExpansionPackSpec[] = [
     rowTint: 'rgba(46, 232, 232, 0.16)',
     crestSrc: './ui/crests/crest_cyber_arcane.png',
     maxSlots: 5,
-    characterIds: ['soul_reaper', 'musg', 'curupira'],
+    characterIds: ['soul_reaper', 'musg', 'curupira', 'cuca'],
   },
   {
     id: 'stellar_ruins',

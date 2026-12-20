@@ -283,6 +283,65 @@ export class PixelVfxSystem {
     }
   }
 
+  /**
+   * Dispara efeito animado de área/erupção/chicotada multi-hit usando ficha VFX V2 real.
+   */
+  public spawnAnimatedAreaBurst(params: {
+    ownerUid: string;
+    team: 'p1' | 'p2';
+    x: number;
+    y: number;
+    facing: 1 | -1;
+    radius: number;
+    duration: number;
+    damage: number;
+    knockbackX: number;
+    knockbackY: number;
+    hitstunFrames: number;
+    primaryColor: string;
+    secondaryColor: string;
+    vfxSrc?: string;
+    vfxHeight?: number;
+    anchorGround?: boolean;
+    multiHitCount?: number;
+    armorBreak?: boolean;
+    onHitStatus?: { effect: StatusEffectType; duration: number; power?: number };
+    paletteFilter?: string;
+  }): void {
+    const hits = Math.max(1, params.multiHitCount ?? 1);
+    this.beams.push({
+      id: this.nextId++,
+      ownerUid: params.ownerUid,
+      team: params.team,
+      kind: 'abyssal_slam',
+      x: Math.round(params.x),
+      y: Math.round(params.y),
+      facing: params.facing,
+      length: params.radius,
+      thickness: Math.max(46, Math.round((params.vfxHeight ?? 96) * 0.55)),
+      damage: params.damage,
+      knockbackX: params.knockbackX,
+      knockbackY: params.knockbackY,
+      hitstunFrames: params.hitstunFrames,
+      primaryColor: params.primaryColor,
+      secondaryColor: params.secondaryColor,
+      beamVfxSrc: params.vfxSrc,
+      vfxHeight: params.vfxHeight ?? 108,
+      anchorGround: params.anchorGround ?? true,
+      multiHitCount: hits,
+      multiHitsDone: 0,
+      multiHitInterval: hits > 1 ? (params.duration * 0.78) / hits : params.duration,
+      multiHitTimer: 0,
+      armorBreak: params.armorBreak,
+      onHitStatus: params.onHitStatus,
+      timer: 0,
+      duration: params.duration,
+      hitUids: new Set(),
+      paletteFilter: params.paletteFilter,
+    });
+    this.spawnBurst(params.x, params.y - 12, params.primaryColor, params.secondaryColor, 18);
+  }
+
   public spawnSpecialVfx(
     caster: FighterActor,
     spec: SpecialMoveSpec,
@@ -300,6 +359,17 @@ export class PixelVfxSystem {
 
     const projMod = spec.modules?.find((m) => m.kind === 'projectile');
     const beamMod = spec.modules?.find((m) => m.kind === 'beam');
+    const hasCustomExecutor = Boolean(
+      spec.modules?.some(
+        (m) => m.kind === 'dash_attack' || m.kind === 'ground_eruptions' || m.kind === 'multi_slash'
+      )
+    );
+
+    // Se o golpe é conduzido exclusivamente por módulos custom (vassoura/erupções/multi_slash) sem projétil nem beam,
+    // deixa o executor dedicado de combatEngine.ts gerar exatamente os VFX certos sem duplicar!
+    if (hasCustomExecutor && !projMod && !beamMod) {
+      return;
+    }
 
     switch (spec.vfxKind) {
       case 'magma_beam':
@@ -358,9 +428,11 @@ export class PixelVfxSystem {
           primaryColor: primary,
           secondaryColor: secondary,
           beamVfxSrc: spec.beamVfxSrc,
+          vfxHeight: 112,
+          anchorGround: spec.vfxKind === 'abyssal_slam',
           armorBreak: spec.armorBreak,
           timer: 0,
-          duration: 0.34,
+          duration: 0.48,
           hitUids: new Set(),
           paletteFilter,
         });
@@ -378,37 +450,60 @@ export class PixelVfxSystem {
             : spec.vfxKind === 'crescent_wave'
               ? 295
               : 265;
-        this.projectiles.push({
-          id: this.nextId++,
-          ownerUid: caster.uid,
-          team: caster.team,
-          kind: spec.vfxKind,
-          trajectory,
-          x: originX,
-          y: originY,
-          vx: caster.facing * speed,
-          vy: trajectory === 'arc' ? -155 : 0,
-          width: spec.vfxKind === 'crescent_wave' ? 24 : 34,
-          height: spec.vfxKind === 'crescent_wave' ? 44 : 36,
-          damage: effectiveDamage,
-          knockbackX: spec.knockbackX,
-          knockbackY: spec.knockbackY,
-          hitstunFrames: spec.hitstunFrames,
-          primaryColor: primary,
-          secondaryColor: secondary,
-          beamVfxSrc:
-            (projMod && projMod.kind === 'projectile' ? projMod.beamVfxSrc : undefined) ??
-            spec.beamVfxSrc,
-          armorBreak: spec.armorBreak,
-          onHitStatus:
-            projMod && projMod.kind === 'projectile' ? projMod.onHitStatus : undefined,
-          life: spec.vfxKind === 'crescent_wave' ? 0.85 : 1.0,
-          maxLife: spec.vfxKind === 'crescent_wave' ? 0.85 : 1.0,
-          piercing:
-            projMod && projMod.kind === 'projectile' ? Boolean(projMod.piercing) : true,
-          hitUids: new Set(),
-          paletteFilter,
-        });
+        const count = Math.max(1, projMod && projMod.kind === 'projectile' ? projMod.count ?? 1 : 1);
+        const bilateral = Boolean(projMod && projMod.kind === 'projectile' && projMod.bilateral);
+        const explosiveRadius =
+          projMod && projMod.kind === 'projectile' ? projMod.explosiveRadius : undefined;
+        const vfxHeight = projMod && projMod.kind === 'projectile' ? projMod.vfxHeight : undefined;
+        const dirs: Array<1 | -1> = bilateral ? [-1, 1] : [caster.facing];
+        const perProjDmg =
+          count > 1 ? Math.max(18, Math.round((effectiveDamage / count) * 1.25)) : effectiveDamage;
+
+        for (const dir of dirs) {
+          for (let k = 0; k < count; k++) {
+            const spreadIdx = k - (count - 1) * 0.5;
+            const speedMult = count > 1 ? 0.84 + k * 0.16 : 1;
+            const arcVy = trajectory === 'arc' ? -135 - k * 42 : spreadIdx * 24;
+            const startX = bilateral
+              ? Math.round(caster.x + dir * 24)
+              : Math.round(originX + dir * k * 14);
+            const startY = Math.round(originY + (trajectory === 'arc' ? -k * 6 : spreadIdx * 10));
+
+            this.projectiles.push({
+              id: this.nextId++,
+              ownerUid: caster.uid,
+              team: caster.team,
+              kind: spec.vfxKind,
+              trajectory,
+              x: startX,
+              y: startY,
+              vx: dir * speed * speedMult,
+              vy: arcVy,
+              width: spec.vfxKind === 'crescent_wave' ? 28 : 36,
+              height: spec.vfxKind === 'crescent_wave' ? 46 : 38,
+              damage: perProjDmg,
+              knockbackX: spec.knockbackX,
+              knockbackY: spec.knockbackY,
+              hitstunFrames: spec.hitstunFrames,
+              primaryColor: primary,
+              secondaryColor: secondary,
+              beamVfxSrc:
+                (projMod && projMod.kind === 'projectile' ? projMod.beamVfxSrc : undefined) ??
+                spec.beamVfxSrc,
+              vfxHeight,
+              explosiveRadius,
+              armorBreak: spec.armorBreak,
+              onHitStatus:
+                projMod && projMod.kind === 'projectile' ? projMod.onHitStatus : undefined,
+              life: spec.vfxKind === 'crescent_wave' ? 0.92 : 1.05,
+              maxLife: spec.vfxKind === 'crescent_wave' ? 0.92 : 1.05,
+              piercing:
+                projMod && projMod.kind === 'projectile' ? Boolean(projMod.piercing) : true,
+              hitUids: new Set(),
+              paletteFilter,
+            });
+          }
+        }
         this.spawnBurst(originX, originY, primary, secondary, 14);
         break;
       }
@@ -525,8 +620,22 @@ export class PixelVfxSystem {
         });
       }
 
-      if (b.timer >= 0.03 && b.timer <= b.duration * 0.85) {
+      // Multi-hit ticks (ex: chicotadas múltiplas da Foice Gigante do Ceifador!)
+      const totalMultiHits = b.multiHitCount ?? 1;
+      if (totalMultiHits > 1 && b.timer >= 0.03 && b.timer <= b.duration * 0.9) {
+        b.multiHitTimer = (b.multiHitTimer ?? 0) + dt;
+        const interval = b.multiHitInterval ?? b.duration / totalMultiHits;
+        const done = b.multiHitsDone ?? 0;
+        if (done < totalMultiHits && b.multiHitTimer >= done * interval) {
+          b.multiHitsDone = done + 1;
+          b.hitUids.clear();
+        }
+      }
+
+      if (b.timer >= 0.03 && b.timer <= b.duration * 0.9) {
         const targets = getTargets(b.team);
+        const isFinalMulti =
+          totalMultiHits <= 1 || (b.multiHitsDone ?? 1) >= totalMultiHits;
         for (const t of targets) {
           if (t.state === 'death' || t.invulnFrames > 0 || b.hitUids.has(t.uid)) continue;
 
@@ -539,12 +648,12 @@ export class PixelVfxSystem {
                 ownerUid: b.ownerUid,
                 target: t,
                 damage: b.damage,
-                kbX: b.knockbackX * dir,
-                kbY: b.knockbackY,
-                hitstunFrames: b.hitstunFrames,
+                kbX: (isFinalMulti ? b.knockbackX : Math.round(b.knockbackX * 0.25)) * dir,
+                kbY: isFinalMulti ? b.knockbackY : -32,
+                hitstunFrames: isFinalMulti ? b.hitstunFrames : Math.max(8, Math.round(b.hitstunFrames * 0.65)),
                 color: b.primaryColor,
-                armorBreak: b.armorBreak,
-                onHitStatus: b.onHitStatus,
+                armorBreak: isFinalMulti ? b.armorBreak : false,
+                onHitStatus: isFinalMulti ? b.onHitStatus : undefined,
               });
             }
           } else {
@@ -569,17 +678,22 @@ export class PixelVfxSystem {
       }
     }
 
-    // 2. Projectiles (reto, arco parabólico ou teleguiado!)
+    // 2. Projectiles (reto, arco parabólico ou teleguiado + detonação explosiva!)
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       p.life -= dt;
       const targets = getTargets(p.team);
 
+      let groundDetonate = false;
       if (p.trajectory === 'arc') {
         p.vy += 460 * dt;
         if (p.y > -12 && p.vy > 0) {
           p.y = -12;
-          p.vy = -p.vy * 0.52;
+          if (p.explosiveRadius && p.explosiveRadius > 0) {
+            groundDetonate = true;
+          } else {
+            p.vy = -p.vy * 0.52;
+          }
         }
       } else if (p.trajectory === 'homing') {
         const nearest = targets.find((t) => t.state !== 'death' && !p.hitUids.has(t.uid));
@@ -624,7 +738,8 @@ export class PixelVfxSystem {
         }
       }
 
-      let remove = p.life <= 0 || Math.abs(p.x) > arenaHalfWidth + 120;
+      let remove = p.life <= 0 || groundDetonate || Math.abs(p.x) > arenaHalfWidth + 120;
+      let hitTriggered = false;
       for (const t of targets) {
         if (t.state === 'death' || t.invulnFrames > 0 || p.hitUids.has(t.uid)) continue;
         if (
@@ -632,6 +747,7 @@ export class PixelVfxSystem {
           Math.abs(t.y - 32 - p.y) <= p.height * 0.5 + 32
         ) {
           p.hitUids.add(t.uid);
+          hitTriggered = true;
           const dir = p.vx >= 0 ? 1 : -1;
           onHit({
             ownerUid: p.ownerUid,
@@ -647,6 +763,32 @@ export class PixelVfxSystem {
           if (!p.piercing) {
             remove = true;
             break;
+          }
+        }
+      }
+
+      // Explosão em área (Fogo Fátuo do Caboclo & Bombinhas Explosivas da Cuca!)
+      if (p.explosiveRadius && p.explosiveRadius > 0 && (hitTriggered || groundDetonate)) {
+        this.spawnBurst(p.x, p.y, p.primaryColor, p.secondaryColor, 20);
+        this.spawnHitspark(p.x, p.y, p.vx >= 0 ? 1 : -1, p.primaryColor, p.secondaryColor, true, 'heavy');
+        this.spawnGroundDecal(p.x, 'scorch', Math.round(p.explosiveRadius * 0.6), p.primaryColor);
+        for (const t of targets) {
+          if (t.state === 'death' || t.invulnFrames > 0 || p.hitUids.has(t.uid)) continue;
+          const dist = Math.hypot(t.x - p.x, t.y - 26 - p.y);
+          if (dist <= p.explosiveRadius) {
+            p.hitUids.add(t.uid);
+            const dir = t.x >= p.x ? 1 : -1;
+            onHit({
+              ownerUid: p.ownerUid,
+              target: t,
+              damage: Math.max(14, Math.round(p.damage * 0.78)),
+              kbX: Math.round(p.knockbackX * 0.85) * dir,
+              kbY: Math.min(-65, p.knockbackY),
+              hitstunFrames: p.hitstunFrames,
+              color: p.primaryColor,
+              armorBreak: p.armorBreak,
+              onHitStatus: p.onHitStatus,
+            });
           }
         }
       }
@@ -1000,14 +1142,21 @@ export class PixelVfxSystem {
         const slamFrames = b.beamVfxSrc ? spriteNormalizer.getBeamVfx(b.beamVfxSrc) : null;
         if (slamFrames && slamFrames.length > 0) {
           const fr = slamFrames[Math.min(slamFrames.length - 1, Math.floor(progress * slamFrames.length))];
-          const drawH = Math.max(64, Math.round(b.thickness * 1.8));
+          const drawH = b.vfxHeight ?? Math.max(76, Math.round(b.thickness * 1.9));
           const drawW = Math.max(64, Math.round((fr.width / Math.max(1, fr.height)) * drawH));
           ctx.save();
-          ctx.imageSmoothingEnabled = false;
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
           if (b.paletteFilter) ctx.filter = b.paletteFilter;
-          ctx.translate(sx, GROUND_Y);
-          ctx.scale(b.facing, 1);
-          ctx.drawImage(fr, -Math.round(drawW * 0.5), -drawH + 6, drawW, drawH);
+          if (b.anchorGround) {
+            ctx.translate(sx, GROUND_Y);
+            ctx.scale(b.facing, 1);
+            ctx.drawImage(fr, -Math.round(drawW * 0.5), -drawH + 6, drawW, drawH);
+          } else {
+            ctx.translate(sx, sy);
+            ctx.scale(b.facing, 1);
+            ctx.drawImage(fr, -Math.round(drawW * 0.5), -Math.round(drawH * 0.5), drawW, drawH);
+          }
           ctx.restore();
         } else {
           drawGroundShockwave(ctx, sx, b.length, b.thickness, progress, b.primaryColor, b.secondaryColor);
@@ -1020,7 +1169,8 @@ export class PixelVfxSystem {
           const frame = beamFrames[Math.floor(b.timer * 18) % beamFrames.length];
           const pulseH = Math.max(12, Math.round(b.thickness * (0.85 + 0.25 * Math.sin(b.timer * 40))));
           ctx.save();
-          ctx.imageSmoothingEnabled = false;
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
           if (b.paletteFilter) ctx.filter = b.paletteFilter;
           ctx.translate(sx, sy);
           ctx.scale(b.facing, 1);
@@ -1032,7 +1182,7 @@ export class PixelVfxSystem {
       }
     }
 
-    // 3. Projectiles (sprites do Google Flow tingidos pela paleta, ou ondas/orbes de energia)
+    // 3. Projectiles (sprites V2 2x HD tingidos pela paleta, ou ondas/orbes de energia)
     for (const p of this.projectiles) {
       const sx = toScreenX(p.x);
       const sy = Math.round(GROUND_Y + p.y);
@@ -1041,11 +1191,12 @@ export class PixelVfxSystem {
       const customFrames = p.beamVfxSrc ? spriteNormalizer.getBeamVfx(p.beamVfxSrc) : null;
 
       if (customFrames && customFrames.length > 0) {
-        const frame = customFrames[Math.floor(elapsed * 16) % customFrames.length];
-        const drawH = Math.max(p.height + 12, 54);
-        const drawW = Math.max(28, Math.round((frame.width / Math.max(1, frame.height)) * drawH));
+        const frame = customFrames[Math.floor(elapsed * 14) % customFrames.length];
+        const drawH = p.vfxHeight ?? Math.max(p.height + 16, 62);
+        const drawW = Math.max(32, Math.round((frame.width / Math.max(1, frame.height)) * drawH));
         ctx.save();
-        ctx.imageSmoothingEnabled = false;
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         if (p.paletteFilter) ctx.filter = p.paletteFilter;
         ctx.translate(sx, sy);
         ctx.scale(dir, 1);

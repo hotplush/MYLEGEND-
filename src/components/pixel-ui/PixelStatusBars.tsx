@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import type { CharacterId, PaletteId } from '../../types/game';
+import { FIGHTER_MEDIA } from '../../data/fighterMedia';
 import { PixelPortrait } from './PixelPortrait';
-import { GothicGem, GothicPixelIcon } from './GothicChrome';
 
 interface GothicCombatHudPlateProps {
   characterId: CharacterId;
@@ -21,14 +21,12 @@ interface GothicCombatHudPlateProps {
   reversed?: boolean;
 }
 
-const SEGMENTS = 10;
-
 /**
- * Placa de HUD Gótica-Futurista (Réplica fiel de `RESOURCE BARS & GAUGES` — Row 2 esquerda
- * do MASTER_VISUAL_IDENTITY):
- * - Escudo de retrato com chifres de ferro/ouro + 4 pontas de cristal ametista + micro-barra de Guarda
- * - Indicadores de vitórias de round em gemas cristalinas (Fight 1x1 Melhor de 3)
- * - Barras duplas de ferro/bronze com medalhões de Coração & Raio + LANÇA DE CRISTAL AMETISTA na ponta!
+ * Placa Editorial de Combate (V2):
+ * - Retrato circular com moldura dourada fina (e micro-barra de Guarda integrada abaixo)
+ * - Nome em Cinzel, HP numérico tabular e diamantes de vitória de round (1×1 / Arcade)
+ * - Barras finas de alta legibilidade: HP carmesim com trail de dano + Energia ciano elétrica
+ * - Zero caixas roxas pesadas, mantendo simetria P1 / P2 via `.is-rev`.
  */
 export const GothicCombatHudPlate: React.FC<GothicCombatHudPlateProps> = ({
   characterId,
@@ -47,167 +45,106 @@ export const GothicCombatHudPlate: React.FC<GothicCombatHudPlateProps> = ({
   overdriveReady = false,
   reversed = false,
 }) => {
-  const hpRatio = Math.max(0, Math.min(1, hp / Math.max(1, maxHp)));
-  const trailRatio = Math.max(hpRatio, Math.min(1, trailHp / Math.max(1, maxHp)));
-  const enRatio = Math.max(0, Math.min(1, energy / Math.max(1, maxEnergy)));
+  const hpPct = Math.max(0, Math.min(100, (hp / Math.max(1, maxHp)) * 100));
+  const trailPct = Math.max(hpPct, Math.min(100, (trailHp / Math.max(1, maxHp)) * 100));
+  const enPct = Math.max(0, Math.min(100, (energy / Math.max(1, maxEnergy)) * 100));
   const guardPct = Math.max(0, Math.min(100, Math.round((guardGauge / Math.max(1, guardMax)) * 100)));
   const guardLow = !guardCrushed && guardPct <= 35;
-  const hpSegs = Math.ceil(hpRatio * SEGMENTS);
-  const trailSegs = Math.ceil(trailRatio * SEGMENTS);
-  const enSegs = Math.floor(enRatio * SEGMENTS);
-  const isCritical = hp > 0 && hpRatio <= 0.28;
+  const isCritical = hp > 0 && hpPct <= 28;
+
+  const tileSrc = palette === 'original' ? FIGHTER_MEDIA[characterId]?.tileSrc : undefined;
+  const [tileFailed, setTileFailed] = useState(false);
+
+  useEffect(() => {
+    setTileFailed(false);
+  }, [characterId, palette]);
+
+  const useTileArt = Boolean(tileSrc) && !tileFailed;
 
   return (
-    <div className={`goth-combat-plate ${reversed ? 'is-rev' : ''}`}>
-      {/* ESCUDO HEROICO DE RETRATO COM CHIFRES METÁLICOS + CRISTAIS AMETISTA + MICRO-BARRA DE GUARDA */}
-      <div
-        className={`goth-shield-avatar ${isCritical ? 'is-critical' : ''} ${
-          guardCrushed ? 'is-guard-crushed' : ''
-        }`}
-      >
-        <svg viewBox="0 0 88 94" className="goth-shield-frame-svg" aria-hidden="true">
-          {/* Asas/chifres de ferro sombreado */}
-          <polygon points="8,20 22,8 30,22 14,32" fill="#2A263D" stroke="#0C0816" strokeWidth="2.5" />
-          <polygon points="80,20 66,8 58,22 74,32" fill="#2A263D" stroke="#0C0816" strokeWidth="2.5" />
-          <polygon points="6,54 16,42 22,64 12,72" fill="#3B3752" stroke="#0C0816" strokeWidth="2.5" />
-          <polygon points="82,54 72,42 66,64 76,72" fill="#3B3752" stroke="#0C0816" strokeWidth="2.5" />
-          {/* Moldura octogonal dupla em ferro e ouro envelhecido (centro vazado para exibir o retrato) */}
-          <polygon
-            points="44,8 72,22 76,54 58,76 30,76 12,54 16,22"
-            fill="none"
-            stroke={guardCrushed ? '#FF3864' : '#C9974B'}
-            strokeWidth="4"
-          />
-          <polygon
-            points="44,12 68,24 71,52 56,72 32,72 17,52 20,24"
-            fill="none"
-            stroke={guardCrushed ? '#FF9EB5' : '#F3CE84'}
-            strokeWidth="1.5"
-          />
-          {/* Coroa de cristal ametista no topo */}
-          <polygon points="44,0 53,12 44,21 35,12" fill="#140822" />
-          <polygon points="44,2 50,12 44,19 38,12" fill="#A845F7" />
-          <polygon points="44,2 44,19 38,12" fill="#F0C4FF" />
-          {/* Cristais laterais */}
-          <polygon points="4,40 12,35 16,42 10,48" fill="#B54CFF" stroke="#140822" strokeWidth="1.5" />
-          <polygon points="84,40 76,35 72,42 78,48" fill="#B54CFF" stroke="#140822" strokeWidth="1.5" />
-          {/* Placa de nome esculpida na base */}
-          <polygon
-            points="16,74 72,74 66,89 44,93 22,89"
-            fill="#18132B"
-            stroke="#C9974B"
-            strokeWidth="2.5"
-          />
-        </svg>
-
-        <div className="goth-shield-portrait-inner">
-          <PixelPortrait
-            characterId={characterId}
-            palette={palette}
-            facing={reversed ? -1 : 1}
-            width={52}
-            height={52}
-            scale={0.62}
-            showFloor={false}
-          />
+    <div className={`gm-hud-plate ${reversed ? 'is-rev' : ''}`}>
+      {/* Retrato circular dourado + micro-barra de guarda */}
+      <div className="gm-hud-avatar-wrap">
+        <div
+          className={`gm-hud-avatar-ring ${isCritical ? 'is-critical' : ''} ${
+            guardCrushed ? 'is-guard-crushed' : ''
+          }`}
+        >
+          {useTileArt ? (
+            <img
+              src={tileSrc}
+              alt={label}
+              className={`gm-hud-avatar-img ${reversed ? 'is-mirrored' : ''}`}
+              onError={() => setTileFailed(true)}
+            />
+          ) : (
+            <PixelPortrait
+              characterId={characterId}
+              palette={palette}
+              facing={reversed ? -1 : 1}
+              width={52}
+              height={52}
+              scale={0.66}
+              showFloor={false}
+            />
+          )}
         </div>
 
-        <span className="goth-shield-tag font-arcade">
-          {guardCrushed ? 'CRUSH!' : reversed ? 'P2' : 'P1'}
-        </span>
-
-        {/* Micro-barra de Guarda integrada ao escudo chifrado */}
         <div
-          className={`goth-shield-guard-wrap ${guardCrushed ? 'is-crushed' : guardLow ? 'is-low' : ''}`}
+          className={`gm-hud-guard-bar ${guardCrushed ? 'is-crushed' : guardLow ? 'is-low' : ''}`}
           aria-label={`Guarda ${guardPct}%`}
-          title={`Barra de Guarda: ${guardPct}%`}
+          title={`Guarda: ${guardPct}%`}
         >
-          <div className="goth-shield-guard-fill" style={{ width: `${guardPct}%` }} />
+          <span className="gm-hud-guard-fill" style={{ width: `${guardPct}%` }} />
         </div>
       </div>
 
-      {/* CHASSI DE BARRAS DUPLAS EM FERRO/BRONZE + LANÇA DE CRISTAL AMETISTA */}
-      <div className="goth-bars-chassis">
-        <div className="goth-bars-head">
-          <span className="goth-bars-name font-arcade">{label}</span>
+      {/* Coluna de Nome, Barras Finas e Overdrive */}
+      <div className="gm-hud-bars-col">
+        <div className="gm-hud-name-row">
+          <span className="gm-hud-fighter-name">{label}</span>
+
           {roundsToWin > 0 && (
-            <div className="goth-round-gems" aria-label={`Vitórias de round: ${roundWins} de ${roundsToWin}`}>
+            <div
+              className="gm-hud-round-pips"
+              aria-label={`Vitórias de round: ${roundWins} de ${roundsToWin}`}
+            >
               {Array.from({ length: roundsToWin }).map((_, idx) => {
                 const won = idx < roundWins;
                 return (
                   <span
                     key={idx}
-                    className={`goth-round-gem-slot ${won ? 'is-won' : 'is-empty'}`}
-                    title={won ? 'Round Vencido' : 'Round Pendente'}
-                  >
-                    <GothicGem color={won ? (reversed ? 'cyan' : 'gold') : 'amethyst'} size={13} />
-                  </span>
+                    className={`gm-hud-round-pip ${won ? 'is-won' : ''} ${
+                      reversed ? 'is-p2' : ''
+                    }`}
+                  />
                 );
               })}
             </div>
           )}
-          <span className="goth-bars-hpnum font-arcade tabular-nums">
+
+          <span className="gm-hud-hp-num tabular-nums">
             {hp}/{maxHp}
           </span>
         </div>
 
-        <div className="goth-bars-housing">
-          <div className="goth-bars-stack">
-            {/* Barra HP (Coração Rubi + 10 segmentos carmesim/magenta brilhantes) */}
-            <div className={`goth-bar-row ${reversed ? 'is-rev' : ''}`}>
-              <div className="goth-hud-medallion is-hp">
-                <GothicPixelIcon kind="heart" size={16} />
-              </div>
-              <div className={`goth-bar-track is-hp ${isCritical ? 'is-critical' : ''}`}>
-                {Array.from({ length: SEGMENTS }).map((_, i) => {
-                  const idx = reversed ? SEGMENTS - 1 - i : i;
-                  const isLit = idx < hpSegs;
-                  const isTrail = !isLit && idx < trailSegs;
-                  return (
-                    <span
-                      key={i}
-                      className={`goth-bar-seg ${
-                        isLit ? 'hp-lit' : isTrail ? 'hp-depleting' : 'is-empty'
-                      }`}
-                    />
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Barra Energia / Overdrive (Raio Ciano + 10 segmentos elétricos) */}
-            <div className={`goth-bar-row ${reversed ? 'is-rev' : ''}`}>
-              <div className="goth-hud-medallion is-en">
-                <GothicPixelIcon kind="bolt" size={15} />
-              </div>
-              <div className={`goth-bar-track is-en ${overdriveReady ? 'is-overdrive' : ''}`}>
-                {Array.from({ length: SEGMENTS }).map((_, i) => {
-                  const idx = reversed ? SEGMENTS - 1 - i : i;
-                  const isLit = idx < enSegs;
-                  return (
-                    <span
-                      key={i}
-                      className={`goth-bar-seg ${isLit ? 'en-lit' : 'is-empty'}`}
-                    />
-                  );
-                })}
-                {overdriveReady && (
-                  <span className="goth-overdrive-pill font-arcade">OVERDRIVE MAX!</span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* LANÇA DE CRISTAL AMETISTA NA EXTREMIDADE (assinatura do Master Visual Identity!) */}
-          <svg viewBox="0 0 32 48" className="goth-bar-spear" aria-hidden="true">
-            <polygon points="0,4 16,14 31,24 16,34 0,44" fill="#140822" />
-            <polygon points="0,7 14,16 14,32 0,41" fill="#C9974B" />
-            <polygon points="2,11 12,18 12,30 2,37" fill="#322C4A" />
-            <polygon points="10,16 28,24 10,32 6,24" fill="#9D4EDD" />
-            <polygon points="10,16 28,24 14,24 8,20" fill="#F0C4FF" />
-            <polygon points="13,21 24,24 13,27" fill="#FFFFFF" opacity="0.8" />
-          </svg>
+        {/* Barra de HP fina com rastro de dano */}
+        <div className={`gm-hud-track is-hp ${isCritical ? 'is-critical' : ''}`}>
+          <span className="gm-hud-fill is-trail" style={{ width: `${trailPct}%` }} />
+          <span className="gm-hud-fill is-hp" style={{ width: `${hpPct}%` }} />
         </div>
+
+        {/* Barra de Energia fina */}
+        <div className={`gm-hud-track is-en ${overdriveReady ? 'is-overdrive' : ''}`}>
+          <span className="gm-hud-fill is-en" style={{ width: `${enPct}%` }} />
+        </div>
+
+        {/* Aviso discreto abaixo das barras */}
+        {guardCrushed ? (
+          <span className="gm-hud-status-tag is-crush">GUARDA QUEBRADA!</span>
+        ) : overdriveReady ? (
+          <span className="gm-hud-status-tag is-overdrive">OVERDRIVE MÁX!</span>
+        ) : null}
       </div>
     </div>
   );

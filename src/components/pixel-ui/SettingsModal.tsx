@@ -391,7 +391,8 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
                     onClick={() => {
                       soundEngine.playUiClick();
                       const patch: Partial<ControlSettings> = { jumpButtonPlacement: opt.id };
-                      if (opt.id === 'off' && controlSettings.moveControlMode === 'joystick') {
+                      if (opt.id === 'off') {
+                        patch.moveControlMode = 'joystick';
                         patch.joystickUpJump = true;
                       }
                       inputManager.updateSettings(patch);

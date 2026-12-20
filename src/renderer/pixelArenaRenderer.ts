@@ -2,6 +2,7 @@ import type { ArenaTheme } from '../types/game';
 
 export const LOGICAL_WIDTH = 640;
 export const LOGICAL_HEIGHT = 360;
+export const RENDER_SCALE = 2;
 export const GROUND_Y = 296;
 
 interface BiomePalette {
@@ -723,7 +724,11 @@ export class PixelArenaRenderer {
       // Alinha o piso nos 18% inferiores (82% do topo da imagem) exatamente em GROUND_Y = 296
       const bx = Math.round((LOGICAL_WIDTH - drawW) * 0.5 + panX);
       const by = Math.round(GROUND_Y - drawH * 0.82 + panY);
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(paintedImg, bx, by, drawW, drawH);
+      ctx.restore();
 
       // Leve vinheta atmosférica para silhuetas dos lutadores saltarem com contraste 100% legível
       ctx.fillStyle = 'rgba(10, 7, 22, 0.18)';

@@ -93,6 +93,7 @@ const FIGHTER_STAGE_BACKGROUNDS: Partial<Record<CharacterId, string>> = {
   neon_crab: './backgrounds/crystal_cavern.jpg',
   musg: './backgrounds/gothic_jungle.jpg',
   curupira: './backgrounds/enchanted_igapo.jpg',
+  cuca: './backgrounds/enchanted_igapo.jpg',
   lava_knight: './backgrounds/sunset_abyss.jpg',
   obsidian_titan: './backgrounds/crimson_citadel.jpg',
 };
@@ -593,8 +594,8 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                     characterId={p1}
                     palette={p1Palette}
                     facing={1}
-                    width={156}
-                    height={168}
+                    width={176}
+                    height={176}
                     scale={1.58}
                     showFloor={false}
                   />
@@ -626,8 +627,8 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                     characterId={p2}
                     palette={p2Palette}
                     facing={-1}
-                    width={156}
-                    height={168}
+                    width={176}
+                    height={176}
                     scale={1.58}
                     showFloor={false}
                   />
@@ -646,9 +647,9 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                   characterId={p1}
                   palette={p1Palette}
                   facing={1}
-                  width={220}
-                  height={232}
-                  scale={2.28}
+                  width={256}
+                  height={244}
+                  scale={2.15}
                   showFloor={false}
                 />
               </div>

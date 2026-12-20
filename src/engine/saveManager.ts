@@ -24,6 +24,7 @@ const VALID_CHARACTER_IDS: CharacterId[] = [
   'soul_reaper',
   'musg',
   'curupira',
+  'cuca',
   'obsidian_titan',
 ];
 

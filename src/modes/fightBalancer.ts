@@ -24,6 +24,7 @@ export const FIGHT_BALANCE_RULES = {
     soul_reaper: 0.98,
     musg: 0.99,
     curupira: 0.99,
+    cuca: 0.99,
     crab_drone: 1.35,
     obsidian_titan: 0.78,
   } as Record<CharacterId, number>,

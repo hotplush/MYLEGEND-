@@ -63,7 +63,7 @@ export const ACHIEVEMENTS: AchievementSpec[] = [
   {
     id: 'folklore_hero',
     title: 'GUARDIÃO DO IGAPÓ',
-    description: 'Complete o Modo Arcade com ambos os espíritos da mata: Curupira e Musg.',
+    description: "Complete o Modo Arcade com ambos os espíritos da mata: Curupira e Caboclo d'Água.",
     rarity: 'gold',
     glyph: '☾',
   },

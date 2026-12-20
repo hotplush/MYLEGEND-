@@ -16,14 +16,8 @@ import { CHARACTERS_DB } from '../data/charactersDb';
 import { PixelCombatEngine } from '../engine/combatEngine';
 import { inputManager } from '../engine/inputManager';
 import { saveManager } from '../engine/saveManager';
-import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../renderer/pixelArenaRenderer';
+import { LOGICAL_HEIGHT, LOGICAL_WIDTH, RENDER_SCALE } from '../renderer/pixelArenaRenderer';
 import { ArcadeHud } from '../components/pixel-ui/ArcadeHud';
-import {
-  GothicBannerCrest,
-  GothicDivider,
-  GothicHexButton,
-  GothicPanel,
-} from '../components/pixel-ui/GothicChrome';
 import { SettingsPanels, type SettingsCategory } from '../components/pixel-ui/SettingsModal';
 import { soundEngine } from '../audio/soundEngine';
 
@@ -55,6 +49,8 @@ function formatSkillModuleTag(mod: SkillModule): string {
     case 'melee_launcher':
       return mod.armorBreak ? 'LANÇADOR · QUEBRA GUARDA' : 'LANÇADOR AÉREO';
     case 'projectile':
+      if (mod.bilateral) return 'ONDAS BILATERAIS (ESQ + DIR)';
+      if (mod.explosiveRadius) return 'PROJÉTIL EXPLOSIVO';
       return mod.trajectory === 'homing'
         ? 'PROJÉTIL TELEGUIADO'
         : mod.trajectory === 'arc'
@@ -62,6 +58,12 @@ function formatSkillModuleTag(mod: SkillModule): string {
           : mod.piercing
             ? 'PROJÉTIL PERFURANTE'
             : 'PROJÉTIL';
+    case 'dash_attack':
+      return 'AVANÇO + EXPLOSÃO FINAL';
+    case 'ground_eruptions':
+      return 'ERUPÇÕES NO SOLO';
+    case 'multi_slash':
+      return mod.hits > 1 ? `SEQUÊNCIA ${mod.hits}× GOLPES` : 'IMPACTO COLOSSAL';
     case 'beam':
       return 'FEIXE CONTÍNUO';
     case 'ground_hazard':
@@ -608,9 +610,9 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     <>
       <canvas
         ref={canvasRef}
-        width={LOGICAL_WIDTH}
-        height={LOGICAL_HEIGHT}
-        className="pixel-canvas is-combat-canvas"
+        width={LOGICAL_WIDTH * RENDER_SCALE}
+        height={LOGICAL_HEIGHT * RENDER_SCALE}
+        className="pixel-canvas is-combat-canvas is-hd"
       />
 
       <ArcadeHud
@@ -635,22 +637,27 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         onCycleTrainingFighter={onCycleTrainingFighter}
       />
 
-      {/* PAUSE MENU UNIFICADO (Abas: Configurações Completas | Lista de Golpes Dinâmica) */}
+      {/* PAUSE MENU EDITORIAL UNIFICADO (Configurações Completas | Lista de Golpes) */}
       {paused && !snapshot.outcome && (
-        <div className="outcome-backdrop">
-          <div className="goth-modal-wrap">
-            <GothicBannerCrest
-              title="JOGO PAUSADO"
-              subtitle={`DISPOSITIVO: ${activeDevice.toUpperCase()} · [${hints.tabSwitch}] ABAS`}
-              size="header"
-            />
-            <GothicPanel className="goth-modal pause-modal" cornerSize={26}>
-              <div className="pause-tab-row" role="tablist" aria-label="Abas do Menu de Pause">
+        <div
+          className="gm-settings-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Jogo Pausado"
+        >
+          <div className="gm-settings-sheet gm-pause-sheet">
+            <div className="gm-settings-header">
+              <div className="gm-settings-title-block">
+                <h2 className="gm-settings-title">JOGO PAUSADO</h2>
+                <div className="gm-settings-hairline" aria-hidden="true" />
+              </div>
+
+              <div className="gm-pause-top-tabs" role="tablist" aria-label="Abas do Menu de Pause">
                 <button
                   type="button"
                   role="tab"
                   aria-selected={pauseTab === 'settings'}
-                  className={`goth-mini-pill pause-tab-btn ${
+                  className={`gm-ed-gal-tab is-compact ${
                     pauseTab === 'settings' ? 'is-active' : ''
                   }`}
                   onClick={() => {
@@ -658,13 +665,13 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                     setPauseTab('settings');
                   }}
                 >
-                  ⚙ CONFIGURAÇÕES
+                  CONFIGURAÇÕES
                 </button>
                 <button
                   type="button"
                   role="tab"
                   aria-selected={pauseTab === 'movelist'}
-                  className={`goth-mini-pill pause-tab-btn ${
+                  className={`gm-ed-gal-tab is-compact ${
                     pauseTab === 'movelist' ? 'is-active' : ''
                   }`}
                   onClick={() => {
@@ -672,102 +679,96 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                     setPauseTab('movelist');
                   }}
                 >
-                  ⚔ LISTA DE GOLPES
+                  LISTA DE GOLPES
                 </button>
               </div>
+            </div>
 
-              <GothicHexButton
-                variant="gold"
-                size="lg"
-                className={pauseFocusIdx === 0 ? 'is-nav-focused' : ''}
+            {pauseTab === 'settings' ? (
+              <SettingsPanels
+                activeCategory={settingsCategory}
+                onCategoryChange={setSettingsCategory}
+                onSyncEngineFlags={(lowFx, shake) => {
+                  engineRef.current?.setLowFxMode(lowFx);
+                  engineRef.current?.setScreenShakeEnabled(shake);
+                }}
+                onLaunchCombatGuide={launchCombatGuide}
+              />
+            ) : (
+              <div className="gm-settings-scroll gm-pause-movelist" aria-label="Lista de Golpes do Lutador">
+                <div className="gm-movelist-head">
+                  {activeFighterSpec.name} · FUNDAMENTOS ({activeDevice.toUpperCase()})
+                </div>
+                <div className="gm-movelist-basics">
+                  <div className="gm-movelist-row">
+                    <kbd className="gm-movelist-key">{hints.attack}</kbd>
+                    <span>Combo 3× · Segure para Golpe Carregado (Super Armor)</span>
+                  </div>
+                  <div className="gm-movelist-row">
+                    <kbd className="gm-movelist-key">{hints.dash}</kbd>
+                    <span>Dash Cancel &amp; Esquiva Perfeita (+22 Energia)</span>
+                  </div>
+                  <div className="gm-movelist-row">
+                    <kbd className="gm-movelist-key">{hints.block}</kbd>
+                    <span>Defesa · No impacto = Parry Ciano (+15 Guarda)</span>
+                  </div>
+                  <div className="gm-movelist-row">
+                    <kbd className="gm-movelist-key">{hints.throwKey}</kbd>
+                    <span>Agarrão (quebra defesa) · Pulo no ar = Air Tech</span>
+                  </div>
+                </div>
+
+                <div className="gm-movelist-head">ESPECIAIS</div>
+                <div className="gm-movelist-specials">
+                  {activeFighterSpec.specials.map((sp, i) => (
+                    <div key={sp.id} className="gm-movelist-sp-row">
+                      <div className="gm-movelist-sp-top">
+                        <kbd
+                          className="gm-movelist-key"
+                          style={{ borderColor: sp.primaryColor, color: sp.secondaryColor }}
+                        >
+                          {spHints[i]}
+                        </kbd>
+                        <strong className="gm-movelist-sp-name" style={{ color: sp.secondaryColor }}>
+                          {sp.name}
+                        </strong>
+                        <span className="gm-movelist-sp-cd tabular-nums">
+                          CD {sp.cooldown.toFixed(1)}s
+                        </span>
+                      </div>
+                      <p className="gm-movelist-sp-desc">{sp.description}</p>
+                      {sp.modules && sp.modules.length > 0 && (
+                        <div className="gm-movelist-mods">
+                          {sp.modules.map((mod, mIdx) => (
+                            <span key={mIdx} className="gm-movelist-mod">
+                              {formatSkillModuleTag(mod)}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="gm-pause-footer">
+              <button
+                type="button"
+                className={`gm-outcome-primary-cta is-compact ${
+                  pauseFocusIdx === 0 ? 'is-focused' : ''
+                }`}
                 onClick={() => {
                   soundEngine.playUiConfirm();
                   togglePause();
                 }}
               >
-                ▶ RETOMAR LUTA
-              </GothicHexButton>
-
-              {pauseTab === 'settings' ? (
-                <SettingsPanels
-                  activeCategory={settingsCategory}
-                  onCategoryChange={setSettingsCategory}
-                  onSyncEngineFlags={(lowFx, shake) => {
-                    engineRef.current?.setLowFxMode(lowFx);
-                    engineRef.current?.setScreenShakeEnabled(shake);
-                  }}
-                  onLaunchCombatGuide={launchCombatGuide}
-                />
-              ) : (
-                <div className="pause-movelist-panel" aria-label="Lista de Golpes do Lutador">
-                  <div className="pause-section-title font-arcade">
-                    {activeFighterSpec.name} · FUNDAMENTOS ({activeDevice.toUpperCase()})
-                  </div>
-                  <div className="movelist-basics-grid">
-                    <div className="movelist-basic-item">
-                      <kbd className="movelist-key font-arcade">{hints.attack}</kbd>
-                      <span className="font-pixel">Combo 3x · Segure = Golpe Carregado (Super Armor)</span>
-                    </div>
-                    <div className="movelist-basic-item">
-                      <kbd className="movelist-key font-arcade">{hints.dash}</kbd>
-                      <span className="font-pixel">Dash Cancel &amp; Esquiva Perfeita (+22 Energia)</span>
-                    </div>
-                    <div className="movelist-basic-item">
-                      <kbd className="movelist-key font-arcade">{hints.block}</kbd>
-                      <span className="font-pixel">Defesa · No impacto = Parry Ciano (+15 Guarda)</span>
-                    </div>
-                    <div className="movelist-basic-item">
-                      <kbd className="movelist-key font-arcade">{hints.throwKey}</kbd>
-                      <span className="font-pixel">Agarrão (quebra defesa) · Pulo no ar = Air Tech</span>
-                    </div>
-                  </div>
-
-                  <div className="pause-section-title font-arcade">
-                    ESPECIAIS &amp; SKILL_MODULES
-                  </div>
-                  <div className="movelist-specials-list">
-                    {activeFighterSpec.specials.map((sp, i) => (
-                      <div key={sp.id} className="movelist-special-card">
-                        <div className="movelist-sp-head">
-                          <kbd
-                            className="movelist-key font-arcade"
-                            style={{ borderColor: sp.primaryColor, color: sp.secondaryColor }}
-                          >
-                            {spHints[i]}
-                          </kbd>
-                          <strong
-                            className="font-arcade movelist-sp-name"
-                            style={{ color: sp.secondaryColor }}
-                          >
-                            {sp.name}
-                          </strong>
-                          <span className="font-arcade movelist-sp-cd tabular-nums">
-                            CD {sp.cooldown.toFixed(1)}s
-                          </span>
-                        </div>
-                        <p className="font-pixel movelist-sp-desc">{sp.description}</p>
-                        {sp.modules && sp.modules.length > 0 && (
-                          <div className="movelist-mod-tags">
-                            {sp.modules.map((mod, mIdx) => (
-                              <span key={mIdx} className="movelist-mod-chip font-arcade">
-                                {formatSkillModuleTag(mod)}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <GothicDivider />
-
-              <div className="goth-modal-actions">
-                <GothicHexButton
-                  variant="obsidian"
-                  size="sm"
-                  className={pauseFocusIdx === 1 ? 'is-nav-focused' : ''}
+                RETOMAR LUTA
+              </button>
+              <div className="gm-pause-footer-links">
+                <button
+                  type="button"
+                  className={`gm-outcome-ghost-cta ${pauseFocusIdx === 1 ? 'is-focused' : ''}`}
                   onClick={() => {
                     soundEngine.playUiClick();
                     engineRef.current?.setPaused(false);
@@ -775,11 +776,10 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                   }}
                 >
                   LUTADORES
-                </GothicHexButton>
-                <GothicHexButton
-                  variant="obsidian"
-                  size="sm"
-                  className={pauseFocusIdx === 2 ? 'is-nav-focused' : ''}
+                </button>
+                <button
+                  type="button"
+                  className={`gm-outcome-ghost-cta ${pauseFocusIdx === 2 ? 'is-focused' : ''}`}
                   onClick={() => {
                     soundEngine.playUiClick();
                     engineRef.current?.setPaused(false);
@@ -787,68 +787,93 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                   }}
                 >
                   TÍTULO
-                </GothicHexButton>
+                </button>
               </div>
-            </GothicPanel>
+            </div>
           </div>
         </div>
       )}
 
+      {/* GAME OVER / VITÓRIA EDITORIAL */}
       {snapshot.outcome && (
-        <div className="outcome-backdrop">
-          <div className="goth-modal-wrap">
-            <GothicBannerCrest
-              title={snapshot.outcome.headline}
-              subtitle={`RANK ${snapshot.outcome.rank} · SCORE ${snapshot.outcome.score}`}
-              size="header"
-            />
-            <GothicPanel className="goth-modal" cornerSize={28}>
-              <p className="font-pixel goth-modal-sub">{snapshot.outcome.detail}</p>
-              <GothicDivider />
-              <div className="goth-modal-actions">
-                <GothicHexButton
-                  variant="gold"
-                  size="md"
-                  className={outcomeFocusIdx === 0 ? 'is-nav-focused' : ''}
-                  onClick={() => {
-                    soundEngine.playUiConfirm();
-                    if (mode === 'arcade' && snapshot.outcome?.victory && onArcadeAdvance) {
-                      onArcadeAdvance();
-                    } else {
-                      setRematchId((n) => n + 1);
-                    }
-                  }}
-                >
-                  {mode === 'arcade' && snapshot.outcome?.victory && onArcadeAdvance
-                    ? arcadeIsFinal
-                      ? 'VER EPÍLOGO'
-                      : 'PRÓXIMA LUTA'
-                    : 'REVANCHE'}
-                </GothicHexButton>
-                <GothicHexButton
-                  variant="amethyst"
-                  size="md"
-                  className={outcomeFocusIdx === 1 ? 'is-nav-focused' : ''}
-                  onClick={() => {
-                    soundEngine.playUiClick();
-                    onExitToSelect();
-                  }}
-                >
-                  LUTADORES
-                </GothicHexButton>
-                <GothicHexButton
-                  variant="obsidian"
-                  size="md"
-                  className={outcomeFocusIdx === 2 ? 'is-nav-focused' : ''}
-                  onClick={() => {
-                    soundEngine.playUiClick();
-                    onExitToTitle();
-                  }}
-                >
-                  TÍTULO
-                </GothicHexButton>
+        <div className="gm-outcome-overlay" role="dialog" aria-modal="true" aria-label={snapshot.outcome.headline}>
+          <div
+            className={`gm-outcome-title ${snapshot.outcome.victory ? 'is-victory' : 'is-defeat'}`}
+          >
+            {snapshot.outcome.victory ? 'VITÓRIA' : 'GAME OVER'}
+          </div>
+
+          <div className="gm-outcome-sub">{snapshot.outcome.detail}</div>
+
+          <div className="gm-outcome-rule" aria-hidden="true">
+            <span />
+            <div className="gm-outcome-gem" />
+            <span />
+          </div>
+
+          <div className="gm-outcome-metrics">
+            <div className="gm-outcome-metric">
+              <span className="gm-outcome-metric-lbl">RANK</span>
+              <span className="gm-outcome-metric-val">{snapshot.outcome.rank}</span>
+            </div>
+            <div className="gm-outcome-metric">
+              <span className="gm-outcome-metric-lbl">SCORE</span>
+              <span className="gm-outcome-metric-val tabular-nums">{snapshot.outcome.score}</span>
+            </div>
+            {snapshot.mode === 'horde' || snapshot.mode === 'boss_rush' ? (
+              <div className="gm-outcome-metric">
+                <span className="gm-outcome-metric-lbl">ABATES</span>
+                <span className="gm-outcome-metric-val tabular-nums">{snapshot.horde.kills}</span>
               </div>
-            </GothicPanel>
+            ) : snapshot.fight ? (
+              <div className="gm-outcome-metric">
+                <span className="gm-outcome-metric-lbl">ROUNDS</span>
+                <span className="gm-outcome-metric-val tabular-nums">
+                  {snapshot.fight.p1Wins}–{snapshot.fight.p2Wins}
+                </span>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="gm-outcome-actions">
+            <button
+              type="button"
+              className={`gm-outcome-primary-cta ${outcomeFocusIdx === 0 ? 'is-focused' : ''}`}
+              onClick={() => {
+                soundEngine.playUiConfirm();
+                if (mode === 'arcade' && snapshot.outcome?.victory && onArcadeAdvance) {
+                  onArcadeAdvance();
+                } else {
+                  setRematchId((n) => n + 1);
+                }
+              }}
+            >
+              {mode === 'arcade' && snapshot.outcome?.victory && onArcadeAdvance
+                ? arcadeIsFinal
+                  ? 'VER EPÍLOGO'
+                  : 'PRÓXIMA LUTA'
+                : 'REVANCHE'}
+            </button>
+            <button
+              type="button"
+              className={`gm-outcome-ghost-cta ${outcomeFocusIdx === 1 ? 'is-focused' : ''}`}
+              onClick={() => {
+                soundEngine.playUiClick();
+                onExitToSelect();
+              }}
+            >
+              LUTADORES
+            </button>
+            <button
+              type="button"
+              className={`gm-outcome-ghost-cta ${outcomeFocusIdx === 2 ? 'is-focused' : ''}`}
+              onClick={() => {
+                soundEngine.playUiClick();
+                onExitToTitle();
+              }}
+            >
+              TÍTULO
+            </button>
           </div>
         </div>
       )}

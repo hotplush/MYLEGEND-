@@ -63,10 +63,56 @@ export type SkillModule =
       speed: number;
       piercing?: boolean;
       count?: number;
+      bilateral?: boolean;
+      explosiveRadius?: number;
+      vfxHeight?: number;
       beamVfxSrc?: string;
       vfxCols?: number;
       vfxRows?: number;
       vfxFrames?: number;
+      onHitStatus?: { effect: StatusEffectType; duration: number; power?: number };
+    }
+  | {
+      kind: 'dash_attack';
+      speed: number;
+      duration: number;
+      hitInterval: number;
+      range: number;
+      finalExplosionRadius: number;
+      vfxSrc?: string;
+      vfxCols?: number;
+      vfxRows?: number;
+      vfxFrames?: number;
+      armorBreak?: boolean;
+      onHitStatus?: { effect: StatusEffectType; duration: number; power?: number };
+    }
+  | {
+      kind: 'ground_eruptions';
+      countSingle: number;
+      countMulti: number;
+      radius: number;
+      duration?: number;
+      vfxSrc?: string;
+      vfxCols?: number;
+      vfxRows?: number;
+      vfxFrames?: number;
+      vfxHeight?: number;
+      armorBreak?: boolean;
+      onHitStatus?: { effect: StatusEffectType; duration: number; power?: number };
+    }
+  | {
+      kind: 'multi_slash';
+      hits: number;
+      duration: number;
+      range: number;
+      offsetX?: number;
+      vfxSrc?: string;
+      vfxCols?: number;
+      vfxRows?: number;
+      vfxFrames?: number;
+      vfxHeight?: number;
+      armorBreak?: boolean;
+      targetNearestEnemy?: boolean;
       onHitStatus?: { effect: StatusEffectType; duration: number; power?: number };
     }
   | {
@@ -247,6 +293,7 @@ export type CharacterId =
   | 'soul_reaper'
   | 'musg'
   | 'curupira'
+  | 'cuca'
   | 'crab_drone'
   | 'obsidian_titan';
 
@@ -326,6 +373,10 @@ export interface CharacterSpec {
   targetHeight: number;
   visualScaleBoost?: number;
   contrastBoost?: number;
+  /** Ativa renderização 2x HD supersampled com filtro limpo (sem compactar/enfeiar detalhes V2) */
+  hdSprite?: boolean;
+  /** Mantém escala uniforme entre folhas (evita encolher corpo do Ceifador quando abre as asas) */
+  preserveUniformScale?: boolean;
   aiProfile?: AiProfileId;
   primaryColor: string;
   secondaryColor: string;
@@ -415,6 +466,12 @@ export interface BeamVfx {
   primaryColor: string;
   secondaryColor: string;
   beamVfxSrc?: string;
+  vfxHeight?: number;
+  anchorGround?: boolean;
+  multiHitCount?: number;
+  multiHitsDone?: number;
+  multiHitInterval?: number;
+  multiHitTimer?: number;
   armorBreak?: boolean;
   onHitStatus?: { effect: StatusEffectType; duration: number; power?: number };
   timer: number;
@@ -443,6 +500,8 @@ export interface PixelProjectile {
   primaryColor: string;
   secondaryColor: string;
   beamVfxSrc?: string;
+  vfxHeight?: number;
+  explosiveRadius?: number;
   armorBreak?: boolean;
   onHitStatus?: { effect: StatusEffectType; duration: number; power?: number };
   life: number;
@@ -657,6 +716,25 @@ export interface FighterActor {
   aiDecisionTimer: number;
   aiPreferredDist: number;
   aiStrafeDir: 1 | -1;
+  activeDashRush?: {
+    remaining: number;
+    duration: number;
+    speed: number;
+    range: number;
+    hitInterval: number;
+    hitCooldowns: Map<string, number>;
+    finalExplosionRadius: number;
+    damage: number;
+    knockbackX: number;
+    knockbackY: number;
+    hitstunFrames: number;
+    color: string;
+    secondaryColor: string;
+    vfxSrc?: string;
+    armorBreak?: boolean;
+    onHitStatus?: { effect: StatusEffectType; duration: number; power?: number };
+    moveId: 'special1' | 'special2' | 'special3';
+  } | null;
 }
 
 export interface PlayerInputState {

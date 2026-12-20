@@ -6,6 +6,7 @@ import {
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
   PixelArenaRenderer,
+  RENDER_SCALE,
 } from '../renderer/pixelArenaRenderer';
 import { spriteNormalizer } from '../engine/spriteNormalizer';
 import { inputManager } from '../engine/inputManager';
@@ -214,21 +215,24 @@ export const TitleScene: React.FC<TitleSceneProps> = ({
       last = now;
       elapsed += dt;
 
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.save();
+      ctx.scale(RENDER_SCALE, RENDER_SCALE);
       ctx.imageSmoothingEnabled = false;
       const camX = Math.round(Math.sin(elapsed * 0.28) * 34);
 
-      // Posiciona os lutadores principalmente no lado direito (livre do menu à esquerda)
+      // Posiciona os 4 lutadores V2 no lado direito (livre do menu à esquerda)
       renderer.renderBackground(ctx, camX, dt, titleArenaTheme, [
-        { x: 76, y: 0, width: 38, accentColor: '#2EE8E8' },
-        { x: 148, y: 0, width: 34, accentColor: '#FF6A1A' },
-        { x: 214, y: 0, width: 36, accentColor: '#48FF78' },
-        { x: 274, y: 0, width: 32, accentColor: '#FF2A9D' },
+        { x: 64, y: 0, width: 44, accentColor: '#2EE8E8' },
+        { x: 142, y: 0, width: 38, accentColor: '#FF6A1A' },
+        { x: 210, y: 0, width: 40, accentColor: '#48FF78' },
+        { x: 278, y: 0, width: 40, accentColor: '#E6B84C' },
       ]);
 
       const reaper = spriteNormalizer.getCharacter('soul_reaper');
       const curupira = spriteNormalizer.getCharacter('curupira');
       const musg = spriteNormalizer.getCharacter('musg');
-      const crab = spriteNormalizer.getCharacter('neon_crab');
+      const cuca = spriteNormalizer.getCharacter('cuca');
       const fIdx = Math.floor(elapsed * 7);
 
       const drawFighter = (
@@ -240,19 +244,30 @@ export const TitleScene: React.FC<TitleSceneProps> = ({
         const fr = char.sheets.idle.frames[fIdx % char.sheets.idle.frames.length];
         if (!fr) return;
         ctx.save();
-        ctx.imageSmoothingEnabled = false;
+        const isHd = fr.canvas.width > fr.drawWidth * 1.2;
+        ctx.imageSmoothingEnabled = isHd;
+        if (isHd) {
+          ctx.imageSmoothingQuality = 'high';
+        }
         ctx.translate(Math.round(worldX - camX + LOGICAL_WIDTH * 0.5), GROUND_Y);
         if (facing === -1) ctx.scale(-1, 1);
-        ctx.drawImage(fr.canvas, -fr.anchorOffsetX, -fr.anchorOffsetY);
+        ctx.drawImage(
+          fr.canvas,
+          -fr.anchorOffsetX,
+          -fr.anchorOffsetY,
+          fr.drawWidth,
+          fr.drawHeight
+        );
         ctx.restore();
       };
 
-      drawFighter(reaper, 76, -1);
-      drawFighter(curupira, 148, -1);
-      drawFighter(musg, 214, -1);
-      drawFighter(crab, 274, -1);
+      drawFighter(reaper, 64, -1);
+      drawFighter(curupira, 142, -1);
+      drawFighter(musg, 210, -1);
+      drawFighter(cuca, 278, -1);
 
       renderer.renderForegroundParallax(ctx, camX, dt);
+      ctx.restore();
       rafId = requestAnimationFrame(loop);
     };
 
@@ -266,9 +281,9 @@ export const TitleScene: React.FC<TitleSceneProps> = ({
     <>
       <canvas
         ref={canvasRef}
-        width={LOGICAL_WIDTH}
-        height={LOGICAL_HEIGHT}
-        className="pixel-canvas is-cover"
+        width={LOGICAL_WIDTH * RENDER_SCALE}
+        height={LOGICAL_HEIGHT * RENDER_SCALE}
+        className="pixel-canvas is-cover is-hd"
       />
       <div className="gm-title-scrim" aria-hidden="true" />
 

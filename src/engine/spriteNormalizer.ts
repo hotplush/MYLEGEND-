@@ -288,8 +288,11 @@ function finalizePixelFrame(
     anchorX: number,
     anchorY: number
   ) => void,
-  contrastBoost = 1
+  contrastBoost = 1,
+  supersample = 1,
+  hdFilter = false
 ): NormalizedFrame {
+  const ss = Math.max(1, supersample);
   const drawWidth = Math.max(8, Math.round(slice.width * scaleMultiplier));
   const drawHeight = Math.max(8, Math.round(slice.height * scaleMultiplier));
   const padX = extraPixelTransform ? 14 : 2;
@@ -300,29 +303,55 @@ function finalizePixelFrame(
   const anchorX = Math.round(slice.centerX * scaleMultiplier) + padX;
   const anchorY = Math.round(slice.footY * scaleMultiplier) + padTop;
 
-  const [canvas, ctx] = makePixelCanvas(finalW, finalH);
-  ctx.imageSmoothingEnabled = false;
+  const [canvas, ctx] = makePixelCanvas(finalW * ss, finalH * ss);
+  ctx.save();
+  if (ss > 1) {
+    ctx.scale(ss, ss);
+  }
+  const useSmooth = hdFilter && scaleMultiplier * ss < 0.99;
+  ctx.imageSmoothingEnabled = useSmooth;
+  if (useSmooth) {
+    ctx.imageSmoothingQuality = 'high';
+  }
 
   if (extraPixelTransform) {
     extraPixelTransform(ctx, drawWidth, drawHeight, anchorX, anchorY);
   } else {
     ctx.drawImage(slice.canvas, padX, padTop, drawWidth, drawHeight);
   }
+  ctx.restore();
 
-  // Alfa binário 32-bit estrito + harmonização opcional de contraste APENAS em pixels opacos (preserva chroma-key)
-  const imgData = ctx.getImageData(0, 0, finalW, finalH);
+  // Sprites V2 HD preservam anti-aliasing suave nas bordas (evita recorte serrilhado feio);
+  // sprites retrô legados mantêm alfa binário 32-bit estrito.
+  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const d = imgData.data;
   const applyContrast = Math.abs(contrastBoost - 1) > 0.005;
-  for (let i = 0; i < d.length; i += 4) {
-    if (d[i + 3] >= 92) {
-      d[i + 3] = 255;
-      if (applyContrast) {
-        d[i] = Math.max(0, Math.min(255, Math.round((d[i] - 128) * contrastBoost + 128)));
-        d[i + 1] = Math.max(0, Math.min(255, Math.round((d[i + 1] - 128) * contrastBoost + 128)));
-        d[i + 2] = Math.max(0, Math.min(255, Math.round((d[i + 2] - 128) * contrastBoost + 128)));
+  if (hdFilter) {
+    for (let i = 0; i < d.length; i += 4) {
+      const a = d[i + 3];
+      if (a < 18) {
+        d[i + 3] = 0;
+      } else {
+        if (a > 235) d[i + 3] = 255;
+        if (applyContrast) {
+          d[i] = Math.max(0, Math.min(255, Math.round((d[i] - 128) * contrastBoost + 128)));
+          d[i + 1] = Math.max(0, Math.min(255, Math.round((d[i + 1] - 128) * contrastBoost + 128)));
+          d[i + 2] = Math.max(0, Math.min(255, Math.round((d[i + 2] - 128) * contrastBoost + 128)));
+        }
       }
-    } else {
-      d[i + 3] = 0;
+    }
+  } else {
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] >= 92) {
+        d[i + 3] = 255;
+        if (applyContrast) {
+          d[i] = Math.max(0, Math.min(255, Math.round((d[i] - 128) * contrastBoost + 128)));
+          d[i + 1] = Math.max(0, Math.min(255, Math.round((d[i + 1] - 128) * contrastBoost + 128)));
+          d[i + 2] = Math.max(0, Math.min(255, Math.round((d[i + 2] - 128) * contrastBoost + 128)));
+        }
+      } else {
+        d[i + 3] = 0;
+      }
     }
   }
   ctx.putImageData(imgData, 0, 0);
@@ -352,7 +381,9 @@ function synthesizeSingleAssetFrames(
   state: AnimationState,
   frameCount: number,
   accentColor: string,
-  contrastBoost = 1
+  contrastBoost = 1,
+  supersample = 1,
+  hdFilter = false
 ): NormalizedFrame[] {
   const frames: NormalizedFrame[] = [];
   const drawW = Math.max(8, Math.round(baseSlice.width * scaleMultiplier));
@@ -363,86 +394,94 @@ function synthesizeSingleAssetFrames(
     const phase = (i / Math.max(1, frameCount)) * Math.PI * 2;
 
     frames.push(
-      finalizePixelFrame(baseSlice, scaleMultiplier, (ctx, w, h, ax, ay) => {
-        ctx.save();
-        ctx.imageSmoothingEnabled = false;
-        ctx.translate(ax, ay);
+      finalizePixelFrame(
+        baseSlice,
+        scaleMultiplier,
+        (ctx, w, h, ax, ay) => {
+          ctx.save();
+          ctx.imageSmoothingEnabled = hdFilter;
+          if (hdFilter) ctx.imageSmoothingQuality = 'high';
+          ctx.translate(ax, ay);
 
-        let sx = 1;
-        let sy = 1;
-        let rot = 0;
-        let ox = 0;
-        let oy = 0;
+          let sx = 1;
+          let sy = 1;
+          let rot = 0;
+          let ox = 0;
+          let oy = 0;
 
-        if (state === 'idle') {
-          const b = Math.sin(phase);
-          sy = 1 + b * 0.032;
-          sx = 1 - b * 0.018;
-        } else if (state === 'walk') {
-          const s = Math.sin(phase);
-          oy = -Math.round(Math.abs(s) * 2.5);
-          rot = s * 0.055;
-        } else if (state === 'run') {
-          const s = Math.sin(phase);
-          oy = -Math.round(Math.abs(s) * 4);
-          rot = 0.14 + s * 0.05;
-          sx = 1.05;
-          sy = 0.96;
-        } else if (state === 'jump') {
-          sy = 1.08 - t * 0.1;
-          sx = 0.94 + t * 0.08;
-        } else if (state === 'attack') {
-          const sw = Math.sin(t * Math.PI);
-          ox = Math.round(sw * 9);
-          rot = -0.1 + sw * 0.28;
-          sx = 1 + sw * 0.09;
-        } else if (state === 'heavy') {
-          const sw = Math.sin(t * Math.PI);
-          ox = Math.round((t < 0.35 ? -5 : 13) * sw);
-          rot = t < 0.35 ? -0.18 : 0.32 * sw;
-          sx = 1 + sw * 0.14;
-          sy = 1 - sw * 0.06;
-        } else if (state === 'block') {
-          ox = -2;
-          rot = -0.07;
-          sy = 0.94;
-          sx = 1.04;
-        } else if (state === 'dash') {
-          ox = 4;
-          rot = 0.22;
-          sx = 1.14;
-          sy = 0.88;
-        } else if (state.startsWith('special')) {
-          const p = Math.sin(t * Math.PI);
-          ox = Math.round((t < 0.35 ? -4 : 8) * p);
-          rot = t < 0.35 ? -0.14 : 0.2;
-        } else if (state === 'hit') {
-          ox = -Math.round((1 - t) * 5);
-          rot = -0.18 * (1 - t);
-        } else if (state === 'death') {
-          rot = -t * 1.48;
-          oy = Math.round(t * 5);
-        }
+          if (state === 'idle') {
+            const b = Math.sin(phase);
+            sy = 1 + b * 0.032;
+            sx = 1 - b * 0.018;
+          } else if (state === 'walk') {
+            const s = Math.sin(phase);
+            oy = -Math.round(Math.abs(s) * 2.5);
+            rot = s * 0.055;
+          } else if (state === 'run') {
+            const s = Math.sin(phase);
+            oy = -Math.round(Math.abs(s) * 4);
+            rot = 0.14 + s * 0.05;
+            sx = 1.05;
+            sy = 0.96;
+          } else if (state === 'jump') {
+            sy = 1.08 - t * 0.1;
+            sx = 0.94 + t * 0.08;
+          } else if (state === 'attack') {
+            const sw = Math.sin(t * Math.PI);
+            ox = Math.round(sw * 9);
+            rot = -0.1 + sw * 0.28;
+            sx = 1 + sw * 0.09;
+          } else if (state === 'heavy') {
+            const sw = Math.sin(t * Math.PI);
+            ox = Math.round((t < 0.35 ? -5 : 13) * sw);
+            rot = t < 0.35 ? -0.18 : 0.32 * sw;
+            sx = 1 + sw * 0.14;
+            sy = 1 - sw * 0.06;
+          } else if (state === 'block') {
+            ox = -2;
+            rot = -0.07;
+            sy = 0.94;
+            sx = 1.04;
+          } else if (state === 'dash') {
+            ox = 4;
+            rot = 0.22;
+            sx = 1.14;
+            sy = 0.88;
+          } else if (state.startsWith('special')) {
+            const p = Math.sin(t * Math.PI);
+            ox = Math.round((t < 0.35 ? -4 : 8) * p);
+            rot = t < 0.35 ? -0.14 : 0.2;
+          } else if (state === 'hit') {
+            ox = -Math.round((1 - t) * 5);
+            rot = -0.18 * (1 - t);
+          } else if (state === 'death') {
+            rot = -t * 1.48;
+            oy = Math.round(t * 5);
+          }
 
-        ctx.translate(ox, oy);
-        ctx.rotate(rot);
-        ctx.scale(sx, sy);
-        const lfx = Math.round(baseSlice.centerX * scaleMultiplier);
-        const lfy = Math.round(baseSlice.footY * scaleMultiplier);
-        ctx.drawImage(baseSlice.canvas, -lfx, -lfy, drawW, drawH);
+          ctx.translate(ox, oy);
+          ctx.rotate(rot);
+          ctx.scale(sx, sy);
+          const lfx = Math.round(baseSlice.centerX * scaleMultiplier);
+          const lfy = Math.round(baseSlice.footY * scaleMultiplier);
+          ctx.drawImage(baseSlice.canvas, -lfx, -lfy, drawW, drawH);
 
-        if ((state === 'attack' || state === 'heavy') && i >= 2 && i <= 4) {
-          ctx.fillStyle = state === 'heavy' ? '#FFD966' : accentColor;
-          const ax2 = Math.round(w * 0.32);
-          const ay2 = -Math.round(h * 0.62) + (i - 2) * 10;
-          ctx.fillRect(ax2, ay2, state === 'heavy' ? 14 : 10, state === 'heavy' ? 5 : 3);
-          ctx.fillRect(ax2 + 6, ay2 + 3, 6, 3);
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(ax2 + 2, ay2, 6, 2);
-        }
+          if ((state === 'attack' || state === 'heavy') && i >= 2 && i <= 4) {
+            ctx.fillStyle = state === 'heavy' ? '#FFD966' : accentColor;
+            const ax2 = Math.round(w * 0.32);
+            const ay2 = -Math.round(h * 0.62) + (i - 2) * 10;
+            ctx.fillRect(ax2, ay2, state === 'heavy' ? 14 : 10, state === 'heavy' ? 5 : 3);
+            ctx.fillRect(ax2 + 6, ay2 + 3, 6, 3);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(ax2 + 2, ay2, 6, 2);
+          }
 
-        ctx.restore();
-      }, contrastBoost)
+          ctx.restore();
+        },
+        contrastBoost,
+        supersample,
+        hdFilter
+      )
     );
   }
   return frames;
@@ -623,20 +662,23 @@ class SpriteNormalizerPipeline {
 
       if (isHorizontalBeamStrip) {
         const metrics = analyzeSlice(rawCell);
-        const targetW = 240;
-        const targetH = 38;
+        const targetW = 320;
+        const targetH = 54;
         const [quant, qCtx] = makePixelCanvas(targetW, targetH);
-        qCtx.imageSmoothingEnabled = false;
+        qCtx.imageSmoothingEnabled = true;
+        qCtx.imageSmoothingQuality = 'high';
         qCtx.drawImage(metrics.canvas, 0, 0, metrics.width, metrics.height, 0, 0, targetW, targetH);
         out.push(quant);
       } else {
-        // Projéteis 4x1 ou Hazards 4x1: preserva proporção exata da célula em resolução 32-bit
-        const maxDim = 92;
+        // Projéteis, explosões, erupções e ultimates V2: preserva alta definição 2x HD sem esmagar detalhes
+        const maxDim = 240;
         const sc = Math.min(maxDim / cellW, maxDim / rowH, 1);
         const tw = Math.max(16, Math.round(cellW * sc));
         const th = Math.max(16, Math.round(rowH * sc));
         const [quant, qCtx] = makePixelCanvas(tw, th);
-        qCtx.imageSmoothingEnabled = false;
+        const smooth = sc < 0.99;
+        qCtx.imageSmoothingEnabled = smooth;
+        if (smooth) qCtx.imageSmoothingQuality = 'high';
         qCtx.drawImage(rawCell, 0, 0, cellW, rowH, 0, 0, tw, th);
         out.push(quant);
       }
@@ -665,35 +707,47 @@ class SpriteNormalizerPipeline {
       })
     );
 
-    // Pré-carrega mini-fichas VFX (raios 1x3, projéteis 4x1 e hazards de chão 4x1)
+    // Pré-carrega mini-fichas VFX (raios, projéteis, hazards, dash_attack, erupções e multi_slash)
     const vfxJobs: Array<{ src: string; cols: number; rows: number; frames: number }> = [];
+    const seenVfx = new Set<string>();
+    const addVfx = (src: string | undefined, cols: number, rows: number, frames: number) => {
+      if (!src || seenVfx.has(src)) return;
+      seenVfx.add(src);
+      vfxJobs.push({ src, cols, rows, frames });
+    };
     for (const sp of spec.specials) {
       if (sp.beamVfxSrc) {
         const isBeam = sp.vfxKind === 'plasma_beam' || sp.vfxKind === 'magma_beam';
-        vfxJobs.push({
-          src: sp.beamVfxSrc,
-          cols: sp.vfxCols ?? (isBeam ? 1 : 4),
-          rows: sp.vfxRows ?? (isBeam ? 3 : 1),
-          frames: sp.vfxFrames ?? (isBeam ? 3 : 4),
-        });
+        addVfx(
+          sp.beamVfxSrc,
+          sp.vfxCols ?? (isBeam ? 1 : 4),
+          sp.vfxRows ?? (isBeam ? 3 : 1),
+          sp.vfxFrames ?? (isBeam ? 3 : 4)
+        );
       }
       if (sp.modules) {
         for (const mod of sp.modules) {
           if ((mod.kind === 'projectile' || mod.kind === 'beam') && mod.beamVfxSrc) {
             const isBeam = mod.kind === 'beam';
-            vfxJobs.push({
-              src: mod.beamVfxSrc,
-              cols: mod.vfxCols ?? (isBeam ? 1 : 4),
-              rows: mod.vfxRows ?? (isBeam ? 3 : 1),
-              frames: mod.vfxFrames ?? (isBeam ? 3 : 4),
-            });
-          } else if (mod.kind === 'ground_hazard' && mod.vfxSrc) {
-            vfxJobs.push({
-              src: mod.vfxSrc,
-              cols: mod.vfxCols ?? 4,
-              rows: mod.vfxRows ?? 1,
-              frames: mod.vfxFrames ?? 4,
-            });
+            addVfx(
+              mod.beamVfxSrc,
+              mod.vfxCols ?? (isBeam ? 1 : 4),
+              mod.vfxRows ?? (isBeam ? 3 : 1),
+              mod.vfxFrames ?? (isBeam ? 3 : 4)
+            );
+          } else if (
+            (mod.kind === 'ground_hazard' ||
+              mod.kind === 'dash_attack' ||
+              mod.kind === 'ground_eruptions' ||
+              mod.kind === 'multi_slash') &&
+            mod.vfxSrc
+          ) {
+            addVfx(
+              mod.vfxSrc,
+              mod.vfxCols ?? 6,
+              mod.vfxRows ?? 1,
+              mod.vfxFrames ?? (mod.vfxCols ?? 6) * (mod.vfxRows ?? 1)
+            );
           }
         }
       }
@@ -702,6 +756,8 @@ class SpriteNormalizerPipeline {
 
     const effectiveTargetHeight = Math.round(spec.targetHeight * (spec.visualScaleBoost ?? 1));
     const contrastBoost = spec.contrastBoost ?? 1;
+    const isHd = Boolean(spec.hdSprite);
+    const supersample = isHd ? 2 : 1;
 
     const idleSpec = spec.sheets.idle;
     const idleSlices = this.sliceSheet(loadedImgs.get(idleSpec.src)!, idleSpec);
@@ -718,8 +774,10 @@ class SpriteNormalizerPipeline {
       if (state !== 'idle' && state !== 'death') {
         const medianBodyH = Math.max(1, median(slices.map((s) => s.centralBodyHeight)));
         const rawScale = effectiveTargetHeight / medianBodyH;
-        // Normaliza diferenças de zoom entre fichas 6x1 e 4x2 mantendo porte consistente!
-        scaleMultiplier = Math.max(idleScale * 0.52, Math.min(idleScale * 1.45, rawScale));
+        // Para lutadores com asas/pré-empacotados V2, mantém escala firme sem encolher o tronco!
+        const minFactor = spec.preserveUniformScale ? 0.88 : 0.52;
+        const maxFactor = spec.preserveUniformScale ? 1.14 : 1.45;
+        scaleMultiplier = Math.max(idleScale * minFactor, Math.min(idleScale * maxFactor, rawScale));
       }
 
       let frames: NormalizedFrame[];
@@ -730,10 +788,14 @@ class SpriteNormalizerPipeline {
           state,
           stSpec.frames,
           spec.primaryColor,
-          contrastBoost
+          contrastBoost,
+          supersample,
+          isHd
         );
       } else {
-        frames = slices.map((sl) => finalizePixelFrame(sl, scaleMultiplier, undefined, contrastBoost));
+        frames = slices.map((sl) =>
+          finalizePixelFrame(sl, scaleMultiplier, undefined, contrastBoost, supersample, isHd)
+        );
       }
 
       normalizedSheets[state] = {
@@ -746,15 +808,17 @@ class SpriteNormalizerPipeline {
     }
 
     const idleFirst = normalizedSheets.idle.frames[0];
-    const [portraitCanvas, pCtx] = makePixelCanvas(36, 36);
+    const [portraitCanvas, pCtx] = makePixelCanvas(72, 72);
     if (idleFirst) {
-      const pScale = Math.min(34 / idleFirst.width, 34 / idleFirst.height);
+      pCtx.imageSmoothingEnabled = isHd;
+      if (isHd) pCtx.imageSmoothingQuality = 'high';
+      const pScale = Math.min(68 / idleFirst.width, 68 / idleFirst.height);
       const pw = Math.round(idleFirst.width * pScale);
       const ph = Math.round(idleFirst.height * pScale);
       pCtx.drawImage(
         idleFirst.canvas,
-        Math.round((36 - pw) * 0.5),
-        Math.round(35 - ph),
+        Math.round((72 - pw) * 0.5),
+        Math.round(70 - ph),
         pw,
         ph
       );

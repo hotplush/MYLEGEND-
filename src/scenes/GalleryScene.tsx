@@ -8,12 +8,6 @@ import { PixelArenaRenderer } from '../renderer/pixelArenaRenderer';
 import { saveManager } from '../engine/saveManager';
 import { inputManager } from '../engine/inputManager';
 import { PixelPortrait } from '../components/pixel-ui/PixelPortrait';
-import {
-  GothicBannerCrest,
-  GothicGem,
-  GothicHexButton,
-  GothicPanel,
-} from '../components/pixel-ui/GothicChrome';
 import { soundEngine } from '../audio/soundEngine';
 
 interface GallerySceneProps {
@@ -160,86 +154,95 @@ export const GalleryScene: React.FC<GallerySceneProps> = ({ onBack }) => {
   }, [onBack]);
 
   const unlockedSet = new Set(saveData.unlockedAchievements);
-  const epilogueIds: CharacterId[] = ['neon_crab', 'curupira', 'soul_reaper', 'musg'];
+  const epilogueIds: CharacterId[] = Object.keys(ARCADE_ROUTES) as CharacterId[];
 
   return (
-    <div className="gm-gallery-screen" onPointerDown={() => soundEngine.startMenuBgm()}>
-      <div className="gm-gallery-backdrop" aria-hidden="true" />
+    <div className="gm-ed-gallery-screen" onPointerDown={() => soundEngine.startMenuBgm()}>
+      {/* Cenário real de batalha escurecido ao fundo (sem fundo roxo sólido) */}
+      <img
+        src="./backgrounds/crystal_cavern.jpg"
+        alt=""
+        aria-hidden="true"
+        className="pixel-canvas is-cover gm-ed-gallery-bg"
+      />
+      <div className="gm-ed-gallery-scrim" aria-hidden="true" />
 
-      <header className="gm-gallery-header">
-        <GothicHexButton
-          variant="obsidian"
-          size="sm"
-          onClick={() => {
-            soundEngine.playUiClick();
-            onBack();
-          }}
-        >
-          ← VOLTAR
-        </GothicHexButton>
-
-        <GothicBannerCrest
-          title="GALERIA & TROFÉUS"
-          subtitle={`TROFÉUS ${saveData.unlockedAchievements.length}/${ACHIEVEMENTS.length} · EPÍLOGOS ${saveData.arcadeClearedCharacters.length}/4`}
-          size="header"
-        />
-
-        <div className="gm-gallery-meta font-arcade tabular-nums">
-          <GothicGem color="gold" size={12} />
-          <span>{saveData.lote03Unlocked ? 'LOTE 03 ★' : `${saveData.totalFightWins}/3 1x1`}</span>
-        </div>
-      </header>
-
-      <nav className="gm-gallery-tabs" role="tablist" aria-label="Seções da Galeria">
-        {(
-          [
-            { id: 'trophies', label: `TROFÉUS (${saveData.unlockedAchievements.length}/${ACHIEVEMENTS.length})` },
-            { id: 'epilogues', label: `EPÍLOGOS (${saveData.arcadeClearedCharacters.length}/4)` },
-            { id: 'clashes', label: 'CONFRONTOS' },
-            { id: 'biomes', label: '7 BIOMAS' },
-          ] as Array<{ id: GalleryTab; label: string }>
-        ).map((item) => (
+      <div className="gm-ed-gallery-shell">
+        <header className="gm-ed-gal-head">
           <button
-            key={item.id}
             type="button"
-            role="tab"
-            aria-selected={tab === item.id}
-            className={`goth-arch-tab ${tab === item.id ? 'is-active' : ''}`}
+            className="gm-sel-back-btn"
             onClick={() => {
               soundEngine.playUiClick();
-              setTab(item.id);
+              onBack();
             }}
           >
-            {tab === item.id && (
-              <span className="goth-tab-gem" aria-hidden="true">
-                <GothicGem color="amethyst" size={11} />
-              </span>
-            )}
-            <span className="font-arcade">{item.label}</span>
+            ‹ &nbsp;VOLTAR
           </button>
-        ))}
-      </nav>
 
-      <GothicPanel className="gm-gallery-panel" cornerSize={24} showCenterGems={false}>
-        <div ref={scrollRef} className="gm-gallery-scroll">
+          <div className="gm-ed-gal-title-wrap">
+            <h1 className="gm-ed-gal-title">GALERIA &amp; TROFÉUS</h1>
+            <div className="gm-ed-gal-sub tabular-nums">
+              Troféus {saveData.unlockedAchievements.length}/{ACHIEVEMENTS.length} · Epílogos{' '}
+              {saveData.arcadeClearedCharacters.length}/{epilogueIds.length}
+            </div>
+          </div>
+
+          <div className="gm-ed-gal-right tabular-nums">
+            {saveData.lote03Unlocked ? 'LOTE 03 ★' : `${saveData.totalFightWins}/3 · 1×1`}
+          </div>
+        </header>
+
+        <nav className="gm-ed-gal-tabs" role="tablist" aria-label="Seções da Galeria">
+          {(
+            [
+              {
+                id: 'trophies',
+                label: `TROFÉUS ${saveData.unlockedAchievements.length}/${ACHIEVEMENTS.length}`,
+              },
+              {
+                id: 'epilogues',
+                label: `EPÍLOGOS ${saveData.arcadeClearedCharacters.length}/${epilogueIds.length}`,
+              },
+              { id: 'clashes', label: 'CONFRONTOS' },
+              { id: 'biomes', label: '7 BIOMAS' },
+            ] as Array<{ id: GalleryTab; label: string }>
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.id}
+              className={`gm-ed-gal-tab ${tab === item.id ? 'is-active' : ''}`}
+              onClick={() => {
+                soundEngine.playUiClick();
+                setTab(item.id);
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
+        <div ref={scrollRef} className="gm-ed-gal-scroll">
           {tab === 'trophies' && (
-            <div className="gm-trophies-grid">
+            <div className="gm-ed-trophy-grid">
               {ACHIEVEMENTS.map((ach) => {
                 const open = unlockedSet.has(ach.id);
                 return (
                   <div
                     key={ach.id}
-                    className={`gm-trophy-card is-${ach.rarity} ${open ? 'is-unlocked' : 'is-locked'}`}
+                    className={`gm-ed-trophy-row ${open ? 'is-open' : 'is-locked'}`}
                   >
-                    <div className="gm-trophy-glyph" aria-hidden="true">
-                      {open ? ach.glyph : '🔒'}
-                    </div>
-                    <div className="gm-trophy-body">
-                      <div className="gm-trophy-top">
-                        <span className="gm-trophy-title font-arcade">{ach.title}</span>
-                        <span className="gm-trophy-rarity font-arcade">{ach.rarity.toUpperCase()}</span>
+                    <span className={`gm-ed-tr-dia ${open ? 'is-open' : ''}`} aria-hidden="true" />
+                    <div className="gm-ed-tr-body">
+                      <div className="gm-ed-tr-head">
+                        <span className="gm-ed-tr-name">{ach.title}</span>
+                        <span className={`gm-ed-tr-rarity is-${ach.rarity}`}>
+                          {ach.rarity.toUpperCase()}
+                        </span>
                       </div>
-                      <p className="gm-trophy-desc font-pixel">{ach.description}</p>
+                      <p className="gm-ed-tr-desc">{ach.description}</p>
                     </div>
                   </div>
                 );
@@ -248,47 +251,47 @@ export const GalleryScene: React.FC<GallerySceneProps> = ({ onBack }) => {
           )}
 
           {tab === 'epilogues' && (
-            <div className="gm-epilogues-grid">
+            <div className="gm-ed-epilogues-grid">
               {epilogueIds.map((cid) => {
                 const route = ARCADE_ROUTES[cid];
                 const spec = CHARACTERS_DB[cid];
+                if (!spec) return null;
                 const unlocked = saveData.arcadeClearedCharacters.includes(cid);
                 return (
-                  <div key={cid} className={`gm-epi-item ${unlocked ? 'is-unlocked' : 'is-locked'}`}>
-                    <div className="gm-epi-avatar">
+                  <div key={cid} className={`gm-ed-epi-row ${unlocked ? 'is-open' : 'is-locked'}`}>
+                    <div className="gm-ed-epi-avatar">
                       <PixelPortrait
                         characterId={cid}
                         palette="original"
                         facing={1}
-                        width={84}
-                        height={84}
-                        scale={1.0}
+                        width={76}
+                        height={76}
+                        scale={0.94}
                         showFloor={false}
                       />
                     </div>
-                    <div className="gm-epi-info">
-                      <div className="gm-epi-head">
-                        <span className="font-arcade" style={{ color: spec.primaryColor }}>
+                    <div className="gm-ed-epi-info">
+                      <div className="gm-ed-tr-head">
+                        <span className="gm-ed-tr-name" style={{ color: unlocked ? '#f1d28a' : undefined }}>
                           {spec.name}
                         </span>
-                        <span className="gm-epi-status font-arcade">
-                          {unlocked ? '★ DESBLOQUEADO' : '🔒 ARCADE'}
+                        <span className={`gm-ed-tr-rarity ${unlocked ? 'is-gold' : ''}`}>
+                          {unlocked ? '★ DESBLOQUEADO' : 'ARCADE'}
                         </span>
                       </div>
                       {unlocked && route ? (
                         <>
-                          <div className="gm-epi-title font-arcade">{route.epilogue.title}</div>
+                          <div className="gm-ed-epi-title">{route.epilogue.title}</div>
                           {route.epilogue.endingImgSrc && (
                             <img
                               src={route.epilogue.endingImgSrc}
                               alt={route.epilogue.title}
-                              className="gm-media-img"
-                              style={{ marginTop: 4, borderRadius: 3 }}
+                              className="gm-ed-media-img"
                             />
                           )}
                         </>
                       ) : (
-                        <p className="gm-epi-text font-pixel">
+                        <p className="gm-ed-tr-desc">
                           Conclua a Torre Arcade (5 lutas) com {spec.name} para liberar este final.
                         </p>
                       )}
@@ -300,14 +303,14 @@ export const GalleryScene: React.FC<GallerySceneProps> = ({ onBack }) => {
           )}
 
           {tab === 'clashes' && (
-            <div className="gm-media-grid">
+            <div className="gm-ed-media-grid">
               {CLASH_ARTWORK_PAIRS.map((pair) => {
-                const nameA = CHARACTERS_DB[pair.a].name;
-                const nameB = CHARACTERS_DB[pair.b].name;
+                const nameA = CHARACTERS_DB[pair.a]?.name ?? pair.a;
+                const nameB = CHARACTERS_DB[pair.b]?.name ?? pair.b;
                 return (
-                  <div key={`${pair.a}-${pair.b}`} className="gm-media-card">
-                    <img src={pair.src} alt={`${nameA} vs ${nameB}`} className="gm-media-img" />
-                    <div className="gm-media-cap font-arcade">
+                  <div key={`${pair.a}-${pair.b}`} className="gm-ed-media-card">
+                    <img src={pair.src} alt={`${nameA} vs ${nameB}`} className="gm-ed-media-img" />
+                    <div className="gm-ed-media-cap">
                       {nameA} VS {nameB}
                     </div>
                   </div>
@@ -317,27 +320,27 @@ export const GalleryScene: React.FC<GallerySceneProps> = ({ onBack }) => {
           )}
 
           {tab === 'biomes' && (
-            <div className="gm-biomes-grid">
+            <div className="gm-ed-biomes-grid">
               {BIOMES_SHOWCASE.map((b, idx) => (
-                <div key={b.theme} className="gm-biome-card">
+                <div key={b.theme} className="gm-ed-biome-card">
                   <div className="gm-biome-thumb">
                     {b.imgSrc ? (
-                      <img src={b.imgSrc} alt={b.name} className="gm-media-img" />
+                      <img src={b.imgSrc} alt={b.name} className="gm-ed-media-img" />
                     ) : (
                       <BiomeMiniCanvas theme={b.theme} />
                     )}
-                    <span className="gm-biome-idx font-arcade">0{idx + 1}</span>
+                    <span className="gm-ed-biome-idx">0{idx + 1}</span>
                   </div>
-                  <div className="gm-biome-meta">
-                    <div className="gm-biome-name font-arcade">{b.name}</div>
-                    <div className="gm-biome-sub font-pixel">{b.subtitle}</div>
+                  <div className="gm-ed-biome-meta">
+                    <div className="gm-ed-tr-name">{b.name}</div>
+                    <div className="gm-ed-tr-desc">{b.subtitle}</div>
                   </div>
                 </div>
               ))}
             </div>
           )}
         </div>
-      </GothicPanel>
+      </div>
     </div>
   );
 };

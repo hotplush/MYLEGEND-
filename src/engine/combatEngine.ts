@@ -29,6 +29,7 @@ import {
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
   PixelArenaRenderer,
+  RENDER_SCALE,
   type PixelShadowSpec,
 } from '../renderer/pixelArenaRenderer';
 import { PixelVfxSystem, type VfxHitPayload } from './vfxSystem';
@@ -238,10 +239,10 @@ export class PixelCombatEngine {
 
   constructor(canvas: HTMLCanvasElement, config: PixelCombatConfig) {
     this.canvas = canvas;
-    this.canvas.width = LOGICAL_WIDTH;
-    this.canvas.height = LOGICAL_HEIGHT;
+    this.canvas.width = LOGICAL_WIDTH * RENDER_SCALE;
+    this.canvas.height = LOGICAL_HEIGHT * RENDER_SCALE;
     const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Falha ao inicializar contexto 2D 640x360');
+    if (!ctx) throw new Error('Falha ao inicializar contexto 2D HD');
     ctx.imageSmoothingEnabled = false;
     this.ctx = ctx;
 
@@ -1852,6 +1853,139 @@ export class PixelCombatEngine {
           this.applyStatus(t, 'poison', mod.duration, mod.dps);
           this.vfx.spawnBurst(Math.round(t.x), Math.round(t.y - 28), smokeColor, '#D6FFE3', 10);
         }
+      } else if (mod.kind === 'dash_attack') {
+        const primary = tintForPalette(move.primaryColor, actor.palette);
+        const secondary = tintForPalette(move.secondaryColor, actor.palette);
+        actor.activeDashRush = {
+          remaining: mod.duration,
+          duration: mod.duration,
+          speed: mod.speed,
+          range: mod.range,
+          hitInterval: mod.hitInterval,
+          hitCooldowns: new Map(),
+          finalExplosionRadius: mod.finalExplosionRadius,
+          damage: Math.max(20, Math.round(effectiveDamage * 0.42)),
+          knockbackX: move.knockbackX,
+          knockbackY: move.knockbackY,
+          hitstunFrames: move.hitstunFrames,
+          color: primary,
+          secondaryColor: secondary,
+          vfxSrc: mod.vfxSrc ?? move.beamVfxSrc,
+          armorBreak: Boolean(mod.armorBreak ?? move.armorBreak),
+          onHitStatus: mod.onHitStatus,
+          moveId: move.id,
+        };
+        actor.vx = actor.facing * mod.speed;
+        actor.superArmorFrames = Math.max(actor.superArmorFrames, Math.round(mod.duration * 60));
+        this.vfx.spawnBurst(actor.x, actor.y - 26, primary, secondary, 14);
+      } else if (mod.kind === 'ground_eruptions') {
+        const primary = tintForPalette(move.primaryColor, actor.palette);
+        const secondary = tintForPalette(move.secondaryColor, actor.palette);
+        const palFilter = paletteCanvasFilter(actor.palette);
+        const liveTargets = targets.filter((t) => t.state !== 'death');
+        const positions: number[] = [];
+
+        if (liveTargets.length > 1) {
+          // Vários inimigos na tela (Modo Horda): erupções aleatórias espalhadas entre inimigos vivos!
+          const count = Math.max(2, mod.countMulti);
+          for (let k = 0; k < count; k++) {
+            const pick = liveTargets[Math.floor(Math.random() * liveTargets.length)];
+            const jitter = (Math.random() - 0.5) * 56;
+            const ex = Math.max(
+              -ARENA_HALF_WIDTH + 34,
+              Math.min(ARENA_HALF_WIDTH - 34, Math.round(pick.x + jitter))
+            );
+            positions.push(ex);
+          }
+        } else {
+          // 1 inimigo (1v1 / Boss): rajadas de erupções no inimigo à frente!
+          const primaryTarget = liveTargets[0];
+          const anchorX = primaryTarget
+            ? primaryTarget.x
+            : actor.x + actor.facing * 96;
+          const count = Math.max(1, mod.countSingle);
+          const offsets = [0, actor.facing * 48, -actor.facing * 36, actor.facing * 90];
+          for (let k = 0; k < count; k++) {
+            const ex = Math.max(
+              -ARENA_HALF_WIDTH + 34,
+              Math.min(ARENA_HALF_WIDTH - 34, Math.round(anchorX + (offsets[k] ?? k * 42)))
+            );
+            positions.push(ex);
+          }
+        }
+
+        const perPillarDmg = Math.max(26, Math.round(effectiveDamage * 0.72));
+        positions.forEach((ex, idx) => {
+          this.vfx.spawnAnimatedAreaBurst({
+            ownerUid: actor.uid,
+            team: actor.team,
+            x: ex,
+            y: -14,
+            facing: actor.facing,
+            radius: mod.radius,
+            duration: (mod.duration ?? 0.62) + idx * 0.08,
+            damage: perPillarDmg,
+            knockbackX: Math.round(move.knockbackX * 0.8),
+            knockbackY: move.knockbackY,
+            hitstunFrames: move.hitstunFrames,
+            primaryColor: primary,
+            secondaryColor: secondary,
+            vfxSrc: mod.vfxSrc ?? move.beamVfxSrc,
+            vfxHeight: mod.vfxHeight ?? 124,
+            anchorGround: true,
+            armorBreak: Boolean(mod.armorBreak ?? move.armorBreak),
+            onHitStatus: mod.onHitStatus,
+            paletteFilter: palFilter,
+          });
+          this.vfx.spawnGroundDecal(ex, 'scorch', Math.round(mod.radius * 0.75), primary);
+        });
+      } else if (mod.kind === 'multi_slash') {
+        const primary = tintForPalette(move.primaryColor, actor.palette);
+        const secondary = tintForPalette(move.secondaryColor, actor.palette);
+        const palFilter = paletteCanvasFilter(actor.palette);
+        let targetX = actor.x + actor.facing * (mod.offsetX ?? 62);
+        if (mod.targetNearestEnemy) {
+          let best: FighterActor | null = null;
+          let bestDist = 260;
+          for (const t of targets) {
+            if (t.state === 'death') continue;
+            const d = Math.abs(t.x - actor.x);
+            if (d < bestDist) {
+              bestDist = d;
+              best = t;
+            }
+          }
+          if (best) {
+            targetX = best.x;
+          }
+        }
+        targetX = Math.max(-ARENA_HALF_WIDTH + 36, Math.min(ARENA_HALF_WIDTH - 36, Math.round(targetX)));
+        const hits = Math.max(1, mod.hits);
+        const perHitDmg =
+          hits > 1 ? Math.max(22, Math.round((effectiveDamage / hits) * 1.15)) : effectiveDamage;
+        this.vfx.spawnAnimatedAreaBurst({
+          ownerUid: actor.uid,
+          team: actor.team,
+          x: targetX,
+          y: mod.targetNearestEnemy ? -16 : -44,
+          facing: actor.facing,
+          radius: mod.range,
+          duration: mod.duration,
+          damage: perHitDmg,
+          knockbackX: move.knockbackX,
+          knockbackY: move.knockbackY,
+          hitstunFrames: move.hitstunFrames,
+          primaryColor: primary,
+          secondaryColor: secondary,
+          vfxSrc: mod.vfxSrc ?? move.beamVfxSrc,
+          vfxHeight: mod.vfxHeight ?? 132,
+          anchorGround: Boolean(mod.targetNearestEnemy),
+          multiHitCount: hits,
+          armorBreak: Boolean(mod.armorBreak ?? move.armorBreak),
+          onHitStatus: mod.onHitStatus,
+          paletteFilter: palFilter,
+        });
+        this.vfx.spawnGroundDecal(targetX, 'crack', Math.round(mod.range * 0.65), primary);
       } else if (mod.kind === 'status_effect' && mod.target === 'enemy') {
         for (const t of targets) {
           if (t.state === 'death') continue;
@@ -2013,6 +2147,87 @@ export class PixelCombatEngine {
           const isHeavy = CHARACTERS_DB[actor.characterId].sizeTier === 'boss' || actor.characterId === 'lava_knight';
           soundEngine.playFootstep(isHeavy, this.getSpatialPan(actor.x));
         }
+      }
+    } else if (actor.activeDashRush && actor.state !== 'death') {
+      const rush = actor.activeDashRush;
+      rush.remaining -= dt;
+      actor.vx = actor.facing * rush.speed;
+      actor.afterimageCounter += 1;
+      if (actor.afterimageCounter % 2 === 0) {
+        this.pushAfterimage(actor, rush.color);
+      }
+      if (Math.random() < 0.75) {
+        this.vfx.spawnBurst(
+          actor.x - actor.facing * 18,
+          actor.y - 24,
+          rush.color,
+          rush.secondaryColor,
+          2
+        );
+      }
+
+      // Reduz cooldown por inimigo e aplica golpes de varredura durante o avanço na vassoura
+      for (const [uid, cd] of rush.hitCooldowns.entries()) {
+        const nextCd = cd - dt;
+        if (nextCd <= 0) rush.hitCooldowns.delete(uid);
+        else rush.hitCooldowns.set(uid, nextCd);
+      }
+
+      const targets = actor.team === 'p1' ? this.enemies : [this.p1, ...this.allies];
+      for (const t of targets) {
+        if (t.state === 'death' || t.invulnFrames > 0 || rush.hitCooldowns.has(t.uid)) continue;
+        const dx = (t.x - actor.x) * actor.facing;
+        if (dx >= -20 && dx <= rush.range && Math.abs(t.y - actor.y) <= 58) {
+          rush.hitCooldowns.set(t.uid, rush.hitInterval);
+          this.applyDamageImpact(
+            actor,
+            t,
+            rush.damage,
+            actor.facing * Math.round(rush.knockbackX * 0.45),
+            -48,
+            Math.max(10, Math.round(rush.hitstunFrames * 0.65)),
+            rush.moveId,
+            rush.color,
+            true,
+            false
+          );
+          if (rush.onHitStatus) {
+            this.applyStatus(t, rush.onHitStatus.effect, rush.onHitStatus.duration, rush.onHitStatus.power ?? 12);
+          }
+        }
+      }
+
+      const hitWall = Math.abs(actor.x + actor.facing * 26) >= ARENA_HALF_WIDTH;
+      if (rush.remaining <= 0 || hitWall || actor.state === 'hit') {
+        const boomX = Math.max(
+          -ARENA_HALF_WIDTH + 30,
+          Math.min(ARENA_HALF_WIDTH - 30, Math.round(actor.x + actor.facing * 36))
+        );
+        this.vfx.spawnAnimatedAreaBurst({
+          ownerUid: actor.uid,
+          team: actor.team,
+          x: boomX,
+          y: actor.y - 26,
+          facing: actor.facing,
+          radius: rush.finalExplosionRadius,
+          duration: 0.44,
+          damage: Math.max(32, Math.round(rush.damage * 1.45)),
+          knockbackX: rush.knockbackX,
+          knockbackY: rush.knockbackY,
+          hitstunFrames: rush.hitstunFrames,
+          primaryColor: rush.color,
+          secondaryColor: rush.secondaryColor,
+          vfxSrc: rush.vfxSrc,
+          vfxHeight: 112,
+          anchorGround: false,
+          armorBreak: rush.armorBreak,
+          onHitStatus: rush.onHitStatus,
+          paletteFilter: paletteCanvasFilter(actor.palette),
+        });
+        this.vfx.spawnGroundDecal(boomX, 'scorch', Math.round(rush.finalExplosionRadius * 0.65), rush.color);
+        this.triggerScreenShake(7, 3);
+        actor.activeDashRush = null;
+        actor.vx *= 0.28;
       }
     } else if (
       actor.state === 'attack' ||
@@ -2806,6 +3021,7 @@ export class PixelCombatEngine {
     const ctx = this.ctx;
     ctx.imageSmoothingEnabled = false;
     ctx.save();
+    ctx.scale(RENDER_SCALE, RENDER_SCALE);
 
     // Câmera dinâmica 1v1 + Zoom Punch cinematográfico
     const totalZoom = this.cameraZoom + this.zoomPunch;
@@ -2832,10 +3048,12 @@ export class PixelCombatEngine {
       y: Math.round(a.y),
       width:
         CHARACTERS_DB[a.characterId].sizeTier === 'boss'
-          ? 44
+          ? 48
           : CHARACTERS_DB[a.characterId].sizeTier === 'minion'
             ? 24
-            : 34,
+            : a.characterId === 'soul_reaper'
+              ? 44
+              : 38,
       accentColor: CHARACTERS_DB[a.characterId].primaryColor,
     }));
 
@@ -2908,8 +3126,8 @@ export class PixelCombatEngine {
       } else if (a.characterId === 'soul_reaper') {
         extraLights.push({
           x: a.x,
-          y: a.y - 34,
-          radius: 30,
+          y: a.y - 38,
+          radius: 34,
           color: '#2EE8E8',
           intensity: 0.24,
           floorReflect: true,
@@ -2926,19 +3144,28 @@ export class PixelCombatEngine {
       } else if (a.characterId === 'curupira') {
         extraLights.push({
           x: a.x,
-          y: a.y - 32,
-          radius: 28,
-          color: '#FF6A1A',
+          y: a.y - 34,
+          radius: 30,
+          color: '#FF5A36',
           intensity: 0.22,
           floorReflect: true,
         });
       } else if (a.characterId === 'musg') {
         extraLights.push({
           x: a.x,
-          y: a.y - 32,
-          radius: 28,
+          y: a.y - 34,
+          radius: 30,
           color: '#48FF78',
-          intensity: 0.2,
+          intensity: 0.22,
+          floorReflect: true,
+        });
+      } else if (a.characterId === 'cuca') {
+        extraLights.push({
+          x: a.x,
+          y: a.y - 34,
+          radius: 30,
+          color: '#F5B041',
+          intensity: 0.22,
           floorReflect: true,
         });
       }
@@ -2988,12 +3215,12 @@ export class PixelCombatEngine {
 
       const label = this.superFlashFrames > 0 ? this.superFlashLabel : this.bossIntroTitle;
       if (label) {
-        ctx.font = 'bold 10px "Press Start 2P", monospace';
+        ctx.font = 'bold 10px "Cinzel", Georgia, serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = '#000000';
-        ctx.fillText(label, LOGICAL_WIDTH * 0.5 + 2, 15);
+        ctx.fillText(label, LOGICAL_WIDTH * 0.5 + 1, 15);
         ctx.fillStyle = this.superFlashFrames > 0 ? '#FFF2B2' : '#FF70C2';
-        ctx.fillText(label, LOGICAL_WIDTH * 0.5, 13);
+        ctx.fillText(label, LOGICAL_WIDTH * 0.5, 14);
         ctx.textAlign = 'start';
       }
     }
@@ -3059,15 +3286,17 @@ export class PixelCombatEngine {
 
   /**
    * Pós-processamento rápido e sem alocação (buffers pré-alocados) para Ultimates e K.O. slow-motion:
-   * separação cromática carmesim/ciano (±2..3px preservando luminância) + vinheta radial pré-rasterizada.
+   * separação cromática carmesim/ciano compatível com canvas 2x HD (1280x720).
    */
   private renderCinemaJuicePass(ctx: CanvasRenderingContext2D): void {
+    const cw = this.canvas.width;
+    const ch = this.canvas.height;
     this.fxScratchCtx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-    this.fxScratchCtx.drawImage(this.canvas, 0, 0);
+    this.fxScratchCtx.drawImage(this.canvas, 0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-    const shift = this.koFlashFrames > 0 ? 3 : 2;
+    const shift = (this.koFlashFrames > 0 ? 3 : 2) * RENDER_SCALE;
     ctx.save();
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = 0.2;
 
@@ -3078,7 +3307,7 @@ export class PixelCombatEngine {
     this.fxTintCtx.globalCompositeOperation = 'multiply';
     this.fxTintCtx.fillStyle = '#FF2A5E';
     this.fxTintCtx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-    ctx.drawImage(this.fxTintCanvas, shift, 0);
+    ctx.drawImage(this.fxTintCanvas, shift, 0, cw, ch);
 
     // Canal ciano (-shift px) via multiply no buffer reutilizado
     this.fxTintCtx.globalCompositeOperation = 'source-over';
@@ -3087,13 +3316,13 @@ export class PixelCombatEngine {
     this.fxTintCtx.globalCompositeOperation = 'multiply';
     this.fxTintCtx.fillStyle = '#2AF0FF';
     this.fxTintCtx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-    ctx.drawImage(this.fxTintCanvas, -shift, 0);
+    ctx.drawImage(this.fxTintCanvas, -shift, 0, cw, ch);
     this.fxTintCtx.globalCompositeOperation = 'source-over';
 
-    // Vinheta escura radial pré-rasterizada (zero createRadialGradient por frame)
+    // Vinheta escura radial pré-rasterizada
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = this.koFlashFrames > 0 ? 1 : 0.88;
-    ctx.drawImage(this.vignetteCanvas, 0, 0);
+    ctx.drawImage(this.vignetteCanvas, 0, 0, cw, ch);
     ctx.restore();
   }
 
@@ -3116,13 +3345,21 @@ export class PixelCombatEngine {
 
     const sx = Math.round(af.x - camInt + LOGICAL_WIDTH * 0.5);
     const sy = Math.round(GROUND_Y + af.y);
+    const isHd = tinted.width > frame.drawWidth * 1.2;
 
     ctx.save();
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = isHd;
+    if (isHd) ctx.imageSmoothingQuality = 'high';
     ctx.globalAlpha = Math.max(0, Math.min(0.6, af.alpha));
     ctx.translate(sx, sy);
     ctx.scale(af.facing, 1);
-    ctx.drawImage(tinted, -frame.anchorOffsetX, -frame.anchorOffsetY);
+    ctx.drawImage(
+      tinted,
+      -frame.anchorOffsetX,
+      -frame.anchorOffsetY,
+      frame.drawWidth,
+      frame.drawHeight
+    );
     ctx.restore();
   }
 
@@ -3147,6 +3384,7 @@ export class PixelCombatEngine {
         actor.frameIndex,
         actor.palette
       ) ?? frame.canvas;
+    const isHd = palFrame.width > frame.drawWidth * 1.2;
 
     // 1. Shader de Motion Blur Direcional (arrasto multi-tap em alta velocidade / dash / heavy)
     if (!this.lowFxMode && (Math.abs(actor.vx) >= 210 || actor.state === 'dash' || actor.state === 'heavy')) {
@@ -3164,18 +3402,26 @@ export class PixelCombatEngine {
           { dist: 10, alpha: 0.14 },
         ].forEach((tap) => {
           ctx.save();
-          ctx.imageSmoothingEnabled = false;
+          ctx.imageSmoothingEnabled = isHd;
+          if (isHd) ctx.imageSmoothingQuality = 'high';
           ctx.globalAlpha = tap.alpha;
           ctx.translate(sx + blurDir * tap.dist, sy);
           ctx.scale(actor.facing, 1);
-          ctx.drawImage(blurTint, -frame.anchorOffsetX, -frame.anchorOffsetY);
+          ctx.drawImage(
+            blurTint,
+            -frame.anchorOffsetX,
+            -frame.anchorOffsetY,
+            frame.drawWidth,
+            frame.drawHeight
+          );
           ctx.restore();
         });
       }
     }
 
     ctx.save();
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = isHd;
+    if (isHd) ctx.imageSmoothingQuality = 'high';
     ctx.translate(sx, sy);
     ctx.scale(actor.facing, 1);
 
@@ -3192,7 +3438,7 @@ export class PixelCombatEngine {
       ctx.globalAlpha = 0.55;
     }
 
-    // Hit-Flash de 2 frames de alto contraste (Frame 1: Branco Puro -> Frame 2: Ciano Elétrico), sincronizado ao hitstop!
+    // Hit-Flash de 2 frames de alto contraste (Frame 1: Branco Puro -> Frame 2: Ciano Elétrico)
     const imgToDraw =
       actor.airTechSpinFrames >= 9
         ? frame.whiteFlashCanvas
@@ -3201,7 +3447,13 @@ export class PixelCombatEngine {
           : actor.hitFlashFrames === 1
             ? frame.cyanFlashCanvas
             : palFrame;
-    ctx.drawImage(imgToDraw, -frame.anchorOffsetX, -frame.anchorOffsetY);
+    ctx.drawImage(
+      imgToDraw,
+      -frame.anchorOffsetX,
+      -frame.anchorOffsetY,
+      frame.drawWidth,
+      frame.drawHeight
+    );
 
     // Pisca em Carmesim/Âmbar durante atordoamento de GUARD CRUSH!
     if (actor.guardCrushFrames > 0 && actor.state !== 'death' && actor.hitFlashFrames === 0) {
@@ -3214,12 +3466,18 @@ export class PixelCombatEngine {
         );
         if (crushTint) {
           ctx.globalAlpha = 0.55;
-          ctx.drawImage(crushTint, -frame.anchorOffsetX, -frame.anchorOffsetY);
+          ctx.drawImage(
+            crushTint,
+            -frame.anchorOffsetX,
+            -frame.anchorOffsetY,
+            frame.drawWidth,
+            frame.drawHeight
+          );
         }
       }
     }
 
-    // 2. Filtro Iluminado estilo Mega Man X direto no sprite ao carregar golpe! (ZERO caixas/barras!)
+    // 2. Filtro Iluminado estilo Mega Man X direto no sprite ao carregar golpe!
     if (actor.chargeTime >= CHARGE_START_SEC && actor.state !== 'death' && actor.hitFlashFrames === 0) {
       const cRatio = Math.min(
         1,
@@ -3237,12 +3495,18 @@ export class PixelCombatEngine {
         );
         if (chargeTint) {
           ctx.globalAlpha = isMax ? 0.62 : 0.44;
-          ctx.drawImage(chargeTint, -frame.anchorOffsetX, -frame.anchorOffsetY);
+          ctx.drawImage(
+            chargeTint,
+            -frame.anchorOffsetX,
+            -frame.anchorOffsetY,
+            frame.drawWidth,
+            frame.drawHeight
+          );
         }
       }
     }
 
-    // 3. Pisca em Verde Tóxico no próprio sprite quando envenenado (Névoa do Curupira / Lodo)
+    // 3. Pisca em Verde Tóxico no próprio sprite quando envenenado
     const isPoisoned = actor.statuses.some((s) => s.type === 'poison');
     if (isPoisoned && actor.state !== 'death' && actor.hitFlashFrames === 0) {
       if (Math.floor(this.matchSeconds * 14) % 2 === 0) {
@@ -3254,12 +3518,18 @@ export class PixelCombatEngine {
         );
         if (poisonTint) {
           ctx.globalAlpha = 0.58;
-          ctx.drawImage(poisonTint, -frame.anchorOffsetX, -frame.anchorOffsetY);
+          ctx.drawImage(
+            poisonTint,
+            -frame.anchorOffsetX,
+            -frame.anchorOffsetY,
+            frame.drawWidth,
+            frame.drawHeight
+          );
         }
       }
     }
 
-    // 4. Brilho sutil de Parry no próprio sprite ao defender (sem barra vertical feia!)
+    // 4. Brilho sutil de Parry no próprio sprite ao defender
     if (actor.isBlocking && actor.state !== 'death' && actor.parryWindowFrames > 0) {
       const parryTint = spriteNormalizer.getTintedAfterimage(
         actor.characterId,
@@ -3269,7 +3539,13 @@ export class PixelCombatEngine {
       );
       if (parryTint) {
         ctx.globalAlpha = 0.45;
-        ctx.drawImage(parryTint, -frame.anchorOffsetX, -frame.anchorOffsetY);
+        ctx.drawImage(
+          parryTint,
+          -frame.anchorOffsetX,
+          -frame.anchorOffsetY,
+          frame.drawWidth,
+          frame.drawHeight
+        );
       }
     }
 
