@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { ArenaTheme, GameMode, InputDeviceType, SaveDataV2 } from '../types/game';
 import { ACHIEVEMENTS } from '../data/achievements';
 import {
+  drawIntegratedFighterFrame,
   GROUND_Y,
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
@@ -251,12 +252,16 @@ export const TitleScene: React.FC<TitleSceneProps> = ({
         }
         ctx.translate(Math.round(worldX - camX + LOGICAL_WIDTH * 0.5), GROUND_Y);
         if (facing === -1) ctx.scale(-1, 1);
-        ctx.drawImage(
+        drawIntegratedFighterFrame(
+          ctx,
           fr.canvas,
           -fr.anchorOffsetX,
           -fr.anchorOffsetY,
           fr.drawWidth,
-          fr.drawHeight
+          fr.drawHeight,
+          titleArenaTheme,
+          1,
+          false
         );
         ctx.restore();
       };

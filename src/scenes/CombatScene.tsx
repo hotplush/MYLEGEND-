@@ -13,6 +13,7 @@ import type {
   SkillModule,
 } from '../types/game';
 import { CHARACTERS_DB } from '../data/charactersDb';
+import { COMMON_ACTION_ICONS, getFighterActionIcons } from '../data/fighterMedia';
 import { PixelCombatEngine } from '../engine/combatEngine';
 import { inputManager } from '../engine/inputManager';
 import { saveManager } from '../engine/saveManager';
@@ -696,59 +697,82 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
               />
             ) : (
               <div className="gm-settings-scroll gm-pause-movelist" aria-label="Lista de Golpes do Lutador">
-                <div className="gm-movelist-head">
-                  {activeFighterSpec.name} · FUNDAMENTOS ({activeDevice.toUpperCase()})
-                </div>
-                <div className="gm-movelist-basics">
-                  <div className="gm-movelist-row">
-                    <kbd className="gm-movelist-key">{hints.attack}</kbd>
-                    <span>Combo 3× · Segure para Golpe Carregado (Super Armor)</span>
-                  </div>
-                  <div className="gm-movelist-row">
-                    <kbd className="gm-movelist-key">{hints.dash}</kbd>
-                    <span>Dash Cancel &amp; Esquiva Perfeita (+22 Energia)</span>
-                  </div>
-                  <div className="gm-movelist-row">
-                    <kbd className="gm-movelist-key">{hints.block}</kbd>
-                    <span>Defesa · No impacto = Parry Ciano (+15 Guarda)</span>
-                  </div>
-                  <div className="gm-movelist-row">
-                    <kbd className="gm-movelist-key">{hints.throwKey}</kbd>
-                    <span>Agarrão (quebra defesa) · Pulo no ar = Air Tech</span>
-                  </div>
-                </div>
-
-                <div className="gm-movelist-head">ESPECIAIS</div>
-                <div className="gm-movelist-specials">
-                  {activeFighterSpec.specials.map((sp, i) => (
-                    <div key={sp.id} className="gm-movelist-sp-row">
-                      <div className="gm-movelist-sp-top">
-                        <kbd
-                          className="gm-movelist-key"
-                          style={{ borderColor: sp.primaryColor, color: sp.secondaryColor }}
-                        >
-                          {spHints[i]}
-                        </kbd>
-                        <strong className="gm-movelist-sp-name" style={{ color: sp.secondaryColor }}>
-                          {sp.name}
-                        </strong>
-                        <span className="gm-movelist-sp-cd tabular-nums">
-                          CD {sp.cooldown.toFixed(1)}s
-                        </span>
+                {(() => {
+                  const activeIcons = getFighterActionIcons(activeFighterSpec.id);
+                  const activeSpIcons: [string, string, string] = [
+                    activeIcons.special1,
+                    activeIcons.special2,
+                    activeIcons.special3,
+                  ];
+                  return (
+                    <>
+                      <div className="gm-movelist-head">
+                        {activeFighterSpec.name} · FUNDAMENTOS ({activeDevice.toUpperCase()})
                       </div>
-                      <p className="gm-movelist-sp-desc">{sp.description}</p>
-                      {sp.modules && sp.modules.length > 0 && (
-                        <div className="gm-movelist-mods">
-                          {sp.modules.map((mod, mIdx) => (
-                            <span key={mIdx} className="gm-movelist-mod">
-                              {formatSkillModuleTag(mod)}
-                            </span>
-                          ))}
+                      <div className="gm-movelist-basics">
+                        <div className="gm-movelist-row">
+                          <img src={activeIcons.atk} alt="" aria-hidden="true" className="gm-movelist-icon" />
+                          <kbd className="gm-movelist-key">{hints.attack}</kbd>
+                          <span>Combo 3× · Segure para Golpe Carregado (Super Armor)</span>
                         </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                        <div className="gm-movelist-row">
+                          <img src={COMMON_ACTION_ICONS.dash} alt="" aria-hidden="true" className="gm-movelist-icon" />
+                          <kbd className="gm-movelist-key">{hints.dash}</kbd>
+                          <span>Dash Cancel &amp; Esquiva Perfeita (+22 Energia)</span>
+                        </div>
+                        <div className="gm-movelist-row">
+                          <img src={COMMON_ACTION_ICONS.def} alt="" aria-hidden="true" className="gm-movelist-icon" />
+                          <kbd className="gm-movelist-key">{hints.block}</kbd>
+                          <span>Defesa · No impacto = Parry Ciano (+15 Guarda)</span>
+                        </div>
+                        <div className="gm-movelist-row">
+                          <img src={COMMON_ACTION_ICONS.grab} alt="" aria-hidden="true" className="gm-movelist-icon" />
+                          <kbd className="gm-movelist-key">{hints.throwKey}</kbd>
+                          <span>Agarrão (quebra defesa) · Pulo no ar = Air Tech</span>
+                        </div>
+                      </div>
+
+                      <div className="gm-movelist-head">ESPECIAIS</div>
+                      <div className="gm-movelist-specials">
+                        {activeFighterSpec.specials.map((sp, i) => (
+                          <div key={sp.id} className="gm-movelist-sp-row">
+                            <div className="gm-movelist-sp-top">
+                              <img
+                                src={activeSpIcons[i]}
+                                alt=""
+                                aria-hidden="true"
+                                className="gm-movelist-icon is-sp"
+                                style={{ borderColor: sp.primaryColor }}
+                              />
+                              <kbd
+                                className="gm-movelist-key"
+                                style={{ borderColor: sp.primaryColor, color: sp.secondaryColor }}
+                              >
+                                {spHints[i]}
+                              </kbd>
+                              <strong className="gm-movelist-sp-name" style={{ color: sp.secondaryColor }}>
+                                {sp.name}
+                              </strong>
+                              <span className="gm-movelist-sp-cd tabular-nums">
+                                CD {sp.cooldown.toFixed(1)}s
+                              </span>
+                            </div>
+                            <p className="gm-movelist-sp-desc">{sp.description}</p>
+                            {sp.modules && sp.modules.length > 0 && (
+                              <div className="gm-movelist-mods">
+                                {sp.modules.map((mod, mIdx) => (
+                                  <span key={mIdx} className="gm-movelist-mod">
+                                    {formatSkillModuleTag(mod)}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
             )}
 

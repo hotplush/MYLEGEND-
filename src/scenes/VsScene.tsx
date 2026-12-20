@@ -5,7 +5,6 @@ import { getPaletteSpec } from '../data/expansionPacks';
 import { FIGHTER_MEDIA, shouldMirrorFighterMedia } from '../data/fighterMedia';
 import { spriteNormalizer } from '../engine/spriteNormalizer';
 import { PixelPortrait } from '../components/pixel-ui/PixelPortrait';
-import { GothicBannerCrest, GothicGem } from '../components/pixel-ui/GothicChrome';
 import { inputManager } from '../engine/inputManager';
 import { soundEngine } from '../audio/soundEngine';
 
@@ -21,11 +20,16 @@ interface VsSceneProps {
   onComplete: () => void;
 }
 
+function formatTitleCase(text: string): string {
+  const lower = text.toLocaleLowerCase('pt-BR');
+  return lower.charAt(0).toLocaleUpperCase('pt-BR') + lower.slice(1);
+}
+
 /**
- * Tela Arcade de Confronto / Carregamento ("VS Screen"):
+ * Tela Editorial de Confronto ("VS Screen" — Identidade V2 Grimm Marã):
  * - Pré-carrega os sprites normalizados antes de entrar na arena e toca a voz introdutória
- * - Exibe os GIFs animados de cada personagem frente a frente (com fallback para Tile estático)
- * - Sistema automático de espelhamento (`shouldMirrorFighterMedia`)
+ * - Divisão cinematográfica com linha dourada vertical, brasão tipográfico Cinzel e placas editoriais limpas
+ * - Espelhamento automático (`shouldMirrorFighterMedia`) para os lutadores se encararem
  */
 export const VsScene: React.FC<VsSceneProps> = ({
   mode,
@@ -87,13 +91,13 @@ export const VsScene: React.FC<VsSceneProps> = ({
   }, [onComplete, p1Id]);
 
   const mapTitleMap: Record<ArenaTheme, string> = {
-    gothic_castle: 'ARENA: CASTELO ARCANO',
-    gothic_jungle: 'ARENA: SELVA GÓTICA',
-    enchanted_igapo: 'ARENA: IGAPÓ ASSOMBRADO',
-    gothic_oasis: 'ARENA: OÁSIS CREPUSCULAR',
-    crimson_citadel: 'ARENA: CIDADELA CARMESIM',
-    crystal_cavern: 'ARENA: CAVERNA DE CRISTAIS',
-    sunset_abyss: 'ARENA: ABISMO CREPUSCULAR',
+    gothic_castle: 'ARENA · CASTELO ARCANO',
+    gothic_jungle: 'ARENA · SELVA GÓTICA',
+    enchanted_igapo: 'ARENA · IGAPÓ ASSOMBRADO',
+    gothic_oasis: 'ARENA · OÁSIS CREPUSCULAR',
+    crimson_citadel: 'ARENA · CIDADELA CARMESIM',
+    crystal_cavern: 'ARENA · CAVERNA DE CRISTAIS',
+    sunset_abyss: 'ARENA · ABISMO CREPUSCULAR',
   };
 
   const arenaLabel =
@@ -107,9 +111,41 @@ export const VsScene: React.FC<VsSceneProps> = ({
             ? `SANDBOX · ${mapTitleMap[fightTheme]}`
             : mapTitleMap[fightTheme];
 
+  const matchSubtitle =
+    mode === 'horde'
+      ? 'Sobrevivência · 7 Biomas'
+      : mode === 'boss_rush'
+        ? 'Desafio dos Chefes'
+        : mode === 'arcade'
+          ? arcadeStageLabel ?? 'Torre Arcade'
+          : mode === 'training'
+            ? 'Treino Livre'
+            : opponentType === 'p2'
+              ? 'Duelo · 1P vs 2P'
+              : 'Duelo · 1P vs CPU';
+
+  const p2DisplayName =
+    mode === 'horde'
+      ? 'HORDA DE GRIMM MARÃ'
+      : mode === 'boss_rush'
+        ? 'GUARDIÕES & TITÃ'
+        : mode === 'training'
+          ? `BONECO · ${specP2.shortCode}`
+          : specP2.name;
+
+  const p2Tag = isWave
+    ? 'BOSS'
+    : mode === 'training'
+      ? 'DOJO'
+      : mode === 'arcade'
+        ? 'ARCADE'
+        : opponentType === 'p2'
+          ? 'P2'
+          : 'CPU';
+
   return (
     <div
-      className="vs-screen"
+      className="gm-ed-vs-screen"
       onClick={() => {
         soundEngine.playUiConfirm();
         onComplete();
@@ -118,124 +154,121 @@ export const VsScene: React.FC<VsSceneProps> = ({
       tabIndex={0}
       aria-label="Tela de Confronto — Toque para iniciar"
     >
-      <div className="vs-split-grid" aria-hidden="true">
-        <div className="vs-card is-left">
+      <div className="gm-ed-vs-split" aria-hidden="true">
+        <div
+          className="gm-ed-vs-half is-left"
+          style={{ '--vs-accent': specP1.primaryColor } as React.CSSProperties}
+        >
           {p1Src ? (
             <img
               src={p1Src}
               alt={specP1.name}
-              className={`vs-card-art ${mirrorP1 ? 'is-mirrored' : ''}`}
+              className={`gm-ed-vs-art ${specP1.hdSprite ? 'is-hd' : ''} ${
+                mirrorP1 ? 'is-mirrored' : ''
+              }`}
               style={{ filter: p1Filter }}
               onError={() => {
                 if (!p1FallbackToTile && p1Media?.tileSrc) setP1FallbackToTile(true);
               }}
             />
           ) : (
-            <div className="vs-card-portrait">
+            <div className="gm-ed-vs-portrait">
               <PixelPortrait
                 characterId={p1Id}
                 palette={p1Palette}
                 facing={1}
-                width={180}
-                height={180}
-                scale={1.9}
+                width={200}
+                height={200}
+                scale={2.0}
                 showFloor={false}
               />
             </div>
           )}
-          <div className="vs-card-vignette" />
+          <div className="gm-ed-vs-half-scrim" />
         </div>
 
-        <div className="vs-card is-right">
+        <div
+          className="gm-ed-vs-half is-right"
+          style={{ '--vs-accent': specP2.primaryColor } as React.CSSProperties}
+        >
           {p2Src ? (
             <img
               src={p2Src}
               alt={specP2.name}
-              className={`vs-card-art ${mirrorP2 ? 'is-mirrored' : ''}`}
+              className={`gm-ed-vs-art ${specP2.hdSprite ? 'is-hd' : ''} ${
+                mirrorP2 ? 'is-mirrored' : ''
+              }`}
               style={{ filter: p2Filter }}
               onError={() => {
                 if (!p2FallbackToTile && p2Media?.tileSrc) setP2FallbackToTile(true);
               }}
             />
           ) : (
-            <div className="vs-card-portrait">
+            <div className="gm-ed-vs-portrait">
               <PixelPortrait
                 characterId={effectiveP2}
                 palette={p2Palette}
                 facing={-1}
-                width={180}
-                height={180}
-                scale={1.9}
+                width={200}
+                height={200}
+                scale={2.0}
                 showFloor={false}
               />
             </div>
           )}
-          <div className="vs-card-vignette" />
+          <div className="gm-ed-vs-half-scrim" />
         </div>
+
+        <div className="gm-ed-vs-seam" />
       </div>
 
-      <div className="vs-scrim" aria-hidden="true" />
+      <div className="gm-ed-vs-scrim" aria-hidden="true" />
 
-      <div className="vs-hud-overlay">
-        <div className="vs-top-arena font-arcade">
-          <GothicGem color="amethyst" size={12} />
-          <span>{arenaLabel}</span>
-          <GothicGem color="amethyst" size={12} />
+      <div className="gm-ed-vs-overlay">
+        <header className="gm-ed-vs-top">
+          <span className="gm-ed-vs-top-line" aria-hidden="true" />
+          <span className="gm-ed-vs-gem" aria-hidden="true" />
+          <span className="gm-ed-vs-arena">{arenaLabel}</span>
+          <span className="gm-ed-vs-gem" aria-hidden="true" />
+          <span className="gm-ed-vs-top-line is-rev" aria-hidden="true" />
+        </header>
+
+        <div className="gm-ed-vs-center">
+          <div className="gm-ed-vs-halo" aria-hidden="true" />
+          <div className="gm-ed-vs-word">{mode === 'training' ? 'DOJO' : 'VS'}</div>
+          <div className="gm-outcome-rule gm-ed-vs-rule" aria-hidden="true">
+            <span />
+            <div className="gm-outcome-gem" />
+            <span />
+          </div>
+          <div className="gm-ed-vs-sub">{matchSubtitle}</div>
         </div>
 
-        <div className="vs-center-crest">
-          <GothicBannerCrest
-            title={mode === 'training' ? 'SANDBOX' : 'VS'}
-            subtitle={
-              mode === 'horde'
-                ? '7 BIOMAS'
-                : mode === 'boss_rush'
-                  ? 'BOSS RUSH'
-                  : mode === 'arcade'
-                    ? arcadeStageLabel ?? 'ARCADE'
-                    : mode === 'training'
-                      ? 'TREINO LIVRE'
-                      : opponentType === 'p2'
-                        ? '1P VS 2P'
-                        : '1P VS CPU'
-            }
-            size="hero"
-          />
-        </div>
-
-        <div className="vs-bottom-names">
-          <div className="vs-nameplate is-p1">
-            <span className="vs-np-tag font-arcade">P1</span>
-            <span className="vs-np-name font-arcade" style={{ color: specP1.primaryColor }}>
-              {specP1.name}
-            </span>
+        <footer className="gm-ed-vs-bottom">
+          <div
+            className="gm-ed-vs-plate is-p1"
+            style={{ '--vs-accent': specP1.primaryColor } as React.CSSProperties}
+          >
+            <div className="gm-ed-vs-plate-head">
+              <span className="gm-ed-vs-tag">P1</span>
+              <span className="gm-ed-vs-name">{specP1.name}</span>
+            </div>
+            <div className="gm-ed-vs-role">{formatTitleCase(specP1.title)}</div>
           </div>
 
-          <div className="vs-skip-hint font-pixel">CARREGANDO ARENA · TOQUE PARA PULAR</div>
+          <div className="gm-ed-vs-skip">CARREGANDO ARENA · TOQUE PARA PULAR</div>
 
-          <div className="vs-nameplate is-p2">
-            <span className="vs-np-name font-arcade" style={{ color: specP2.primaryColor }}>
-              {mode === 'horde'
-                ? 'HORDA DE GRIMM MARÃ'
-                : mode === 'boss_rush'
-                  ? 'GUARDIÕES & TITÃ'
-                  : mode === 'training'
-                    ? `BONECO · ${specP2.shortCode}`
-                    : specP2.name}
-            </span>
-            <span className="vs-np-tag font-arcade">
-              {isWave
-                ? 'BOSS'
-                : mode === 'training'
-                  ? 'DUMMY'
-                  : mode === 'arcade'
-                    ? 'ARCADE'
-                    : opponentType === 'p2'
-                      ? 'P2'
-                      : 'CPU'}
-            </span>
+          <div
+            className="gm-ed-vs-plate is-p2"
+            style={{ '--vs-accent': specP2.primaryColor } as React.CSSProperties}
+          >
+            <div className="gm-ed-vs-plate-head">
+              <span className="gm-ed-vs-name">{p2DisplayName}</span>
+              <span className="gm-ed-vs-tag is-opp">{p2Tag}</span>
+            </div>
+            <div className="gm-ed-vs-role">{formatTitleCase(specP2.title)}</div>
           </div>
-        </div>
+        </footer>
       </div>
     </div>
   );

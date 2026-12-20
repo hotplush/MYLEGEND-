@@ -1374,18 +1374,20 @@ export class PixelVfxSystem {
 
       if (floorReflect) {
         const distToFloor = Math.max(0, GROUND_Y - sy);
-        const floorFade = Math.max(0.18, 1 - distToFloor / 145);
-        const rw = Math.max(14, Math.round(r * 1.15 * floorFade));
-        ctx.globalAlpha = Math.min(0.42, intensity * 0.65 * floorFade);
-        ctx.fillStyle = color;
-        ctx.fillRect(Math.round(sx - rw * 0.5), GROUND_Y + 2, rw, 2);
-        ctx.globalAlpha = Math.min(0.24, intensity * 0.36 * floorFade);
-        ctx.fillRect(Math.round(sx - rw * 0.72), GROUND_Y + 4, Math.round(rw * 1.44), 3);
+        const floorFade = Math.max(0.14, 1 - distToFloor / 150);
+        const rw = Math.max(18, Math.round(r * 1.18 * floorFade));
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.globalAlpha = Math.min(0.28, intensity * 0.42 * floorFade);
+        ctx.translate(sx, GROUND_Y + 3);
+        ctx.scale(1, 0.2);
+        ctx.drawImage(sprite, -rw, -rw, rw * 2, rw * 2);
+        ctx.restore();
       }
     };
 
     ctx.save();
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
     ctx.globalCompositeOperation = 'lighter';
 
     // 1. Fontes dinâmicas dos lutadores (Lava Knight, Soul Reaper, Neon Crab, Curupira, Musg, Parry, Charge, Overdrive)

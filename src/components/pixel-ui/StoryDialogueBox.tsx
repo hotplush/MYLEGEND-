@@ -5,7 +5,6 @@ import type { ArcadeDialogueLine } from '../../data/arcadeStory';
 import { getArcadeRoute } from '../../data/arcadeStory';
 import { PixelArenaRenderer } from '../../renderer/pixelArenaRenderer';
 import { PixelPortrait } from './PixelPortrait';
-import { GothicBannerCrest, GothicDivider, GothicGem, GothicHexButton, GothicPanel } from './GothicChrome';
 import { soundEngine } from '../../audio/soundEngine';
 import { inputManager } from '../../engine/inputManager';
 
@@ -22,11 +21,20 @@ interface StoryDialogueBoxProps {
   onComplete: () => void;
 }
 
-const BIOME_BG_MAP: Partial<Record<ArenaTheme, string>> = {
+const BIOME_BG_MAP: Record<ArenaTheme, string> = {
   gothic_castle: './backgrounds/gothic_castle.jpg',
   gothic_jungle: './backgrounds/gothic_jungle.jpg',
   gothic_oasis: './backgrounds/gothic_oasis.jpg',
+  crimson_citadel: './backgrounds/crimson_citadel.jpg',
+  crystal_cavern: './backgrounds/crystal_cavern.jpg',
+  sunset_abyss: './backgrounds/sunset_abyss.jpg',
+  enchanted_igapo: './backgrounds/enchanted_igapo.jpg',
 };
+
+function formatTitleCase(text: string): string {
+  const lower = text.toLocaleLowerCase('pt-BR');
+  return lower.charAt(0).toLocaleUpperCase('pt-BR') + lower.slice(1);
+}
 
 const BiomePreviewCanvas: React.FC<{ theme: ArenaTheme; className?: string }> = ({
   theme,
@@ -79,6 +87,7 @@ export const StoryDialogueBox: React.FC<StoryDialogueBoxProps> = ({
   const isFinalLine = lineIdx >= dialogue.length - 1;
   const isP1Speaking = !currentLine || currentLine.speaker === 'p1';
   const speakerSpec = isP1Speaking ? p1Spec : oppSpec;
+  const bgUrl = BIOME_BG_MAP[theme];
 
   const advanceDialogue = () => {
     if (isFinalLine) {
@@ -122,18 +131,22 @@ export const StoryDialogueBox: React.FC<StoryDialogueBoxProps> = ({
   }, []);
 
   return (
-    <div className="gm-story-screen" onClick={advanceDialogue} role="dialog" aria-label={stageTitle}>
-      <BiomePreviewCanvas theme={theme} className="gm-story-bg-canvas" />
-      <div className="gm-story-scrim" aria-hidden="true" />
+    <div className="gm-ed-story-screen" onClick={advanceDialogue} role="dialog" aria-label={stageTitle}>
+      {bgUrl ? (
+        <img src={bgUrl} alt="" aria-hidden="true" className="gm-ed-story-bg" />
+      ) : (
+        <BiomePreviewCanvas theme={theme} className="gm-ed-story-bg" />
+      )}
+      <div className="gm-ed-story-scrim" aria-hidden="true" />
 
-      <div className="gm-story-layout" onClick={(e) => e.stopPropagation()}>
-        <div className="gm-story-header">
-          <GothicBannerCrest
-            title={`MODO ARCADE · LUTA ${stageNum}/${totalStages}`}
-            subtitle={`${stageTitle} · ${routeTagline}`}
-            size="header"
-          />
-        </div>
+      <div className="gm-ed-story-shell" onClick={(e) => e.stopPropagation()}>
+        <header className="gm-ed-epi-header">
+          <div className="gm-ed-epi-kicker">
+            MODO ARCADE · LUTA {stageNum}/{totalStages}
+          </div>
+          <h1 className="gm-ed-epi-heading is-story">{stageTitle}</h1>
+          <div className="gm-ed-epi-sub">{routeTagline}</div>
+        </header>
 
         <div className="gm-story-portraits">
           <div className={`gm-story-fighter ${isP1Speaking ? 'is-speaking' : 'is-dim'}`}>
@@ -141,9 +154,9 @@ export const StoryDialogueBox: React.FC<StoryDialogueBoxProps> = ({
               characterId={p1Id}
               palette={p1Palette}
               facing={1}
-              width={132}
-              height={132}
-              scale={1.45}
+              width={148}
+              height={148}
+              scale={1.6}
               showFloor={false}
             />
           </div>
@@ -152,50 +165,49 @@ export const StoryDialogueBox: React.FC<StoryDialogueBoxProps> = ({
               characterId={opponentId}
               palette="original"
               facing={-1}
-              width={132}
-              height={132}
-              scale={1.45}
+              width={148}
+              height={148}
+              scale={1.6}
               showFloor={false}
             />
           </div>
         </div>
 
-        <GothicPanel className="gm-dialogue-box" cornerSize={22} showCenterGems={false}>
-          <div className="gm-dialogue-head">
-            <span
-              className="gm-dialogue-speaker font-arcade"
-              style={{ color: speakerSpec.primaryColor }}
-            >
-              <GothicGem color={isP1Speaking ? 'amethyst' : 'gold'} size={10} />
+        <div className="gm-ed-dialogue-band">
+          <div className="gm-ed-dialogue-head">
+            <span className="gm-ed-dialogue-speaker" style={{ color: speakerSpec.primaryColor }}>
+              <span className="gm-ed-tr-dia is-open" aria-hidden="true" />
               {speakerSpec.name}
             </span>
-            <span className="gm-dialogue-step font-arcade tabular-nums">
+            <span className="gm-ed-dialogue-step tabular-nums">
               {lineIdx + 1}/{Math.max(1, dialogue.length)}
             </span>
           </div>
 
-          <p className="gm-dialogue-text font-pixel">
+          <p className="gm-ed-dialogue-text">
             {currentLine?.text ?? 'Prepare-se para o confronto.'}
           </p>
 
-          <GothicDivider />
-
-          <div className="gm-dialogue-actions">
-            <GothicHexButton
-              variant="obsidian"
-              size="sm"
+          <div className="gm-ed-dialogue-actions">
+            <button
+              type="button"
+              className="gm-outcome-ghost-cta"
               onClick={() => {
                 soundEngine.playUiClick();
                 onComplete();
               }}
             >
               PULAR
-            </GothicHexButton>
-            <GothicHexButton variant="gold" size="sm" onClick={advanceDialogue}>
-              {isFinalLine ? 'LUTAR! ⚔' : 'PRÓXIMO ▶'}
-            </GothicHexButton>
+            </button>
+            <button
+              type="button"
+              className="gm-outcome-primary-cta is-compact"
+              onClick={advanceDialogue}
+            >
+              {isFinalLine ? 'LUTAR' : 'PRÓXIMO ›'}
+            </button>
           </div>
-        </GothicPanel>
+        </div>
       </div>
     </div>
   );
@@ -283,85 +295,90 @@ export const ArcadeEpilogueOverlay: React.FC<ArcadeEpilogueOverlayProps> = ({
   }, []);
 
   return (
-    <div className="gm-epilogue-screen" role="dialog" aria-label={route.epilogue.title}>
+    <div className="gm-ed-epilogue-screen" role="dialog" aria-modal="true" aria-label={route.epilogue.title}>
       {bgUrl ? (
-        <div
-          className="gm-epilogue-bg-img"
-          style={{ backgroundImage: `url(${bgUrl})` }}
-          aria-hidden="true"
-        />
+        <img src={bgUrl} alt="" aria-hidden="true" className="gm-ed-story-bg" />
       ) : (
-        <BiomePreviewCanvas theme={route.epilogue.biome} className="gm-story-bg-canvas" />
+        <BiomePreviewCanvas theme={route.epilogue.biome} className="gm-ed-story-bg" />
       )}
-      <div className="gm-story-scrim" aria-hidden="true" />
+      <div className="gm-ed-story-scrim is-epilogue" aria-hidden="true" />
 
-      <div className="gm-epilogue-layout">
-        <GothicBannerCrest
-          title="EPÍLOGO DESBLOQUEADO"
-          subtitle={route.epilogue.subtitle}
-          size="header"
-        />
+      <div className="gm-ed-epi-shell">
+        <header className="gm-ed-epi-header">
+          <div className="gm-ed-epi-kicker">{route.epilogue.subtitle}</div>
+          <h1 className="gm-ed-epi-heading">EPÍLOGO DESBLOQUEADO</h1>
+          <div className="gm-outcome-rule gm-ed-epi-rule" aria-hidden="true">
+            <span />
+            <div className="gm-outcome-gem" />
+            <span />
+          </div>
+        </header>
 
-        <GothicPanel className="gm-epilogue-card" cornerSize={26}>
-          <div className="gm-epilogue-grid">
-            <div className="gm-epilogue-portrait">
+        <section className="gm-ed-epi-showcase" aria-label={route.epilogue.title}>
+          <div
+            className="gm-ed-epi-champ"
+            style={{ '--champ-accent': spec.primaryColor } as React.CSSProperties}
+          >
+            <div className="gm-ed-epi-medallion">
               <PixelPortrait
                 characterId={fighterId}
                 palette={palette}
                 facing={1}
-                width={140}
-                height={140}
-                scale={1.55}
+                width={160}
+                height={160}
+                scale={1.65}
                 showFloor={false}
               />
-              <span className="gm-epilogue-name font-arcade" style={{ color: spec.primaryColor }}>
-                {spec.name}
+            </div>
+            <div className="gm-ed-epi-champ-name">{spec.name}</div>
+            <div className="gm-ed-epi-champ-title">{formatTitleCase(spec.title)}</div>
+          </div>
+
+          <div className="gm-ed-epi-art-col">
+            <div className="gm-ed-epi-art-head">
+              <h2 className="gm-ed-epi-art-title">{route.epilogue.title}</h2>
+              <span className="gm-ed-epi-saved">
+                <span className="gm-ed-tr-dia is-open" aria-hidden="true" />
+                Final de {formatTitleCase(spec.shortCode)} salvo na Galeria
               </span>
             </div>
 
-            <div className="gm-epilogue-copy">
-              <h2 className="gm-epilogue-title font-arcade">{route.epilogue.title}</h2>
-              {route.epilogue.endingImgSrc && (
+            {route.epilogue.endingImgSrc && (
+              <div className="gm-ed-epi-art-frame">
                 <img
                   src={route.epilogue.endingImgSrc}
                   alt={route.epilogue.title}
-                  className="gm-media-img"
-                  style={{ width: '100%', maxHeight: '38cqh', objectFit: 'cover', borderRadius: 4 }}
+                  className="gm-ed-epi-art-img"
                 />
-              )}
-              <div className="gm-epilogue-reward font-arcade">
-                ★ FINAL DE {spec.shortCode} SALVO NA GALERIA!
               </div>
-            </div>
+            )}
           </div>
+        </section>
 
-          <GothicDivider />
-
-          <div className="goth-modal-actions">
-            <GothicHexButton
-              variant="amethyst"
-              size="md"
-              className={focusIdx === 0 ? 'is-nav-focused' : ''}
-              onClick={() => {
-                soundEngine.playUiConfirm();
-                onOpenGallery();
-              }}
-            >
-              GALERIA &amp; TROFÉUS
-            </GothicHexButton>
-            <GothicHexButton
-              variant="gold"
-              size="md"
-              className={focusIdx === 1 ? 'is-nav-focused' : ''}
-              onClick={() => {
-                soundEngine.playUiClick();
-                onBackToTitle();
-              }}
-            >
-              VOLTAR AO TÍTULO
-            </GothicHexButton>
-          </div>
-        </GothicPanel>
+        <footer className="gm-outcome-actions gm-ed-epi-actions">
+          <button
+            type="button"
+            className={`gm-outcome-primary-cta ${focusIdx === 0 ? 'is-focused' : ''}`}
+            onMouseEnter={() => setFocusIdx(0)}
+            onClick={() => {
+              soundEngine.playUiConfirm();
+              onOpenGallery();
+            }}
+          >
+            GALERIA &amp; TROFÉUS
+          </button>
+          <button
+            type="button"
+            className={`gm-outcome-ghost-cta ${focusIdx === 1 ? 'is-focused' : ''}`}
+            onMouseEnter={() => setFocusIdx(1)}
+            onClick={() => {
+              soundEngine.playUiClick();
+              onBackToTitle();
+            }}
+          >
+            VOLTAR AO TÍTULO
+          </button>
+        </footer>
       </div>
     </div>
   );

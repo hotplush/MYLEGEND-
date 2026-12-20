@@ -7,6 +7,7 @@ import type {
   PaletteId,
 } from '../../types/game';
 import { CHARACTERS_DB } from '../../data/charactersDb';
+import { COMMON_ACTION_ICONS, getFighterActionIcons } from '../../data/fighterMedia';
 import { inputManager } from '../../engine/inputManager';
 import { GothicCombatHudPlate } from './PixelStatusBars';
 import { getTouchScaleMultiplier } from './SettingsModal';
@@ -637,14 +638,21 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           {showLeftJump && (
             <button
               type="button"
-              className="touch-jump-orb is-left-dock"
+              className="touch-jump-orb is-left-dock has-icon"
               aria-label="Pular ou Air Tech"
               onPointerDown={(e) => {
                 e.preventDefault();
                 onActionP1('jump');
               }}
             >
-              <span className="touch-orb-sub">PULO</span>
+              <img
+                src={COMMON_ACTION_ICONS.jump}
+                alt=""
+                aria-hidden="true"
+                className="rad-icon"
+                draggable={false}
+              />
+              <span className="rad-sub-tag">PULO</span>
             </button>
           )}
 
@@ -729,150 +737,236 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           )}
         </div>
 
-        {/* Direita: Botões Circulares Editoriais ao redor do ATK Dourado */}
-        <div className="touch-radial-cluster" aria-label="Botões de Ação e Habilidades">
-          {showRightJump && (
-            <button
-              type="button"
-              className="rad-btn is-sat rad-slot-jump"
-              aria-label="Pular ou Air Tech"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                onActionP1('jump');
-              }}
-            >
-              <span className="rad-lbl">PULO</span>
-            </button>
-          )}
+        {/* Direita: Botões Circulares Editoriais com Ícones Exclusivos por Lutador */}
+        {(() => {
+          const fighterIcons = getFighterActionIcons(snapshot.p1.characterId);
+          const spIcons: [string, string, string] = [
+            fighterIcons.special1,
+            fighterIcons.special2,
+            fighterIcons.special3,
+          ];
+          return (
+            <div className="touch-radial-cluster" aria-label="Botões de Ação e Habilidades">
+              {showRightJump && (
+                <button
+                  type="button"
+                  className="rad-btn is-sat has-icon rad-slot-jump"
+                  aria-label="Pular ou Air Tech"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    onActionP1('jump');
+                  }}
+                >
+                  <img
+                    src={COMMON_ACTION_ICONS.jump}
+                    alt=""
+                    aria-hidden="true"
+                    className="rad-icon"
+                    draggable={false}
+                  />
+                  <span className="rad-sub-tag">PULO</span>
+                </button>
+              )}
 
-          {/* DEFESA / PARRY */}
-          <button
-            type="button"
-            className={`rad-btn is-sat rad-slot-def ${snapshot.p1.blocking ? 'is-active-def' : ''}`}
-            aria-label="Defesa e Parry"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onBlockHoldP1(true);
-            }}
-            onPointerUp={() => onBlockHoldP1(false)}
-            onPointerLeave={() => onBlockHoldP1(false)}
-            onPointerCancel={() => onBlockHoldP1(false)}
-          >
-            <span className="rad-lbl">DEF</span>
-          </button>
-
-          {/* AGARRÃO / THROW */}
-          <button
-            type="button"
-            className="rad-btn is-sat rad-slot-throw"
-            aria-label="Agarrão (Quebra Defesa)"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onActionP1('throw');
-            }}
-          >
-            <span className="rad-lbl">AGAR</span>
-          </button>
-
-          {/* ESPECIAIS (SP1, SP2, ULT) */}
-          {p1Spec.specials.map((sp, i) => {
-            const cd = snapshot.p1.specialCds[i];
-            const maxCd = snapshot.p1.specialMaxCds[i];
-            const pct = Math.min(100, (cd / Math.max(0.01, maxCd)) * 100);
-            const actionName = i === 0 ? 'special1' : i === 1 ? 'special2' : 'special3';
-            const slotCls = i === 0 ? 'rad-slot-sp1' : i === 1 ? 'rad-slot-sp2' : 'rad-slot-sp3';
-            return (
+              {/* DEFESA / PARRY */}
               <button
-                key={sp.id}
                 type="button"
-                className={`rad-btn is-sat ${slotCls} ${i === 2 ? 'is-ult-slot' : ''} ${
-                  snapshot.p1.overdriveReady && cd <= 0.05 ? 'is-overdrive-orb' : ''
+                className={`rad-btn is-sat has-icon rad-slot-def ${
+                  snapshot.p1.blocking ? 'is-active-def' : ''
                 }`}
-                aria-label={sp.name}
+                aria-label="Defesa e Parry"
                 onPointerDown={(e) => {
                   e.preventDefault();
-                  onActionP1(actionName);
+                  onBlockHoldP1(true);
+                }}
+                onPointerUp={() => onBlockHoldP1(false)}
+                onPointerLeave={() => onBlockHoldP1(false)}
+                onPointerCancel={() => onBlockHoldP1(false)}
+              >
+                <img
+                  src={COMMON_ACTION_ICONS.def}
+                  alt=""
+                  aria-hidden="true"
+                  className="rad-icon"
+                  draggable={false}
+                />
+                <span className="rad-sub-tag">DEF</span>
+              </button>
+
+              {/* AGARRÃO / THROW */}
+              <button
+                type="button"
+                className="rad-btn is-sat has-icon rad-slot-throw"
+                aria-label="Agarrão (Quebra Defesa)"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onActionP1('throw');
                 }}
               >
-                {pct > 0 && <div className="rad-cd-mask" style={{ height: `${pct}%` }} />}
-                <span className="rad-lbl tabular-nums">
-                  {cd > 0.08 ? cd.toFixed(1) : i === 2 ? 'ULT' : sp.shortLabel}
-                </span>
+                <img
+                  src={COMMON_ACTION_ICONS.grab}
+                  alt=""
+                  aria-hidden="true"
+                  className="rad-icon"
+                  draggable={false}
+                />
+                <span className="rad-sub-tag">AGAR</span>
               </button>
-            );
-          })}
 
-          {/* DASH / ESQUIVA */}
-          <button
-            type="button"
-            className="rad-btn is-sat rad-slot-dash"
-            aria-label="Dash e Esquiva"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onActionP1('dash');
-            }}
-          >
-            {dashPct > 0 && <div className="rad-cd-mask" style={{ height: `${dashPct}%` }} />}
-            <span className="rad-lbl tabular-nums">
-              {snapshot.p1.dashCd > 0.08 ? snapshot.p1.dashCd.toFixed(1) : 'DASH'}
-            </span>
-          </button>
+              {/* ESPECIAIS (SP1, SP2, ULT) COM ÍCONES DE CADA PERSONAGEM */}
+              {p1Spec.specials.map((sp, i) => {
+                const cd = snapshot.p1.specialCds[i];
+                const maxCd = snapshot.p1.specialMaxCds[i];
+                const pct = Math.min(100, (cd / Math.max(0.01, maxCd)) * 100);
+                const actionName = i === 0 ? 'special1' : i === 1 ? 'special2' : 'special3';
+                const slotCls = i === 0 ? 'rad-slot-sp1' : i === 1 ? 'rad-slot-sp2' : 'rad-slot-sp3';
+                const onCd = cd > 0.08;
+                return (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    className={`rad-btn is-sat has-icon is-skill-orb ${slotCls} ${
+                      i === 2 ? 'is-ult-slot' : ''
+                    } ${snapshot.p1.overdriveReady && !onCd ? 'is-overdrive-orb' : ''} ${
+                      onCd ? 'is-on-cd' : ''
+                    }`}
+                    style={{ '--sp-accent': sp.primaryColor } as React.CSSProperties}
+                    aria-label={sp.name}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      onActionP1(actionName);
+                    }}
+                  >
+                    <img
+                      src={spIcons[i]}
+                      alt=""
+                      aria-hidden="true"
+                      className={`rad-icon ${onCd ? 'is-dimmed' : ''}`}
+                      draggable={false}
+                    />
+                    {pct > 0 && <div className="rad-cd-mask" style={{ height: `${pct}%` }} />}
+                    {onCd ? (
+                      <span className="rad-cd-num tabular-nums">{cd.toFixed(1)}</span>
+                    ) : (
+                      <span className={`rad-sub-tag ${i === 2 ? 'is-gold' : ''}`}>
+                        {i === 2 ? 'ULT' : sp.shortLabel}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
 
-          {/* Âncora Principal: ATAQUE BÁSICO & GOLPE CARREGADO */}
-          <button
-            type="button"
-            className={`rad-btn is-atk-main ${
-              chargeMax ? 'is-charge-max' : chargePct > 0 ? 'is-charging' : ''
-            }`}
-            aria-label="Ataque Básico ou Segure para Golpe Carregado"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onAttackHoldP1(true);
-            }}
-            onPointerUp={() => onAttackHoldP1(false)}
-            onPointerLeave={() => onAttackHoldP1(false)}
-            onPointerCancel={() => onAttackHoldP1(false)}
-          >
-            {chargePct > 0 && (
-              <div
-                className={`rad-charge-fill ${chargeMax ? 'is-max' : ''}`}
-                style={{ height: `${chargePct}%` }}
-              />
-            )}
-            <span className="rad-atk-lbl">
-              {chargeMax ? 'MAX!' : chargePct > 0 ? 'SOLTE' : 'ATK'}
-            </span>
-          </button>
-        </div>
+              {/* DASH / ESQUIVA */}
+              <button
+                type="button"
+                className={`rad-btn is-sat has-icon rad-slot-dash ${
+                  snapshot.p1.dashCd > 0.08 ? 'is-on-cd' : ''
+                }`}
+                aria-label="Dash e Esquiva"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onActionP1('dash');
+                }}
+              >
+                <img
+                  src={COMMON_ACTION_ICONS.dash}
+                  alt=""
+                  aria-hidden="true"
+                  className={`rad-icon ${snapshot.p1.dashCd > 0.08 ? 'is-dimmed' : ''}`}
+                  draggable={false}
+                />
+                {dashPct > 0 && <div className="rad-cd-mask" style={{ height: `${dashPct}%` }} />}
+                {snapshot.p1.dashCd > 0.08 ? (
+                  <span className="rad-cd-num tabular-nums">{snapshot.p1.dashCd.toFixed(1)}</span>
+                ) : (
+                  <span className="rad-sub-tag">DASH</span>
+                )}
+              </button>
+
+              {/* Âncora Principal: ATAQUE BÁSICO & GOLPE CARREGADO COM ÍCONE DO PERSONAGEM */}
+              <button
+                type="button"
+                className={`rad-btn is-atk-main has-icon ${
+                  chargeMax ? 'is-charge-max' : chargePct > 0 ? 'is-charging' : ''
+                }`}
+                style={{ '--sp-accent': p1Spec.primaryColor } as React.CSSProperties}
+                aria-label="Ataque Básico ou Segure para Golpe Carregado"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onAttackHoldP1(true);
+                }}
+                onPointerUp={() => onAttackHoldP1(false)}
+                onPointerLeave={() => onAttackHoldP1(false)}
+                onPointerCancel={() => onAttackHoldP1(false)}
+              >
+                <img
+                  src={fighterIcons.atk}
+                  alt=""
+                  aria-hidden="true"
+                  className="rad-icon is-atk-icon"
+                  draggable={false}
+                />
+                {chargePct > 0 && (
+                  <div
+                    className={`rad-charge-fill ${chargeMax ? 'is-max' : ''}`}
+                    style={{ height: `${chargePct}%` }}
+                  />
+                )}
+                {chargePct > 0 ? (
+                  <span className="rad-atk-charge-tag">{chargeMax ? 'MAX!' : 'SOLTE'}</span>
+                ) : (
+                  <span className="rad-sub-tag is-gold">ATK</span>
+                )}
+              </button>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Strip Compacto de Cooldowns & Dispositivo para Teclado / Gamepad quando Touch está oculto */}
-      {!showTouchControls && (
-        <div className="hud-compact-bar" aria-label="Atalhos e Recargas">
-          <span className="hud-device-pill">
-            {activeDevice === 'gamepad' ? 'PAD' : 'PC'}
-          </span>
-          <span className="hud-compact-chip">[{hints.attack}] ATK</span>
-          <span className={`hud-compact-chip ${snapshot.p1.dashCd > 0.08 ? 'is-cd' : ''}`}>
-            [{hints.dash}] DASH {snapshot.p1.dashCd > 0.08 ? snapshot.p1.dashCd.toFixed(1) : 'OK'}
-          </span>
-          {p1Spec.specials.map((sp, i) => {
-            const cd = snapshot.p1.specialCds[i];
-            return (
-              <span
-                key={sp.id}
-                className={`hud-compact-chip tabular-nums ${cd > 0.08 ? 'is-cd' : ''}`}
-                style={{ borderColor: cd <= 0.08 ? sp.primaryColor : 'rgba(201,162,79,0.2)' }}
-              >
-                [{spHints[i]}] {sp.shortLabel} {cd > 0.08 ? cd.toFixed(1) : '◆'}
+      {!showTouchControls &&
+        (() => {
+          const fighterIcons = getFighterActionIcons(snapshot.p1.characterId);
+          const spIcons: [string, string, string] = [
+            fighterIcons.special1,
+            fighterIcons.special2,
+            fighterIcons.special3,
+          ];
+          return (
+            <div className="hud-compact-bar" aria-label="Atalhos e Recargas">
+              <span className="hud-device-pill">
+                {activeDevice === 'gamepad' ? 'PAD' : 'PC'}
               </span>
-            );
-          })}
-          <span className="hud-compact-chip">
-            [{hints.throwKey}] AGAR · [{hints.block}] PARRY
-          </span>
-        </div>
-      )}
+              <span className="hud-compact-chip">
+                <img src={fighterIcons.atk} alt="" aria-hidden="true" className="hud-chip-icon" />
+                [{hints.attack}] ATK
+              </span>
+              <span className={`hud-compact-chip ${snapshot.p1.dashCd > 0.08 ? 'is-cd' : ''}`}>
+                <img src={COMMON_ACTION_ICONS.dash} alt="" aria-hidden="true" className="hud-chip-icon" />
+                [{hints.dash}] {snapshot.p1.dashCd > 0.08 ? snapshot.p1.dashCd.toFixed(1) : 'DASH'}
+              </span>
+              {p1Spec.specials.map((sp, i) => {
+                const cd = snapshot.p1.specialCds[i];
+                return (
+                  <span
+                    key={sp.id}
+                    className={`hud-compact-chip tabular-nums ${cd > 0.08 ? 'is-cd' : ''}`}
+                    style={{ borderColor: cd <= 0.08 ? sp.primaryColor : 'rgba(201,162,79,0.2)' }}
+                  >
+                    <img src={spIcons[i]} alt="" aria-hidden="true" className="hud-chip-icon" />
+                    [{spHints[i]}] {sp.shortLabel} {cd > 0.08 ? cd.toFixed(1) : '◆'}
+                  </span>
+                );
+              })}
+              <span className="hud-compact-chip">
+                <img src={COMMON_ACTION_ICONS.grab} alt="" aria-hidden="true" className="hud-chip-icon" />
+                [{hints.throwKey}] ·
+                <img src={COMMON_ACTION_ICONS.def} alt="" aria-hidden="true" className="hud-chip-icon" />
+                [{hints.block}]
+              </span>
+            </div>
+          );
+        })()}
     </div>
   );
 };

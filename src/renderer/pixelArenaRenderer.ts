@@ -3,7 +3,230 @@ import type { ArenaTheme } from '../types/game';
 export const LOGICAL_WIDTH = 640;
 export const LOGICAL_HEIGHT = 360;
 export const RENDER_SCALE = 2;
-export const GROUND_Y = 296;
+export const GROUND_Y = 304;
+
+export interface ArenaStageGrade {
+  /** Y relativo [0..1] onde termina o fundo e começa a borda traseira do piso caminhável */
+  horizonRatio: number;
+  /** Y relativo [0..1] do centro da faixa caminhável onde os pés dos lutadores pisam */
+  floorRatio: number;
+  /** 'balcony' mantém proporção única (terraços elevados); 'split' separa horizonte e estende o deck do piso */
+  layoutMode: 'balcony' | 'split';
+  /** Filtro de profundidade de campo + color-grade gótico aplicado apenas ao plano de fundo */
+  backdropFilter: string;
+  /** Ajuste tonal sutil no piso caminhável (mantido nítido, sem blur) */
+  floorFilter: string;
+  /** Véu atmosférico sobre o fundo para eliminar competição visual com os sprites V2 */
+  backdropVeil: string;
+  /** Cor RGB da névoa na linha do horizonte entre cenário e plano de combate */
+  mistRgb: string;
+  mistAlpha: number;
+  /** Glaze ambiental nos lutadores para integrá-los à iluminação da arena */
+  fighterGlazeColor: string;
+  fighterGlazeAlpha: number;
+  /** Luz superior sutil vinda do céu/lua do bioma */
+  fighterRimColor: string;
+  fighterRimAlpha: number;
+  /** Cor RGB da sombra de contato harmonizada ao piso do bioma */
+  shadowTintRgb: string;
+}
+
+export const ARENA_STAGE_GRADES: Record<ArenaTheme, ArenaStageGrade> = {
+  gothic_castle: {
+    horizonRatio: 0.73,
+    floorRatio: 0.795,
+    layoutMode: 'balcony',
+    backdropFilter: 'blur(1.4px) brightness(0.82) contrast(0.91) saturate(0.86)',
+    floorFilter: 'brightness(0.93) contrast(0.98) saturate(0.94)',
+    backdropVeil: 'rgba(14, 9, 28, 0.24)',
+    mistRgb: '48, 28, 86',
+    mistAlpha: 0.42,
+    fighterGlazeColor: '#9E7CE8',
+    fighterGlazeAlpha: 0.1,
+    fighterRimColor: '#D8C4FF',
+    fighterRimAlpha: 0.08,
+    shadowTintRgb: '7, 4, 16',
+  },
+  gothic_jungle: {
+    horizonRatio: 0.74,
+    floorRatio: 0.8,
+    layoutMode: 'balcony',
+    backdropFilter: 'blur(1.7px) brightness(0.66) contrast(0.88) saturate(0.70)',
+    floorFilter: 'brightness(0.82) contrast(0.95) saturate(0.84)',
+    backdropVeil: 'rgba(10, 22, 26, 0.36)',
+    mistRgb: '24, 56, 54',
+    mistAlpha: 0.48,
+    fighterGlazeColor: '#5CB4A5',
+    fighterGlazeAlpha: 0.11,
+    fighterRimColor: '#A8EFE4',
+    fighterRimAlpha: 0.07,
+    shadowTintRgb: '6, 12, 12',
+  },
+  gothic_oasis: {
+    horizonRatio: 0.71,
+    floorRatio: 0.76,
+    layoutMode: 'balcony',
+    backdropFilter: 'blur(1.6px) brightness(0.68) contrast(0.88) saturate(0.75)',
+    floorFilter: 'brightness(0.84) contrast(0.96) saturate(0.88)',
+    backdropVeil: 'rgba(24, 12, 30, 0.32)',
+    mistRgb: '82, 44, 48',
+    mistAlpha: 0.44,
+    fighterGlazeColor: '#EBA55F',
+    fighterGlazeAlpha: 0.11,
+    fighterRimColor: '#FFE0B2',
+    fighterRimAlpha: 0.08,
+    shadowTintRgb: '16, 8, 10',
+  },
+  enchanted_igapo: {
+    horizonRatio: 0.825,
+    floorRatio: 0.885,
+    layoutMode: 'split',
+    backdropFilter: 'blur(1.4px) brightness(0.78) contrast(0.91) saturate(0.84)',
+    floorFilter: 'brightness(0.92) contrast(0.98) saturate(0.92)',
+    backdropVeil: 'rgba(6, 18, 20, 0.24)',
+    mistRgb: '26, 82, 76',
+    mistAlpha: 0.48,
+    fighterGlazeColor: '#4ED2B4',
+    fighterGlazeAlpha: 0.11,
+    fighterRimColor: '#B8FFE8',
+    fighterRimAlpha: 0.08,
+    shadowTintRgb: '4, 10, 10',
+  },
+  crystal_cavern: {
+    horizonRatio: 0.81,
+    floorRatio: 0.895,
+    layoutMode: 'split',
+    backdropFilter: 'blur(1.5px) brightness(0.74) contrast(0.89) saturate(0.80)',
+    floorFilter: 'brightness(0.90) contrast(0.97) saturate(0.92)',
+    backdropVeil: 'rgba(8, 12, 30, 0.28)',
+    mistRgb: '32, 86, 128',
+    mistAlpha: 0.46,
+    fighterGlazeColor: '#58BEF5',
+    fighterGlazeAlpha: 0.12,
+    fighterRimColor: '#C2F4FF',
+    fighterRimAlpha: 0.09,
+    shadowTintRgb: '4, 8, 18',
+  },
+  crimson_citadel: {
+    horizonRatio: 0.815,
+    floorRatio: 0.895,
+    layoutMode: 'split',
+    backdropFilter: 'blur(1.4px) brightness(0.79) contrast(0.91) saturate(0.86)',
+    floorFilter: 'brightness(0.92) contrast(0.98) saturate(0.94)',
+    backdropVeil: 'rgba(22, 8, 18, 0.24)',
+    mistRgb: '104, 42, 28',
+    mistAlpha: 0.44,
+    fighterGlazeColor: '#F27A46',
+    fighterGlazeAlpha: 0.11,
+    fighterRimColor: '#FFD2A6',
+    fighterRimAlpha: 0.08,
+    shadowTintRgb: '14, 5, 8',
+  },
+  sunset_abyss: {
+    horizonRatio: 0.815,
+    floorRatio: 0.895,
+    layoutMode: 'split',
+    backdropFilter: 'blur(1.4px) brightness(0.80) contrast(0.91) saturate(0.86)',
+    floorFilter: 'brightness(0.93) contrast(0.98) saturate(0.94)',
+    backdropVeil: 'rgba(20, 8, 22, 0.22)',
+    mistRgb: '92, 42, 34',
+    mistAlpha: 0.42,
+    fighterGlazeColor: '#E89858',
+    fighterGlazeAlpha: 0.1,
+    fighterRimColor: '#FFE0B5',
+    fighterRimAlpha: 0.08,
+    shadowTintRgb: '14, 6, 10',
+  },
+};
+
+let sharedActorScratchCanvas: HTMLCanvasElement | null = null;
+let sharedActorScratchCtx: CanvasRenderingContext2D | null = null;
+
+function ensureActorScratch(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const safeW = Math.max(16, w);
+  const safeH = Math.max(16, h);
+  if (!sharedActorScratchCanvas || !sharedActorScratchCtx) {
+    sharedActorScratchCanvas = document.createElement('canvas');
+    sharedActorScratchCanvas.width = safeW;
+    sharedActorScratchCanvas.height = safeH;
+    sharedActorScratchCtx = sharedActorScratchCanvas.getContext('2d')!;
+  } else if (
+    sharedActorScratchCanvas.width < safeW ||
+    sharedActorScratchCanvas.height < safeH
+  ) {
+    sharedActorScratchCanvas.width = Math.max(sharedActorScratchCanvas.width, safeW);
+    sharedActorScratchCanvas.height = Math.max(sharedActorScratchCanvas.height, safeH);
+  }
+  return [sharedActorScratchCanvas, sharedActorScratchCtx];
+}
+
+/**
+ * Integra visualmente o sprite do lutador à iluminação e ao piso da arena atual
+ * (zero alocação por quadro via buffer compartilhado):
+ * - Glaze cromático sutil do bioma (unifica a paleta dos sprites V2 com o cenário)
+ * - Rim superior suave (luz do céu/lua)
+ * - Oclusão ambiental nos pés quando apoiado no chão (elimina efeito de "flutuar")
+ */
+export function drawIntegratedFighterFrame(
+  ctx: CanvasRenderingContext2D,
+  source: HTMLCanvasElement,
+  drawX: number,
+  drawY: number,
+  drawW: number,
+  drawH: number,
+  theme: ArenaTheme,
+  groundContact: number,
+  lowFx = false
+): void {
+  if (lowFx) {
+    ctx.drawImage(source, drawX, drawY, drawW, drawH);
+    return;
+  }
+
+  const grade = ARENA_STAGE_GRADES[theme];
+  const sw = source.width;
+  const sh = source.height;
+  const [scratch, sctx] = ensureActorScratch(sw, sh);
+
+  sctx.save();
+  sctx.globalCompositeOperation = 'source-over';
+  sctx.globalAlpha = 1;
+  sctx.clearRect(0, 0, sw, sh);
+  sctx.imageSmoothingEnabled = false;
+  sctx.drawImage(source, 0, 0);
+
+  sctx.globalCompositeOperation = 'source-atop';
+
+  // 1. Glaze ambiental do bioma (integra iluminação de cenário e lutador)
+  sctx.globalAlpha = grade.fighterGlazeAlpha;
+  sctx.fillStyle = grade.fighterGlazeColor;
+  sctx.fillRect(0, 0, sw, sh);
+
+  // 2. Luz superior sutil vinda da abóbada celeste da arena
+  const rimH = Math.max(8, Math.round(sh * 0.34));
+  const rimGrad = sctx.createLinearGradient(0, 0, 0, rimH);
+  rimGrad.addColorStop(0, grade.fighterRimColor);
+  rimGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  sctx.globalAlpha = grade.fighterRimAlpha;
+  sctx.fillStyle = rimGrad;
+  sctx.fillRect(0, 0, sw, rimH);
+
+  // 3. Oclusão ambiental de contato nos pés quando no chão (ancora botas/garras na sombra do piso)
+  if (groundContact > 0.05) {
+    const aoH = Math.max(10, Math.round(sh * 0.16));
+    const aoTop = sh - aoH;
+    const aoGrad = sctx.createLinearGradient(0, aoTop, 0, sh);
+    aoGrad.addColorStop(0, `rgba(${grade.shadowTintRgb}, 0)`);
+    aoGrad.addColorStop(1, `rgba(${grade.shadowTintRgb}, ${(0.36 * groundContact).toFixed(3)})`);
+    sctx.globalAlpha = 1;
+    sctx.fillStyle = aoGrad;
+    sctx.fillRect(0, aoTop, sw, aoH);
+  }
+
+  sctx.restore();
+
+  ctx.drawImage(scratch, 0, 0, sw, sh, drawX, drawY, drawW, drawH);
+}
 
 interface BiomePalette {
   skyBands: string[];
@@ -234,6 +457,9 @@ export interface PixelShadowSpec {
 export class PixelArenaRenderer {
   private static backdropImages = new Map<ArenaTheme, HTMLImageElement | null>();
   private static fgImages = new Map<ArenaTheme, HTMLImageElement | null>();
+  private static bakedPaintedStages = new Map<ArenaTheme, HTMLCanvasElement>();
+
+  private static readonly STAGE_LOGICAL_W = 720;
 
   private currentTheme: ArenaTheme | null = null;
   private skyLayer: HTMLCanvasElement | null = null;
@@ -261,6 +487,133 @@ export class PixelArenaRenderer {
     img.src = src;
     PixelArenaRenderer.backdropImages.set(theme, img);
     return null;
+  }
+
+  /**
+   * Pré-processa (uma única vez por bioma, em 2× HD 1440×720) o cenário ilustrado:
+   * - Separa o plano de fundo (profundidade de campo suave + color-grade gótico V2)
+   *   do piso caminhável (100% nítido e alinhado exatamente a GROUND_Y)
+   * - Aplica névoa atmosférica no horizonte e vinheta sutil de borda
+   * - Custo zero por frame em combate (apenas 1 drawImage do cache offscreen)
+   */
+  private static getOrBakePaintedStage(
+    theme: ArenaTheme,
+    img: HTMLImageElement
+  ): HTMLCanvasElement {
+    const cached = PixelArenaRenderer.bakedPaintedStages.get(theme);
+    if (cached) return cached;
+
+    const grade = ARENA_STAGE_GRADES[theme];
+    const stageW = PixelArenaRenderer.STAGE_LOGICAL_W * RENDER_SCALE; // 1440
+    const stageH = LOGICAL_HEIGHT * RENDER_SCALE; // 720
+    const canvas = document.createElement('canvas');
+    canvas.width = stageW;
+    canvas.height = stageH;
+    const sctx = canvas.getContext('2d')!;
+    sctx.imageSmoothingEnabled = true;
+    sctx.imageSmoothingQuality = 'high';
+
+    const sw = img.naturalWidth;
+    const sh = img.naturalHeight;
+    let horizonY = Math.round((GROUND_Y - 36) * RENDER_SCALE);
+
+    if (grade.layoutMode === 'balcony') {
+      const drawH = Math.round(405 * RENDER_SCALE); // 810
+      const by = Math.round(GROUND_Y * RENDER_SCALE - drawH * grade.floorRatio);
+      horizonY = Math.round(by + drawH * grade.horizonRatio);
+
+      // 1. Plano de fundo inteiro suavizado + corrigido para estética gótica V2
+      sctx.save();
+      sctx.filter = grade.backdropFilter;
+      sctx.drawImage(img, 0, by, stageW, drawH);
+      sctx.restore();
+
+      // Véu atmosférico sobre o fundo com fade suave no horizonte (zero costura horizontal)
+      const veilEnd = Math.min(stageH, horizonY + 18);
+      const veilGrad = sctx.createLinearGradient(0, Math.max(0, horizonY - 46), 0, veilEnd);
+      veilGrad.addColorStop(0, grade.backdropVeil);
+      veilGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      sctx.fillStyle = grade.backdropVeil;
+      sctx.fillRect(0, 0, stageW, Math.max(0, horizonY - 46));
+      sctx.fillStyle = veilGrad;
+      sctx.fillRect(0, Math.max(0, horizonY - 46), stageW, veilEnd - Math.max(0, horizonY - 46));
+
+      // 2. Piso caminhável nítido (sem blur) mesclado com transição suave de 44px no horizonte
+      const floorCanvas = document.createElement('canvas');
+      floorCanvas.width = stageW;
+      floorCanvas.height = stageH;
+      const fctx = floorCanvas.getContext('2d')!;
+      fctx.imageSmoothingEnabled = true;
+      fctx.imageSmoothingQuality = 'high';
+      fctx.filter = grade.floorFilter;
+      fctx.drawImage(img, 0, by, stageW, drawH);
+      fctx.filter = 'none';
+
+      const featherTop = Math.max(0, horizonY - 22);
+      const featherBot = Math.min(stageH, horizonY + 22);
+      const maskGrad = fctx.createLinearGradient(0, featherTop, 0, featherBot);
+      maskGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      maskGrad.addColorStop(1, 'rgba(0, 0, 0, 1)');
+      fctx.globalCompositeOperation = 'destination-in';
+      fctx.fillStyle = maskGrad;
+      fctx.fillRect(0, featherTop, stageW, featherBot - featherTop);
+      fctx.fillStyle = '#000000';
+      fctx.fillRect(0, featherBot, stageW, stageH - featherBot);
+      fctx.globalCompositeOperation = 'source-over';
+
+      sctx.drawImage(floorCanvas, 0, 0);
+    } else {
+      // 'split': preserva 100% da lua/céu no fundo e ancora o centro do piso exatamente em GROUND_Y
+      const horSrcY = Math.round(sh * grade.horizonRatio);
+      const horDstY = Math.round((GROUND_Y - 37) * RENDER_SCALE);
+      horizonY = horDstY;
+      const topCrop = Math.min(10, Math.floor(sh * 0.022));
+
+      // 1. Fundo acima da borda do piso (suavizado + color-grade gótico)
+      sctx.save();
+      sctx.beginPath();
+      sctx.rect(0, 0, stageW, horDstY + 4);
+      sctx.clip();
+      sctx.filter = grade.backdropFilter;
+      sctx.drawImage(img, 0, topCrop, sw, horSrcY - topCrop, 0, 0, stageW, horDstY + 4);
+      sctx.restore();
+
+      sctx.fillStyle = grade.backdropVeil;
+      sctx.fillRect(0, 0, stageW, horDstY + 2);
+
+      // 2. Deck caminhável nítido abaixo da borda do horizonte (sem blur)
+      sctx.save();
+      sctx.filter = grade.floorFilter;
+      sctx.drawImage(img, 0, horSrcY, sw, sh - horSrcY, 0, horDstY, stageW, stageH - horDstY);
+      sctx.restore();
+    }
+
+    // 3. Névoa atmosférica de separação na linha do horizonte (atrás dos pés dos lutadores)
+    const mistTop = Math.max(0, horizonY - 110);
+    const mistBot = Math.min(stageH, horizonY + 38);
+    const mistGrad = sctx.createLinearGradient(0, mistTop, 0, mistBot);
+    const midStop = (horizonY - mistTop) / Math.max(1, mistBot - mistTop);
+    mistGrad.addColorStop(0, `rgba(${grade.mistRgb}, 0)`);
+    mistGrad.addColorStop(Math.max(0.05, Math.min(0.92, midStop)), `rgba(${grade.mistRgb}, ${grade.mistAlpha})`);
+    mistGrad.addColorStop(1, `rgba(${grade.mistRgb}, 0)`);
+    sctx.fillStyle = mistGrad;
+    sctx.fillRect(0, mistTop, stageW, mistBot - mistTop);
+
+    // 4. Scrim superior sutil (HUD) e vinheta inferior suave de primeiro plano
+    const topScrim = sctx.createLinearGradient(0, 0, 0, 108);
+    topScrim.addColorStop(0, 'rgba(6, 4, 14, 0.44)');
+    topScrim.addColorStop(1, 'rgba(6, 4, 14, 0)');
+    sctx.fillStyle = topScrim;
+    sctx.fillRect(0, 0, stageW, 108);
+
+    const botScrim = sctx.createLinearGradient(0, stageH - 64, 0, stageH);
+    botScrim.addColorStop(0, 'rgba(5, 3, 12, 0)');
+    botScrim.addColorStop(1, 'rgba(5, 3, 12, 0.48)');
+    sctx.fillStyle = botScrim;
+    sctx.fillRect(0, stageH - 64, stageW, 64);
+
+    PixelArenaRenderer.bakedPaintedStages.set(theme, canvas);
+    return canvas;
   }
 
   private static ensureFgLoaded(theme: ArenaTheme): HTMLImageElement | null {
@@ -715,42 +1068,20 @@ export class PixelArenaRenderer {
     const paintedImg = PixelArenaRenderer.ensureBackdropLoaded(theme);
 
     if (paintedImg) {
-      // Renderização 32-Bit da arena ilustrada (800x450) com paralaxe suave X/Y + recorte nítido!
-      const drawW = 768;
-      const drawH = 432;
-      const slackX = drawW - LOGICAL_WIDTH; // 128px de margem lateral para paralaxe
-      const panX = Math.max(-slackX * 0.5, Math.min(slackX * 0.5, -cameraX * 0.28));
-      const panY = Math.max(-18, Math.min(18, -cameraY * 0.14));
-      // Alinha o piso nos 18% inferiores (82% do topo da imagem) exatamente em GROUND_Y = 296
+      // Usa o palco pré-processado 2× HD (1440×720) com piso travado em GROUND_Y (zero drift vertical!)
+      const bakedStage = PixelArenaRenderer.getOrBakePaintedStage(theme, paintedImg);
+      const drawW = PixelArenaRenderer.STAGE_LOGICAL_W;
+      const slackX = drawW - LOGICAL_WIDTH; // 80px de margem lateral para paralaxe suave
+      const panX = Math.max(-slackX * 0.5, Math.min(slackX * 0.5, -cameraX * 0.25));
       const bx = Math.round((LOGICAL_WIDTH - drawW) * 0.5 + panX);
-      const by = Math.round(GROUND_Y - drawH * 0.82 + panY);
+
       ctx.save();
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(paintedImg, bx, by, drawW, drawH);
+      ctx.drawImage(bakedStage, bx, 0, drawW, LOGICAL_HEIGHT);
       ctx.restore();
 
-      // Leve vinheta atmosférica para silhuetas dos lutadores saltarem com contraste 100% legível
-      ctx.fillStyle = 'rgba(10, 7, 22, 0.18)';
-      ctx.fillRect(0, 0, LOGICAL_WIDTH, GROUND_Y);
-
-      // Brilho sutil de color-cycling na linha do piso + marcadores de distância 1:1
-      const cyclePulse = Math.sin(this.animTime * 3.5) > 0;
-      ctx.fillStyle = cyclePulse ? pal.rimLine : pal.accent1;
-      ctx.globalAlpha = 0.24;
-      ctx.fillRect(0, GROUND_Y, LOGICAL_WIDTH, 2);
-      ctx.globalAlpha = 1;
-
-      const tileStep = 80;
-      const scroll = Math.round(((-cameraX) % tileStep + tileStep) % tileStep);
-      for (let x = -tileStep + scroll; x < LOGICAL_WIDTH + tileStep; x += tileStep) {
-        ctx.fillStyle = pal.accent2;
-        ctx.globalAlpha = 0.22;
-        ctx.fillRect(Math.round(x), GROUND_Y + 3, 4, 2);
-        ctx.globalAlpha = 1;
-      }
-
-      this.renderDynamicShadows(ctx, cameraX, shadows);
+      this.renderDynamicShadows(ctx, cameraX, shadows, theme);
       return;
     }
 
@@ -825,38 +1156,57 @@ export class PixelArenaRenderer {
       ctx.globalAlpha = 1;
     }
 
-    this.renderDynamicShadows(ctx, cameraX, shadows);
+    this.renderDynamicShadows(ctx, cameraX, shadows, theme);
   }
 
   /**
-   * Sombras ovais dinâmicas em pixel-art sob todos os lutadores, inimigos e chefes.
-   * Reduz escala E opacidade proporcionalmente à altura (Y) durante saltos!
+   * Sombras elípticas suaves em 2 camadas (Ambient Occlusion + Contato dos Pés):
+   * - Envolve a base dos pés (incluindo pé de trás em perspectiva 3/4) eliminando sensação de flutuação
+   * - Encolhe e suaviza proporcionalmente à altura (Y) durante saltos
    */
   private renderDynamicShadows(
     ctx: CanvasRenderingContext2D,
     cameraX: number,
-    shadows: PixelShadowSpec[]
+    shadows: PixelShadowSpec[],
+    theme: ArenaTheme
   ): void {
+    const tint = ARENA_STAGE_GRADES[theme].shadowTintRgb;
+
     for (const sh of shadows) {
       const sx = Math.round(sh.x - cameraX + LOGICAL_WIDTH * 0.5);
-      const airRatio = Math.max(0, 1 - Math.abs(sh.y) / 160);
-      const airScale = 0.34 + 0.66 * airRatio;
-      const baseAlpha = 0.2 + 0.54 * airRatio;
-      const sw = Math.max(10, Math.round(sh.width * airScale));
-      const shH = Math.max(3, Math.round(6 * airScale));
+      const heightOff = Math.abs(sh.y);
+      const airRatio = Math.max(0, 1 - heightOff / 165);
+      const groundLock = Math.max(0, 1 - heightOff / 14);
+
+      // Camada 1: Sombra elíptica ambiental suave (perspectiva de piso)
+      const rx = Math.max(11, sh.width * 0.66 * (0.42 + 0.58 * airRatio));
+      const ry = Math.max(2.6, 6.2 * (0.44 + 0.56 * airRatio));
+      const sy = GROUND_Y - 0.5;
 
       ctx.save();
-      ctx.fillStyle = '#05030C';
-      ctx.globalAlpha = baseAlpha;
-      // Oval pixel-stepped em 3 faixas (sem suavização sub-pixel)
-      ctx.fillRect(sx - Math.round(sw * 0.5), GROUND_Y + 2, sw, Math.max(2, shH - 2));
-      ctx.fillRect(sx - Math.round(sw * 0.38), GROUND_Y + 1, Math.round(sw * 0.76), shH);
-      ctx.fillRect(sx - Math.round(sw * 0.24), GROUND_Y, Math.round(sw * 0.48), shH + 2);
+      ctx.translate(sx, sy);
+      ctx.scale(1, ry / rx);
+      const outerGrad = ctx.createRadialGradient(0, 0, rx * 0.12, 0, 0, rx);
+      outerGrad.addColorStop(0, `rgba(${tint}, ${(0.64 * airRatio).toFixed(3)})`);
+      outerGrad.addColorStop(0.58, `rgba(${tint}, ${(0.34 * airRatio).toFixed(3)})`);
+      outerGrad.addColorStop(1, `rgba(${tint}, 0)`);
+      ctx.fillStyle = outerGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
 
-      // Núcleo escuro + leve reflexo da cor do personagem no chão
-      ctx.globalAlpha = baseAlpha * 0.42;
-      ctx.fillStyle = sh.accentColor;
-      ctx.fillRect(sx - Math.round(sw * 0.32), GROUND_Y + 2, Math.round(sw * 0.64), 2);
+      // Camada 2: Núcleo firme de oclusão de contato sob as solas quando no chão
+      if (groundLock > 0.04) {
+        const crx = rx * 0.66;
+        const coreGrad = ctx.createRadialGradient(0, -1, 0, 0, -1, crx);
+        coreGrad.addColorStop(0, `rgba(${tint}, ${(0.72 * groundLock).toFixed(3)})`);
+        coreGrad.addColorStop(0.7, `rgba(${tint}, ${(0.32 * groundLock).toFixed(3)})`);
+        coreGrad.addColorStop(1, `rgba(${tint}, 0)`);
+        ctx.fillStyle = coreGrad;
+        ctx.beginPath();
+        ctx.arc(0, -1, crx, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
   }
@@ -871,18 +1221,22 @@ export class PixelArenaRenderer {
     cameraY = 0,
     lowFx = false
   ): void {
-    ctx.imageSmoothingEnabled = false;
-
     const fgImg = this.currentTheme ? PixelArenaRenderer.ensureFgLoaded(this.currentTheme) : null;
     if (fgImg) {
       const tileW = LOGICAL_WIDTH;
       const tileH = LOGICAL_HEIGHT;
       const fgDrawX = -cameraX * FG_PARALLAX_FACTOR;
       const wrappedX = ((Math.round(fgDrawX) % tileW) + tileW) % tileW;
-      const fy = Math.round(-cameraY * 0.24);
+      const fy = Math.round(Math.max(-6, Math.min(6, -cameraY * 0.08)));
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.globalAlpha = 0.9;
       ctx.drawImage(fgImg, wrappedX - tileW, fy, tileW, tileH);
       ctx.drawImage(fgImg, wrappedX, fy, tileW, tileH);
+      ctx.restore();
     } else if (this.foregroundLayer) {
+      ctx.imageSmoothingEnabled = false;
       const ms = this.foregroundLayer.width - LOGICAL_WIDTH;
       const fx = Math.round(Math.max(-ms, Math.min(0, -ms * 0.5 - cameraX * FG_PARALLAX_FACTOR)));
       const fy = Math.round(-cameraY * 0.38);

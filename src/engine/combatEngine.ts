@@ -25,6 +25,7 @@ import { paletteCanvasFilter, tintForPalette } from './paletteTint';
 import { STAGE_HAZARDS } from '../data/stageHazards';
 import { spriteNormalizer } from './spriteNormalizer';
 import {
+  drawIntegratedFighterFrame,
   GROUND_Y,
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
@@ -3101,12 +3102,12 @@ export class PixelCombatEngine {
     }
 
     for (const enemy of this.enemies) {
-      this.drawNormalizedActor(ctx, enemy, camInt);
+      this.drawNormalizedActor(ctx, enemy, camInt, theme);
     }
     for (const ally of this.allies) {
-      this.drawNormalizedActor(ctx, ally, camInt);
+      this.drawNormalizedActor(ctx, ally, camInt, theme);
     }
-    this.drawNormalizedActor(ctx, this.p1, camInt);
+    this.drawNormalizedActor(ctx, this.p1, camInt, theme);
 
     this.vfx.render(ctx, camInt);
 
@@ -3117,56 +3118,56 @@ export class PixelCombatEngine {
       if (a.characterId === 'lava_knight' || a.characterId === 'obsidian_titan') {
         extraLights.push({
           x: a.x,
-          y: a.y - 34,
-          radius: 30,
+          y: a.y - 36,
+          radius: 26,
           color: '#FF6E0F',
-          intensity: 0.24,
-          floorReflect: true,
+          intensity: 0.14,
+          floorReflect: false,
         });
       } else if (a.characterId === 'soul_reaper') {
         extraLights.push({
           x: a.x,
-          y: a.y - 38,
-          radius: 34,
+          y: a.y - 42,
+          radius: 28,
           color: '#2EE8E8',
-          intensity: 0.24,
-          floorReflect: true,
+          intensity: 0.13,
+          floorReflect: false,
         });
       } else if (a.characterId === 'neon_crab') {
         extraLights.push({
           x: a.x,
-          y: a.y - 26,
-          radius: 26,
+          y: a.y - 28,
+          radius: 24,
           color: '#FF2A9D',
-          intensity: 0.2,
-          floorReflect: true,
+          intensity: 0.12,
+          floorReflect: false,
         });
       } else if (a.characterId === 'curupira') {
         extraLights.push({
           x: a.x,
-          y: a.y - 34,
-          radius: 30,
+          y: a.y - 36,
+          radius: 24,
           color: '#FF5A36',
-          intensity: 0.22,
-          floorReflect: true,
+          intensity: 0.11,
+          floorReflect: false,
         });
       } else if (a.characterId === 'musg') {
         extraLights.push({
           x: a.x,
-          y: a.y - 34,
-          radius: 30,
+          y: a.y - 36,
+          radius: 24,
           color: '#48FF78',
-          intensity: 0.22,
-          floorReflect: true,
+          intensity: 0.11,
+          floorReflect: false,
         });
       } else if (a.characterId === 'cuca') {
         extraLights.push({
           x: a.x,
-          y: a.y - 34,
-          radius: 30,
+          y: a.y - 36,
+          radius: 24,
           color: '#F5B041',
-          intensity: 0.22,
-          floorReflect: true,
+          intensity: 0.11,
+          floorReflect: false,
         });
       }
 
@@ -3366,7 +3367,8 @@ export class PixelCombatEngine {
   private drawNormalizedActor(
     ctx: CanvasRenderingContext2D,
     actor: FighterActor,
-    camInt: number
+    camInt: number,
+    theme: ArenaTheme
   ): void {
     const char = spriteNormalizer.getCharacter(actor.characterId);
     if (!char) return;
@@ -3439,6 +3441,7 @@ export class PixelCombatEngine {
     }
 
     // Hit-Flash de 2 frames de alto contraste (Frame 1: Branco Puro -> Frame 2: Ciano Elétrico)
+    const isHitFlash = actor.airTechSpinFrames >= 9 || actor.hitFlashFrames > 0;
     const imgToDraw =
       actor.airTechSpinFrames >= 9
         ? frame.whiteFlashCanvas
@@ -3447,13 +3450,29 @@ export class PixelCombatEngine {
           : actor.hitFlashFrames === 1
             ? frame.cyanFlashCanvas
             : palFrame;
-    ctx.drawImage(
-      imgToDraw,
-      -frame.anchorOffsetX,
-      -frame.anchorOffsetY,
-      frame.drawWidth,
-      frame.drawHeight
-    );
+
+    if (isHitFlash) {
+      ctx.drawImage(
+        imgToDraw,
+        -frame.anchorOffsetX,
+        -frame.anchorOffsetY,
+        frame.drawWidth,
+        frame.drawHeight
+      );
+    } else {
+      const groundContact = Math.max(0, 1 - Math.abs(actor.y) / 14);
+      drawIntegratedFighterFrame(
+        ctx,
+        imgToDraw,
+        -frame.anchorOffsetX,
+        -frame.anchorOffsetY,
+        frame.drawWidth,
+        frame.drawHeight,
+        theme,
+        groundContact,
+        this.lowFxMode
+      );
+    }
 
     // Pisca em Carmesim/Âmbar durante atordoamento de GUARD CRUSH!
     if (actor.guardCrushFrames > 0 && actor.state !== 'death' && actor.hitFlashFrames === 0) {

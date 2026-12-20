@@ -11,7 +11,7 @@ import type {
 } from '../types/game';
 import { CHARACTERS_DB, PLAYABLE_CHARACTERS } from '../data/charactersDb';
 import { EXPANSION_PACKS, PALETTE_OPTIONS, getPaletteSpec } from '../data/expansionPacks';
-import { FIGHTER_MEDIA } from '../data/fighterMedia';
+import { FIGHTER_MEDIA, getFighterActionIcons } from '../data/fighterMedia';
 import { inputManager } from '../engine/inputManager';
 import { saveManager } from '../engine/saveManager';
 import { PixelPortrait } from '../components/pixel-ui/PixelPortrait';
@@ -549,23 +549,39 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
             ))}
           </div>
 
-          <div className="gm-sel-skill-tabs" role="tablist" aria-label="Golpes do Lutador">
-            {skillTabs.map((tab) => (
-              <button
-                key={tab.idx}
-                type="button"
-                role="tab"
-                aria-selected={activeSkillIdx === tab.idx}
-                className={`gm-sel-skill-tab ${activeSkillIdx === tab.idx ? 'is-active' : ''}`}
-                onClick={() => {
-                  soundEngine.playUiClick();
-                  setActiveSkillIdx(tab.idx);
-                }}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+          {(() => {
+            const focusIcons = getFighterActionIcons(focusCharId);
+            const iconByIdx: [string, string, string, string] = [
+              focusIcons.atk,
+              focusIcons.special1,
+              focusIcons.special2,
+              focusIcons.special3,
+            ];
+            return (
+              <div className="gm-sel-skill-tabs" role="tablist" aria-label="Golpes do Lutador">
+                {skillTabs.map((tab) => (
+                  <button
+                    key={tab.idx}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeSkillIdx === tab.idx}
+                    className={`gm-sel-skill-tab is-icon-tab ${
+                      activeSkillIdx === tab.idx ? 'is-active' : ''
+                    }`}
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      setActiveSkillIdx(tab.idx);
+                    }}
+                  >
+                    <span className="gm-sel-skill-orb" aria-hidden="true">
+                      <img src={iconByIdx[tab.idx]} alt="" draggable={false} />
+                    </span>
+                    <span>{tab.label}</span>
+                  </button>
+                ))}
+              </div>
+            );
+          })()}
 
           <div className="gm-sel-skill-info">
             <div className="gm-sel-skill-head">

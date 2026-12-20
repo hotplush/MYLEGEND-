@@ -65,3 +65,55 @@ export function shouldMirrorFighterMedia(
   const desiredFacing: 'right' | 'left' = side === 'left' ? 'right' : 'left';
   return natural !== desiredFacing;
 }
+
+export interface FighterActionIcons {
+  atk: string;
+  special1: string;
+  special2: string;
+  special3: string;
+}
+
+export const COMMON_ACTION_ICONS = {
+  def: './ui/icons/common_def.png',
+  grab: './ui/icons/common_grab.png',
+  dash: './ui/icons/common_dash.png',
+  jump: './ui/icons/common_jump.png',
+} as const;
+
+export const FIGHTER_ACTION_ICONS: Partial<Record<CharacterId, FighterActionIcons>> = {
+  musg: {
+    atk: './ui/icons/caboclo_atk.png',
+    special1: './ui/icons/caboclo_sp1.png',
+    special2: './ui/icons/caboclo_sp2.png',
+    special3: './ui/icons/caboclo_sp3.png',
+  },
+  cuca: {
+    atk: './ui/icons/cuca_atk.png',
+    special1: './ui/icons/cuca_sp1.png',
+    special2: './ui/icons/cuca_sp2.png',
+    special3: './ui/icons/cuca_sp3.png',
+  },
+  soul_reaper: {
+    atk: './ui/icons/ceifador_atk.png',
+    special1: './ui/icons/ceifador_sp1.png',
+    special2: './ui/icons/ceifador_sp2.png',
+    special3: './ui/icons/ceifador_sp3.png',
+  },
+  curupira: {
+    atk: './ui/icons/curupira_atk.png',
+    special1: './ui/icons/curupira_sp1.png',
+    special2: './ui/icons/curupira_sp2.png',
+    special3: './ui/icons/curupira_sp3.png',
+  },
+};
+
+export function getFighterActionIcons(charId: CharacterId): FighterActionIcons {
+  return (
+    FIGHTER_ACTION_ICONS[charId] ?? {
+      atk: COMMON_ACTION_ICONS.grab,
+      special1: COMMON_ACTION_ICONS.jump,
+      special2: COMMON_ACTION_ICONS.jump,
+      special3: COMMON_ACTION_ICONS.jump,
+    }
+  );
+}
