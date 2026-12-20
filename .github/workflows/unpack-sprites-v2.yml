@@ -270,19 +270,21 @@ jobs:
           (out_root / 'MANIFEST_V2.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
           print(f"Done! Raw={summary['totalRawMB']}MB -> Opt={summary['totalOptMB']}MB across {summary['totalFiles']} files.")
           PY
+          cat /tmp/v2_out/MANIFEST_V2.md >> "$GITHUB_STEP_SUMMARY" || true
           cat /tmp/v2_out/MANIFEST_V2.md | head -n 120
           du -sh /tmp/v2_out /tmp/v2_out/sprites_v2 /tmp/v2_out/previews
 
       - name: Publish to orphan branch sprites-v2
         run: |
           BRANCH="${{ github.event.inputs.target_branch || 'sprites-v2' }}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           rm -rf /tmp/v2_repo
           mkdir -p /tmp/v2_repo
           cp -r /tmp/v2_out/. /tmp/v2_repo/
           cd /tmp/v2_repo
           git init -b "$BRANCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config http.postBuffer 524288000
           git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
           git add -A
           git commit -m "chore(sprites): unpack & inspect v1.0-sprites into $BRANCH"
