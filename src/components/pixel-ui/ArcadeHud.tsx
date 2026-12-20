@@ -15,6 +15,7 @@ import {
   GothicPanel,
   GothicPixelIcon,
 } from './GothicChrome';
+import { getTouchScaleMultiplier } from './SettingsModal';
 import { soundEngine } from '../../audio/soundEngine';
 
 const CARD_ART_SRC: Record<HordeUpgradeId, string> = {
@@ -131,6 +132,15 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
       : null;
 
   const [slideDir, setSlideDir] = useState<-1 | 0 | 1>(0);
+  const [joyKnob, setJoyKnob] = useState<{ x: number; y: number; active: boolean; upHot: boolean }>({
+    x: 0,
+    y: 0,
+    active: false,
+    upHot: false,
+  });
+  const joyDirRef = useRef<-1 | 0 | 1>(0);
+  const joyJumpLatchedRef = useRef<boolean>(false);
+  const joyPointerIdRef = useRef<number | null>(null);
 
   const handlePillPointer = (e: React.PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -147,6 +157,60 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
       setSlideDir(0);
       onMoveP1(0);
     }
+  };
+
+  const updateJoystickFromEvent = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.5;
+    const maxR = Math.max(18, Math.min(rect.width, rect.height) * 0.36);
+
+    const rawDx = e.clientX - cx;
+    const rawDy = e.clientY - cy;
+    const dist = Math.hypot(rawDx, rawDy);
+    const clampedDist = Math.min(dist, maxR);
+    const angle = Math.atan2(rawDy, rawDx);
+    const clampedX = dist > 0.001 ? Math.cos(angle) * clampedDist : 0;
+    const clampedY = dist > 0.001 ? Math.sin(angle) * clampedDist : 0;
+
+    const normX = clampedX / maxR;
+    const normY = clampedY / maxR;
+    const dz = Math.max(0.14, Math.min(0.45, controlSettings.gamepadDeadzone ?? 0.22));
+
+    const nextDir: -1 | 0 | 1 = normX < -dz ? -1 : normX > dz ? 1 : 0;
+    if (nextDir !== joyDirRef.current) {
+      joyDirRef.current = nextDir;
+      setSlideDir(nextDir);
+      onMoveP1(nextDir);
+    }
+
+    const upThreshold = -0.52;
+    const upRelease = -0.28;
+    const pushingUp = controlSettings.joystickUpJump && normY <= upThreshold;
+    if (pushingUp && !joyJumpLatchedRef.current) {
+      joyJumpLatchedRef.current = true;
+      onActionP1('jump');
+    } else if (normY > upRelease) {
+      joyJumpLatchedRef.current = false;
+    }
+
+    setJoyKnob({
+      x: clampedX,
+      y: clampedY,
+      active: true,
+      upHot: pushingUp,
+    });
+  };
+
+  const releaseJoystick = () => {
+    joyPointerIdRef.current = null;
+    joyJumpLatchedRef.current = false;
+    if (joyDirRef.current !== 0) {
+      joyDirRef.current = 0;
+      setSlideDir(0);
+      onMoveP1(0);
+    }
+    setJoyKnob({ x: 0, y: 0, active: false, upHot: false });
   };
 
   const spIcons: Array<'beam' | 'wave' | 'claw'> = [
@@ -239,8 +303,14 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
       unsubGamepad();
     };
   }, [upgradeActive, upgradeCount]);
-  const touchScaleMult =
-    controlSettings.touchScale === 'sm' ? 0.82 : controlSettings.touchScale === 'lg' ? 1.16 : 1;
+  const touchScaleMult = getTouchScaleMultiplier(controlSettings.touchScale);
+  const useJoystick = controlSettings.moveControlMode !== 'pill';
+  const effectiveJumpPlacement =
+    controlSettings.jumpButtonPlacement === 'off' && (!useJoystick || !controlSettings.joystickUpJump)
+      ? 'left'
+      : controlSettings.jumpButtonPlacement;
+  const showLeftJump = effectiveJumpPlacement === 'left' || effectiveJumpPlacement === 'both';
+  const showRightJump = effectiveJumpPlacement === 'right' || effectiveJumpPlacement === 'both';
 
   const mins = String(Math.floor(snapshot.matchSeconds / 60)).padStart(2, '0');
   const secs = String(Math.floor(snapshot.matchSeconds % 60)).padStart(2, '0');
@@ -552,7 +622,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
         </div>
       )}
 
-      {/* BOTTOM ANDROID TOUCH CONTROLS: Pílula Deslizante à Esquerda + Arco Radial ao redor do ATK Gigante à Direita */}
+      {/* BOTTOM ANDROID TOUCH CONTROLS: Joystick 360° (padrão) ou Pílula + Arco Radial + Pulo Configurável */}
       <div
         className={`hud-bottom ${!showTouchControls ? 'is-touch-hidden' : ''} ${
           controlSettings.flipTouchSides ? 'is-flipped' : ''
@@ -564,54 +634,121 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           } as React.CSSProperties
         }
       >
-        {/* Esquerda: Botão Pulo/Air-Tech + Pílula Oval Deslizante ◄ (●) ► (Ref. Android Action) */}
-        <div className="touch-left-cluster">
-          <button
-            type="button"
-            className="touch-jump-orb"
-            aria-label="Pular ou Air Tech"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onActionP1('jump');
-            }}
-          >
-            <span className="touch-jump-arrow">▲</span>
-            <span className="touch-orb-sub">PULO</span>
-          </button>
-
-          <div
-            className={`touch-move-pill ${
-              slideDir === -1 ? 'is-left' : slideDir === 1 ? 'is-right' : ''
-            }`}
-            role="group"
-            aria-label="Controle direcional deslizante"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              try {
-                e.currentTarget.setPointerCapture(e.pointerId);
-              } catch {
-                // Ignora caso pointerId não suporte capture
-              }
-              handlePillPointer(e);
-            }}
-            onPointerMove={(e) => {
-              if (e.buttons === 0 && e.pointerType === 'mouse') return;
-              if (e.pressure > 0 || e.buttons > 0) {
+        {/* Esquerda: Joystick 360° (padrão) ou Pílula + Botão Pulo opcional colado ao lado */}
+        <div className={`touch-left-cluster ${useJoystick ? 'is-joystick-mode' : 'is-pill-mode'}`}>
+          {useJoystick ? (
+            <div
+              className={`touch-joystick-base ${joyKnob.active ? 'is-active' : ''} ${
+                slideDir === -1 ? 'is-left' : slideDir === 1 ? 'is-right' : ''
+              } ${joyKnob.upHot ? 'is-up' : ''}`}
+              role="group"
+              aria-label="Joystick analógico de movimento e pulo"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                joyPointerIdRef.current = e.pointerId;
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {
+                  // Ignora caso pointerId não suporte capture
+                }
+                updateJoystickFromEvent(e);
+              }}
+              onPointerMove={(e) => {
+                if (joyPointerIdRef.current !== null && e.pointerId !== joyPointerIdRef.current) {
+                  return;
+                }
+                if (e.buttons === 0 && e.pointerType === 'mouse') return;
+                if (joyKnob.active || e.pressure > 0 || e.buttons > 0) {
+                  updateJoystickFromEvent(e);
+                }
+              }}
+              onPointerUp={(e) => {
+                if (joyPointerIdRef.current === null || e.pointerId === joyPointerIdRef.current) {
+                  releaseJoystick();
+                }
+              }}
+              onPointerCancel={releaseJoystick}
+              onLostPointerCapture={releaseJoystick}
+            >
+              {controlSettings.joystickUpJump && (
+                <span className={`touch-joy-dir is-u ${joyKnob.upHot ? 'is-hot' : ''}`}>▲</span>
+              )}
+              <span className={`touch-joy-dir is-l ${slideDir === -1 ? 'is-hot' : ''}`}>◀</span>
+              <span className={`touch-joy-dir is-r ${slideDir === 1 ? 'is-hot' : ''}`}>▶</span>
+              <span className="touch-joy-ring" aria-hidden="true" />
+              <span
+                className="touch-joy-knob"
+                aria-hidden="true"
+                style={{
+                  transform: `translate(calc(-50% + ${joyKnob.x.toFixed(1)}px), calc(-50% + ${joyKnob.y.toFixed(1)}px))`,
+                }}
+              />
+            </div>
+          ) : (
+            <div
+              className={`touch-move-pill ${
+                slideDir === -1 ? 'is-left' : slideDir === 1 ? 'is-right' : ''
+              }`}
+              role="group"
+              aria-label="Controle direcional deslizante"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {
+                  // Ignora caso pointerId não suporte capture
+                }
                 handlePillPointer(e);
-              }
-            }}
-            onPointerUp={releasePillPointer}
-            onPointerCancel={releasePillPointer}
-            onLostPointerCapture={releasePillPointer}
-          >
-            <span className={`touch-pill-arrow is-l ${slideDir === -1 ? 'is-hot' : ''}`}>◀</span>
-            <span className="touch-pill-knob" aria-hidden="true" />
-            <span className={`touch-pill-arrow is-r ${slideDir === 1 ? 'is-hot' : ''}`}>▶</span>
-          </div>
+              }}
+              onPointerMove={(e) => {
+                if (e.buttons === 0 && e.pointerType === 'mouse') return;
+                if (e.pressure > 0 || e.buttons > 0) {
+                  handlePillPointer(e);
+                }
+              }}
+              onPointerUp={releasePillPointer}
+              onPointerCancel={releasePillPointer}
+              onLostPointerCapture={releasePillPointer}
+            >
+              <span className={`touch-pill-arrow is-l ${slideDir === -1 ? 'is-hot' : ''}`}>◀</span>
+              <span className="touch-pill-knob" aria-hidden="true" />
+              <span className={`touch-pill-arrow is-r ${slideDir === 1 ? 'is-hot' : ''}`}>▶</span>
+            </div>
+          )}
+
+          {showLeftJump && (
+            <button
+              type="button"
+              className="touch-jump-orb is-left-dock"
+              aria-label="Pular ou Air Tech"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onActionP1('jump');
+              }}
+            >
+              <span className="touch-jump-arrow">▲</span>
+              <span className="touch-orb-sub">PULO</span>
+            </button>
+          )}
         </div>
 
-        {/* Direita: Leque Radial Ergonômico (Ref. Stickman / Action Mobile) ao redor do Botão ATK Gigante */}
+        {/* Direita: Leque Radial Ergonômico ao redor do Botão ATK Gigante */}
         <div className="touch-radial-cluster" aria-label="Botões de Ação e Habilidades">
+          {showRightJump && (
+            <button
+              type="button"
+              className="rad-btn is-sat rad-slot-jump"
+              aria-label="Pular ou Air Tech"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onActionP1('jump');
+              }}
+            >
+              <span className="touch-jump-arrow">▲</span>
+              <span className="rad-lbl">PULO</span>
+            </button>
+          )}
+
           {/* Satélite 1 (7h): DEFESA / PARRY */}
           <button
             type="button"

@@ -27,12 +27,17 @@ const VALID_CHARACTER_IDS: CharacterId[] = [
   'obsidian_titan',
 ];
 
+const VALID_TOUCH_SCALES = new Set(['xs', 'sm', 'md', 'lg', 'xl', 'xxl']);
+
 export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
   touchScale: 'md',
   touchOpacity: 0.9,
   flipTouchSides: false,
   touchVisibility: 'auto',
   gamepadDeadzone: 0.22,
+  moveControlMode: 'joystick',
+  joystickUpJump: true,
+  jumpButtonPlacement: 'off',
 };
 
 export const DEFAULT_GAMEPAD_MAP: SavedGamepadMap = {
@@ -54,10 +59,26 @@ function clamp(val: number, min: number, max: number): number {
 function sanitizeControlSettings(raw: unknown): ControlSettings {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_CONTROL_SETTINGS };
   const obj = raw as Partial<ControlSettings>;
+  const moveControlMode =
+    obj.moveControlMode === 'joystick' || obj.moveControlMode === 'pill'
+      ? obj.moveControlMode
+      : DEFAULT_CONTROL_SETTINGS.moveControlMode;
+  const joystickUpJump =
+    typeof obj.joystickUpJump === 'boolean'
+      ? obj.joystickUpJump
+      : DEFAULT_CONTROL_SETTINGS.joystickUpJump;
+  const jumpButtonPlacement =
+    obj.jumpButtonPlacement === 'off' ||
+    obj.jumpButtonPlacement === 'left' ||
+    obj.jumpButtonPlacement === 'right' ||
+    obj.jumpButtonPlacement === 'both'
+      ? obj.jumpButtonPlacement
+      : DEFAULT_CONTROL_SETTINGS.jumpButtonPlacement;
+
   return {
     touchScale:
-      obj.touchScale === 'sm' || obj.touchScale === 'md' || obj.touchScale === 'lg'
-        ? obj.touchScale
+      typeof obj.touchScale === 'string' && VALID_TOUCH_SCALES.has(obj.touchScale)
+        ? (obj.touchScale as ControlSettings['touchScale'])
         : DEFAULT_CONTROL_SETTINGS.touchScale,
     touchOpacity:
       typeof obj.touchOpacity === 'number' && Number.isFinite(obj.touchOpacity)
@@ -74,6 +95,9 @@ function sanitizeControlSettings(raw: unknown): ControlSettings {
       typeof obj.gamepadDeadzone === 'number' && Number.isFinite(obj.gamepadDeadzone)
         ? Math.round(clamp(obj.gamepadDeadzone, 0.1, 0.45) * 100) / 100
         : DEFAULT_CONTROL_SETTINGS.gamepadDeadzone,
+    moveControlMode,
+    joystickUpJump,
+    jumpButtonPlacement,
   };
 }
 
@@ -168,6 +192,12 @@ function sanitizeAchievements(raw: unknown): AchievementId[] {
   return Array.from(set);
 }
 
+function sanitizeUiScale(raw: unknown, fallback: number): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
+  if (raw <= 0) return 0; // 0 = AUTO
+  return Math.round(clamp(raw, 0.65, 1.25) * 100) / 100;
+}
+
 function sanitizePreferences(raw: unknown, fallback: PlayerPreferences): PlayerPreferences {
   const prefsRaw = (raw ?? {}) as Partial<PlayerPreferences>;
   return {
@@ -195,6 +225,13 @@ function sanitizePreferences(raw: unknown, fallback: PlayerPreferences): PlayerP
       typeof prefsRaw.crtEnabled === 'boolean'
         ? prefsRaw.crtEnabled
         : fallback.crtEnabled,
+    uiScale: sanitizeUiScale(prefsRaw.uiScale, fallback.uiScale),
+    lowFxMode:
+      typeof prefsRaw.lowFxMode === 'boolean' ? prefsRaw.lowFxMode : fallback.lowFxMode,
+    screenShakeEnabled:
+      typeof prefsRaw.screenShakeEnabled === 'boolean'
+        ? prefsRaw.screenShakeEnabled
+        : fallback.screenShakeEnabled,
     controlSettings: sanitizeControlSettings(prefsRaw.controlSettings),
     gamepadMap: sanitizeGamepadMap(prefsRaw.gamepadMap),
     tutorialCompleted: Boolean(prefsRaw.tutorialCompleted),
@@ -226,6 +263,9 @@ function makeDefaultSave(): SaveDataV2 {
       sfxMuted: false,
       hapticsEnabled: true,
       crtEnabled: true,
+      uiScale: 0,
+      lowFxMode: false,
+      screenShakeEnabled: true,
       controlSettings: { ...DEFAULT_CONTROL_SETTINGS },
       gamepadMap: sanitizeGamepadMap(null),
       tutorialCompleted: false,
@@ -465,6 +505,10 @@ class VersionedSaveManager {
         patch.sfxVolume !== undefined
           ? clamp(patch.sfxVolume, 0, 1)
           : this.data.preferences.sfxVolume,
+      uiScale:
+        patch.uiScale !== undefined
+          ? sanitizeUiScale(patch.uiScale, this.data.preferences.uiScale)
+          : this.data.preferences.uiScale,
       controlSettings: patch.controlSettings
         ? sanitizeControlSettings({
             ...this.data.preferences.controlSettings,

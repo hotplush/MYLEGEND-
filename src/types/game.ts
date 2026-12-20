@@ -13,7 +13,11 @@ export type InputDeviceType = 'touch' | 'keyboard' | 'gamepad';
 
 export type TouchDisplayMode = 'auto' | 'show' | 'hide';
 
-export type TouchScalePreset = 'sm' | 'md' | 'lg';
+export type TouchScalePreset = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'xxl';
+
+export type MoveControlMode = 'joystick' | 'pill';
+
+export type JumpButtonPlacement = 'off' | 'left' | 'right' | 'both';
 
 export interface ControlSettings {
   touchScale: TouchScalePreset;
@@ -21,6 +25,9 @@ export interface ControlSettings {
   flipTouchSides: boolean;
   touchVisibility: TouchDisplayMode;
   gamepadDeadzone?: number;
+  moveControlMode: MoveControlMode;
+  joystickUpJump: boolean;
+  jumpButtonPlacement: JumpButtonPlacement;
 }
 
 export type FightOpponentType = 'cpu' | 'p2';
@@ -163,6 +170,10 @@ export interface PlayerPreferences {
   sfxMuted: boolean;
   hapticsEnabled: boolean;
   crtEnabled: boolean;
+  /** 0 = AUTO (responsivo para celular/tablet), ou escala manual entre 0.65 e 1.25 */
+  uiScale: number;
+  lowFxMode: boolean;
+  screenShakeEnabled: boolean;
   controlSettings: ControlSettings;
   gamepadMap: SavedGamepadMap;
   tutorialCompleted: boolean;

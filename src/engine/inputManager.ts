@@ -215,6 +215,10 @@ class UnifiedInputManager {
       };
     }
     if (device === 'touch') {
+      const moveHint =
+        this.settings.moveControlMode === 'joystick' && this.settings.joystickUpJump
+          ? 'Joystick para mover e pular'
+          : 'Toque para mover';
       return {
         attack: 'ATK',
         charge: 'SEGURE',
@@ -227,7 +231,7 @@ class UnifiedInputManager {
         confirm: 'TOQUE',
         back: 'VOLTAR',
         tabSwitch: 'ABAS',
-        controlsStrip: 'TOQUE MOVER · DEF NO TEMPO = PARRY · FRENTE+ATK OU AGAR = AGARRÃO · PULO NO AR = AIR TECH!',
+        controlsStrip: `${moveHint} · DEF no tempo = Parry · Frente + ATK ou AGAR = Agarrão · Pulo no ar = Air Tech`,
       };
     }
     return {

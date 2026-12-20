@@ -71,10 +71,10 @@ export const GothicCombatHudPlate: React.FC<GothicCombatHudPlateProps> = ({
           <polygon points="80,20 66,8 58,22 74,32" fill="#2A263D" stroke="#0C0816" strokeWidth="2.5" />
           <polygon points="6,54 16,42 22,64 12,72" fill="#3B3752" stroke="#0C0816" strokeWidth="2.5" />
           <polygon points="82,54 72,42 66,64 76,72" fill="#3B3752" stroke="#0C0816" strokeWidth="2.5" />
-          {/* Moldura octogonal dupla em ferro e ouro envelhecido */}
+          {/* Moldura octogonal dupla em ferro e ouro envelhecido (centro vazado para exibir o retrato) */}
           <polygon
             points="44,8 72,22 76,54 58,76 30,76 12,54 16,22"
-            fill="#141024"
+            fill="none"
             stroke={guardCrushed ? '#FF3864' : '#C9974B'}
             strokeWidth="4"
           />

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type {
   ArenaTheme,
   CharacterId,
@@ -7,6 +7,7 @@ import type {
   GameMode,
   GameScene,
   PaletteId,
+  PlayerPreferences,
 } from './types/game';
 import { getArcadeRoute } from './data/arcadeStory';
 import { PLAYABLE_CHARACTERS } from './data/charactersDb';
@@ -20,8 +21,17 @@ import {
   StoryDialogueBox,
 } from './components/pixel-ui/StoryDialogueBox';
 import { AchievementToast } from './components/pixel-ui/AchievementToast';
-import { soundEngine } from './audio/soundEngine';
+import { SettingsModal } from './components/pixel-ui/SettingsModal';
 import { saveManager } from './engine/saveManager';
+
+function computeEffectiveUiScale(prefUiScale: number, vw: number, vh: number): number {
+  if (prefUiScale > 0) return prefUiScale;
+  const minSide = Math.min(vw, vh);
+  if (minSide <= 375) return 0.8;
+  if (minSide <= 430) return 0.88;
+  if (minSide <= 540) return 0.94;
+  return 1;
+}
 
 export const App: React.FC = () => {
   const [scene, setScene] = useState<GameScene>('title');
@@ -34,9 +44,29 @@ export const App: React.FC = () => {
   const [p1Palette, setP1Palette] = useState<PaletteId>('original');
   const [p2Palette, setP2Palette] = useState<PaletteId>('original');
   const [arcadeStageIdx, setArcadeStageIdx] = useState<number>(0);
-  const [crtEnabled, setCrtEnabled] = useState<boolean>(
-    () => saveManager.getSave().preferences.crtEnabled
+  const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [prefs, setPrefs] = useState<PlayerPreferences>(
+    () => saveManager.getSave().preferences
   );
+  const [viewport, setViewport] = useState<{ w: number; h: number }>(() =>
+    typeof window !== 'undefined'
+      ? { w: window.innerWidth, h: window.innerHeight }
+      : { w: 1280, h: 720 }
+  );
+
+  useEffect(() => {
+    const unsub = saveManager.subscribe((s) => setPrefs(s.preferences));
+    const onResize = () => {
+      setViewport({ w: window.innerWidth, h: window.innerHeight });
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      unsub();
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
+
+  const effectiveUiScale = computeEffectiveUiScale(prefs.uiScale, viewport.w, viewport.h);
 
   const cycleTrainingFighter = () => {
     const idx = PLAYABLE_CHARACTERS.findIndex((c) => c.id === p1Id);
@@ -66,22 +96,12 @@ export const App: React.FC = () => {
 
   return (
     <main className="letterbox-root" onContextMenu={(e) => e.preventDefault()}>
-      <div className="arcade-stage">
-        <button
-          type="button"
-          className={`crt-toggle-btn ${crtEnabled ? 'is-on' : ''}`}
-          onClick={() => {
-            soundEngine.playUiClick();
-            setCrtEnabled((prev) => {
-              const next = !prev;
-              saveManager.updatePreferences({ crtEnabled: next });
-              return next;
-            });
-          }}
-        >
-          CRT: {crtEnabled ? 'ON' : 'OFF'}
-        </button>
-
+      <div
+        className={`arcade-stage ${prefs.lowFxMode ? 'is-low-fx' : ''} ${
+          viewport.h <= 460 ? 'is-compact-mobile' : ''
+        }`}
+        style={{ '--ui-scale': String(effectiveUiScale) } as React.CSSProperties}
+      >
         {scene === 'title' && (
           <TitleScene
             onChooseMode={(chosen) => {
@@ -89,6 +109,8 @@ export const App: React.FC = () => {
               setScene('select');
             }}
             onOpenGallery={() => setScene('gallery')}
+            onOpenSettings={() => setSettingsOpen(true)}
+            settingsOpen={settingsOpen}
           />
         )}
 
@@ -189,8 +211,9 @@ export const App: React.FC = () => {
           />
         )}
 
+        <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
         <AchievementToast />
-        {crtEnabled && <div className="crt-scanlines" aria-hidden="true" />}
+        {prefs.crtEnabled && <div className="crt-scanlines" aria-hidden="true" />}
       </div>
     </main>
   );

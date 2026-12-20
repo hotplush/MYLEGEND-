@@ -15,16 +15,6 @@ import { FIGHTER_MEDIA } from '../data/fighterMedia';
 import { inputManager } from '../engine/inputManager';
 import { saveManager } from '../engine/saveManager';
 import { PixelPortrait } from '../components/pixel-ui/PixelPortrait';
-import {
-  GothicBannerCrest,
-  GothicDivider,
-  GothicGem,
-  GothicHexButton,
-  GothicPanel,
-  GothicPedestal,
-  GothicPixelIcon,
-  type GothicIconKind,
-} from '../components/pixel-ui/GothicChrome';
 import { soundEngine } from '../audio/soundEngine';
 
 interface SelectSceneProps {
@@ -51,8 +41,8 @@ interface SelectSceneProps {
 const ARENA_LABELS: Array<{
   id: ArenaTheme;
   label: string;
-  bgPreview?: string;
-  baseUnlocked?: boolean;
+  bgPreview: string;
+  baseUnlocked: boolean;
 }> = [
   {
     id: 'gothic_castle',
@@ -98,13 +88,20 @@ const ARENA_LABELS: Array<{
   },
 ];
 
+const FIGHTER_STAGE_BACKGROUNDS: Partial<Record<CharacterId, string>> = {
+  soul_reaper: './backgrounds/gothic_castle.jpg',
+  neon_crab: './backgrounds/crystal_cavern.jpg',
+  musg: './backgrounds/gothic_jungle.jpg',
+  curupira: './backgrounds/enchanted_igapo.jpg',
+  lava_knight: './backgrounds/sunset_abyss.jpg',
+  obsidian_titan: './backgrounds/crimson_citadel.jpg',
+};
+
 const DIFFICULTY_LABELS: Array<{ id: DifficultyLevel; label: string }> = [
   { id: 'normal', label: 'NORMAL' },
   { id: 'hard', label: 'DIFÍCIL' },
   { id: 'insane', label: 'INSANO' },
 ];
-
-const STAT_SEGMENTS = 10;
 
 function cyclePalette(current: PaletteId, unlocked: PaletteId[]): PaletteId {
   const pool = PALETTE_OPTIONS.filter((p) => unlocked.includes(p.id));
@@ -124,10 +121,41 @@ function cycleArena(current: ArenaTheme, allowAllSeven: boolean): ArenaTheme {
   return pool[(idx + 1 + pool.length) % pool.length].id;
 }
 
-function iconForSkill(vfxKind: string): GothicIconKind {
-  if (vfxKind === 'crescent_wave' || vfxKind === 'eruption_wave') return 'wave';
-  if (vfxKind === 'abyssal_slam' || vfxKind === 'obsidian_nova') return 'claw';
-  return 'beam';
+function formatPackShortCode(code: string): string {
+  const match = code.match(/\d+/);
+  return match ? match[0].padStart(2, '0') : code;
+}
+
+function formatTitleCase(text: string): string {
+  const lower = text.toLocaleLowerCase('pt-BR');
+  return lower.charAt(0).toLocaleUpperCase('pt-BR') + lower.slice(1);
+}
+
+interface RosterDiamondSlot {
+  key: string;
+  charId?: CharacterId;
+  packCode: string;
+  packShortNum: string;
+  packTitle: string;
+  packAccent: string;
+  visualDna: string;
+}
+
+/**
+ * Distribui até 18 slots em fileiras intercaladas de losangos (4, 3, 4, 3, 4)
+ * preservando a geometria exata do redesign mobile e escalando com novos lotes.
+ */
+function buildDiamondRows(slots: RosterDiamondSlot[]): RosterDiamondSlot[][] {
+  const rows: RosterDiamondSlot[][] = [];
+  let cursor = 0;
+  let rowIdx = 0;
+  while (cursor < slots.length) {
+    const capacity = rowIdx % 2 === 0 ? 4 : 3;
+    rows.push(slots.slice(cursor, cursor + capacity));
+    cursor += capacity;
+    rowIdx++;
+  }
+  return rows;
 }
 
 export const SelectScene: React.FC<SelectSceneProps> = ({
@@ -160,9 +188,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
   const [activeDevice, setActiveDevice] = useState<InputDeviceType>(() =>
     inputManager.getActiveDevice()
   );
-  const [statusNotice, setStatusNotice] = useState<string>(
-    'ESCOLHA SUA LENDA · TROQUE DE LOTE PELAS ABAS OU LB/RB'
-  );
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const unsubDev = inputManager.subscribeDevice(setActiveDevice);
@@ -196,10 +222,11 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
   const diffLabel = DIFFICULTY_LABELS.find((d) => d.id === difficulty)?.label ?? 'NORMAL';
   const arenaEntry = ARENA_LABELS.find((a) => a.id === fightTheme) ?? ARENA_LABELS[0];
   const canPickArena = mode === 'fight' || mode === 'training';
-  const backdropSrc =
-    canPickArena && arenaEntry.bgPreview
-      ? arenaEntry.bgPreview
-      : './backgrounds/gothic_castle.jpg';
+
+  // Fundo real de cenário de batalha (nunca roxo chapado)
+  const backdropSrc = canPickArena
+    ? arenaEntry.bgPreview
+    : (FIGHTER_STAGE_BACKGROUNDS[focusCharId] ?? './backgrounds/gothic_castle.jpg');
 
   const handlePickCharacter = (charId: CharacterId, packTitle: string) => {
     soundEngine.playModeSwitch();
@@ -209,7 +236,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
       setStatusNotice(`P2 · ${picked.name} (${packTitle})`);
     } else {
       setP1(charId);
-      setStatusNotice(`P1 · ${picked.name} (${packTitle})`);
+      setStatusNotice(null);
     }
   };
 
@@ -221,10 +248,10 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
     const picked = pool[Math.floor(Math.random() * pool.length)];
     if (focusIsP2) {
       setP2(picked.id);
-      setStatusNotice(`ALEATÓRIO P2 · ${picked.name}`);
+      setStatusNotice(`Aleatório P2 · ${picked.name}`);
     } else {
       setP1(picked.id);
-      setStatusNotice(`ALEATÓRIO P1 · ${picked.name}`);
+      setStatusNotice(`Aleatório P1 · ${picked.name}`);
     }
   };
 
@@ -244,7 +271,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
         soundEngine.playModeSwitch();
         if (focusIsP2) setP2(next.id);
         else setP1(next.id);
-        setStatusNotice(`${focusIsP2 ? 'P2' : 'P1'} · ${next.name}`);
+        setStatusNotice(null);
       }
     };
 
@@ -254,11 +281,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
       const nextTab = packTabIds[(idx + delta + packTabIds.length) % packTabIds.length];
       setActivePackTab(nextTab);
       const found = EXPANSION_PACKS.find((pk) => pk.id === nextTab);
-      setStatusNotice(
-        found
-          ? `${found.code} · ${found.title} — ${found.visualDna}`
-          : `TODOS OS LOTES · ${PLAYABLE_CHARACTERS.length} LENDAS DESBLOQUEADAS`
-      );
+      setStatusNotice(found ? `${found.code} · ${found.title}` : null);
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -343,47 +366,47 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
     focusCharId,
     focusIsP2,
     activePackTab,
+    onBack,
+    onStart,
   ]);
 
   const hpStatPct = Math.min(100, Math.round((focusSpec.baseHp / 1150) * 100));
   const statRows: Array<{
     key: string;
-    icon: GothicIconKind;
     val: number;
-    tone: string;
+    tone: 'is-hp' | 'is-atk' | 'is-spd' | 'is-rng' | 'is-spc';
   }> = [
-    { key: 'HP', icon: 'heart', val: hpStatPct, tone: 'is-hp' },
-    { key: 'ATK', icon: 'sword', val: focusSpec.statsDisplay.atk, tone: 'is-atk' },
-    { key: 'SPD', icon: 'boot', val: focusSpec.statsDisplay.spd, tone: 'is-spd' },
-    { key: 'RNG', icon: 'shield', val: focusSpec.statsDisplay.rng, tone: 'is-rng' },
-    { key: 'SPC', icon: 'crystal', val: focusSpec.statsDisplay.spc, tone: 'is-spc' },
+    { key: 'HP', val: hpStatPct, tone: 'is-hp' },
+    { key: 'ATK', val: focusSpec.statsDisplay.atk, tone: 'is-atk' },
+    { key: 'SPD', val: focusSpec.statsDisplay.spd, tone: 'is-spd' },
+    { key: 'RNG', val: focusSpec.statsDisplay.rng, tone: 'is-rng' },
+    { key: 'SPC', val: focusSpec.statsDisplay.spc, tone: 'is-spc' },
   ];
 
-  const spHints: [string, string, string] = [hints.sp1, hints.sp2, hints.sp3];
+  const skillTabs: Array<{ idx: 0 | 1 | 2 | 3; label: string }> = [
+    { idx: 0, label: 'ATK' },
+    { idx: 1, label: 'SP1' },
+    { idx: 2, label: 'SP2' },
+    { idx: 3, label: 'ULT' },
+  ];
 
   const activeSkillInfo =
     activeSkillIdx === 0
       ? {
-          title: `COMBO & SOCÃO [${hints.attack} / SEGURE]`,
-          meta: `DANO ${focusSpec.attackDamage} · SUPER-ARMOR NA CARGA`,
+          title: 'COMBO & GOLPE CARREGADO',
+          meta: `Dano ${focusSpec.attackDamage} · ${hints.charge}`,
           desc: focusSpec.lore ?? focusSpec.title,
         }
       : {
-          title: `${focusSpec.specials[activeSkillIdx - 1].name} [${spHints[activeSkillIdx - 1]}]`,
-          meta: `CD ${focusSpec.specials[activeSkillIdx - 1].cooldown.toFixed(1)}s · ${focusSpec.specials[activeSkillIdx - 1].shortLabel}`,
+          title: focusSpec.specials[activeSkillIdx - 1].name,
+          meta: `CD ${focusSpec.specials[activeSkillIdx - 1].cooldown.toFixed(1)}s · ${formatTitleCase(
+            focusSpec.specials[activeSkillIdx - 1].shortLabel
+          )}`,
           desc: focusSpec.specials[activeSkillIdx - 1].description,
         };
 
-  // Monta os 8 slots GRANDES (grade 4x2 generosa) para a aba ativa (`TODOS` ou um Lote específico!)
-  const visibleSlots: Array<{
-    key: string;
-    charId?: CharacterId;
-    packCode: string;
-    packTitle: string;
-    packAccent: string;
-    visualDna: string;
-  }> = [];
-
+  // Monta os slots de losango (na aba TODOS: todos os desbloqueados + prévias de lotes 01/02/03)
+  const visibleSlots: RosterDiamondSlot[] = [];
   if (activePackTab === 'all') {
     for (const pack of EXPANSION_PACKS) {
       for (const charId of pack.characterIds) {
@@ -391,19 +414,23 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
           key: `all-${charId}`,
           charId,
           packCode: pack.code,
+          packShortNum: formatPackShortCode(pack.code),
           packTitle: pack.title,
           packAccent: pack.bannerAccent,
           visualDna: pack.visualDna,
         });
       }
     }
-    // Completa até 8 slots grandes com prévias trancadas dos lotes futuros
+    // Completa a fileira inferior com as prévias bloqueadas dos lotes futuros (até 7 na vista compacta ou 18 conforme cresce)
+    const targetSlots = Math.max(7, visibleSlots.length + EXPANSION_PACKS.length);
+    const cappedTarget = Math.min(18, targetSlots);
     let lockIdx = 0;
-    while (visibleSlots.length < 8) {
-      const pack = EXPANSION_PACKS[(lockIdx % EXPANSION_PACKS.length)];
+    while (visibleSlots.length < cappedTarget) {
+      const pack = EXPANSION_PACKS[lockIdx % EXPANSION_PACKS.length];
       visibleSlots.push({
         key: `all-lock-${lockIdx}`,
         packCode: pack.code,
+        packShortNum: formatPackShortCode(pack.code),
         packTitle: pack.title,
         packAccent: pack.bannerAccent,
         visualDna: pack.visualDna,
@@ -413,12 +440,14 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
   } else {
     const selectedPack =
       EXPANSION_PACKS.find((pk) => pk.id === activePackTab) ?? EXPANSION_PACKS[0];
-    for (let i = 0; i < Math.max(selectedPack.maxSlots, 6); i++) {
+    const totalSlots = Math.max(selectedPack.maxSlots, selectedPack.characterIds.length, 5);
+    for (let i = 0; i < totalSlots; i++) {
       const charId = selectedPack.characterIds[i];
       visibleSlots.push({
         key: `${selectedPack.id}-slot-${i}`,
         charId,
         packCode: selectedPack.code,
+        packShortNum: formatPackShortCode(selectedPack.code),
         packTitle: selectedPack.title,
         packAccent: selectedPack.bannerAccent,
         visualDna: selectedPack.visualDna,
@@ -426,689 +455,475 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
     }
   }
 
+  const diamondRows = buildDiamondRows(visibleSlots);
   const activePackObj = EXPANSION_PACKS.find((pk) => pk.id === activePackTab);
+
+  const modeHeaderLabel =
+    mode === 'horde'
+      ? 'MODO HORDA · 7 BIOMAS'
+      : mode === 'arcade'
+        ? 'MODO ARCADE · 5 LUTAS'
+        : mode === 'boss_rush'
+          ? 'BOSS RUSH · 4 CHEFES'
+          : mode === 'training'
+            ? `TREINO SANDBOX · ${arenaEntry.label}`
+            : `FIGHT 1x1 · ${opponentType === 'p2' ? 'VS P2' : 'VS CPU'}`;
 
   return (
     <div
-      className="goth-select-screen"
+      className="gm-sel-screen"
       style={{ backgroundImage: `url(${backdropSrc})` }}
       onPointerDown={() => soundEngine.startMenuBgm()}
     >
-      <div className="goth-select-scrim" aria-hidden="true" />
+      <div className="gm-sel-scrim" aria-hidden="true" />
 
-      {/* ==================== TOPO ESCULPIDO COM BANNER DE CRISTAIS ==================== */}
-      <header className="goth-select-header">
-        <button
-          type="button"
-          className={`goth-header-wing is-left ${!focusIsP2 ? 'is-focused' : ''}`}
-          onClick={() => {
-            if (mode === 'fight') {
-              soundEngine.playUiClick();
-              setActiveSlotCursor('p1');
-            }
-          }}
-        >
-          <span className="goth-wing-tag is-p1 font-arcade">P1</span>
-          <span className="goth-wing-text font-arcade">
-            {mode === 'fight' ? 'EDITAR P1' : 'ESCOLHA SEU LUTADOR'}
-          </span>
-        </button>
-
-        <GothicBannerCrest
-          title="CHARACTER SELECT"
-          subtitle={
-            mode === 'horde'
-              ? `HORDA · 7 BIOMAS · ${PLAYABLE_CHARACTERS.length} LENDAS`
-              : mode === 'boss_rush'
-                ? 'BOSS RUSH · 4 CHEFES CONSECUTIVOS'
-                : mode === 'arcade'
-                  ? 'MODO ARCADE · ESCADA DE 5 LUTAS'
-                  : mode === 'training'
-                    ? 'SANDBOX · ESCOLHA LUTADOR E MAPA'
-                    : `FIGHT 1x1 · ${opponentType === 'p2' ? 'VS P2' : 'VS CPU'}`
-          }
-          size="header"
-        />
-
-        <div className="goth-header-wing is-right">
-          {mode === 'fight' ? (
-            <>
-              <button
-                type="button"
-                className={`goth-mini-pill ${focusIsP2 ? 'is-active' : ''}`}
-                onClick={() => {
-                  soundEngine.playUiClick();
-                  setActiveSlotCursor('p2');
-                }}
-              >
-                {opponentType === 'p2' ? 'EDIT P2' : 'EDIT CPU'}
-              </button>
-              <button
-                type="button"
-                className="goth-mini-pill"
-                onClick={() => {
-                  soundEngine.playUiClick();
-                  setOpponentType((prev) => (prev === 'cpu' ? 'p2' : 'cpu'));
-                }}
-              >
-                {opponentType === 'cpu' ? 'VS CPU' : 'VS P2'}
-              </button>
-            </>
-          ) : mode === 'training' ? (
+      <div className="gm-sel-layout">
+        {/* ==================== COLUNA ESQUERDA: DOSSIÊ EDITORIAL ==================== */}
+        <section className="gm-sel-left" aria-label="Status do Lutador">
+          <div className="gm-sel-kicker-row">
             <button
               type="button"
-              className="goth-mini-pill is-active"
+              className={`gm-sel-kicker-btn ${!focusIsP2 ? 'is-active' : ''}`}
               onClick={() => {
-                soundEngine.playUiClick();
-                setFightTheme((prev) => cycleArena(prev, allArenasUnlocked));
+                if (mode === 'fight') {
+                  soundEngine.playUiClick();
+                  setActiveSlotCursor('p1');
+                }
               }}
-              title="Escolher mapa do Modo Sandbox"
             >
-              MAPA: {arenaEntry.label} ↻
+              <span className="gm-sel-p-tag">P1</span>
+              <span className="gm-sel-kicker-rule" aria-hidden="true" />
+              <span className="gm-sel-kicker-txt">
+                {mode === 'fight' ? 'EDITAR P1' : 'ESCOLHA SEU LUTADOR'}
+              </span>
             </button>
-          ) : mode === 'boss_rush' ? (
-            <span className="goth-wing-text font-arcade">4 CHEFES · 4 BIOMAS</span>
-          ) : mode === 'arcade' ? (
-            <span className="goth-wing-text font-arcade">5 LUTAS · EPÍLOGO</span>
-          ) : (
-            <span className="goth-wing-text font-arcade">7 BIOMAS · 7 FASES</span>
-          )}
-        </div>
-      </header>
 
-      {/* ==================== CORPO 3 COLUNAS GENEROSO ==================== */}
-      <div className="goth-select-body">
-        {/* COLUNA ESQUERDA: DOSSIÊ ESCULPIDO EM OURO + AMETISTA */}
-        <GothicPanel className="goth-dossier-card" cornerSize={24} ariaLabel="Status do Lutador">
-          <div className="goth-dossier-head">
-            <div className="goth-dossier-id">
-              <div
-                className="goth-dossier-name font-arcade"
-                style={{ color: focusSpec.primaryColor }}
-              >
-                {focusSpec.name}
-              </div>
-              <div className="goth-dossier-sub font-pixel">// {focusSpec.title}</div>
-            </div>
-            <div className="goth-emblem-crest" title={focusSpec.qualityTag}>
-              <GothicPixelIcon kind="crystal" size={22} />
-            </div>
-          </div>
-
-          <div className="goth-dossier-records" aria-label="Estatísticas do lutador">
-            <span className="goth-record-chip font-arcade tabular-nums">
-              ★ {focusCharStats.wins} VITÓRIA{focusCharStats.wins === 1 ? '' : 'S'}
-            </span>
-            <span className="goth-record-chip is-combo font-arcade tabular-nums">
-              MAX {focusCharStats.bestCombo} HITS
-            </span>
-            <span className="goth-record-chip font-arcade tabular-nums">
-              CORES {unlockedPalettes.length}/{PALETTE_OPTIONS.length}
-            </span>
-          </div>
-
-          <div className="goth-stat-list">
-            {statRows.map((row) => {
-              const lit = Math.round((row.val / 100) * STAT_SEGMENTS);
-              return (
-                <div key={row.key} className="goth-stat-row">
-                  <GothicPixelIcon kind={row.icon} size={14} />
-                  <span className="goth-stat-lbl font-arcade">{row.key}</span>
-                  <div className="goth-stat-segs" aria-label={`${row.key} ${row.val}`}>
-                    {Array.from({ length: STAT_SEGMENTS }).map((_, i) => (
-                      <span
-                        key={i}
-                        className={`goth-stat-cell ${i < lit ? row.tone : 'is-off'}`}
-                      />
-                    ))}
-                  </div>
-                  <span className="goth-stat-num font-arcade tabular-nums">{row.val}</span>
-                </div>
-              );
-            })}
-          </div>
-
-          <GothicDivider />
-
-          {/* 4 Módulos de Habilidade Octogonais Grandes */}
-          <div className="goth-skill-squares" role="tablist" aria-label="Habilidades do lutador">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeSkillIdx === 0}
-              className={`goth-skill-sq ${activeSkillIdx === 0 ? 'is-selected' : ''}`}
-              onClick={() => {
-                soundEngine.playUiClick();
-                setActiveSkillIdx(0);
-              }}
-              title="Ataque Básico & Golpe Carregado"
-            >
-              <GothicPixelIcon kind="sword" size={18} />
-              <span className="goth-sq-key font-arcade">{hints.attack}</span>
-            </button>
-            {focusSpec.specials.map((sp, i) => {
-              const tabIndex = (i + 1) as 1 | 2 | 3;
-              return (
+            {mode === 'fight' && (
+              <div className="gm-sel-fight-toggles">
                 <button
-                  key={sp.id}
                   type="button"
-                  role="tab"
-                  aria-selected={activeSkillIdx === tabIndex}
-                  className={`goth-skill-sq ${activeSkillIdx === tabIndex ? 'is-selected' : ''}`}
+                  className={`gm-sel-inline-tab ${focusIsP2 ? 'is-active' : ''}`}
                   onClick={() => {
                     soundEngine.playUiClick();
-                    setActiveSkillIdx(tabIndex);
+                    setActiveSlotCursor('p2');
                   }}
-                  title={sp.name}
                 >
-                  <GothicPixelIcon kind={iconForSkill(sp.vfxKind)} size={18} />
-                  <span className="goth-sq-key font-arcade">{spHints[i]}</span>
+                  {opponentType === 'p2' ? 'P2' : 'CPU'}
                 </button>
-              );
-            })}
+                <button
+                  type="button"
+                  className="gm-sel-inline-tab"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    setOpponentType((prev) => (prev === 'cpu' ? 'p2' : 'cpu'));
+                  }}
+                >
+                  {opponentType === 'cpu' ? 'VS CPU' : 'VS P2'}
+                </button>
+              </div>
+            )}
           </div>
 
-          {/* Caixa de Lore / Skill Legível */}
-          <div className="goth-lore-box">
-            <div className="goth-lore-title font-arcade">{activeSkillInfo.title}</div>
-            <div className="goth-lore-meta font-pixel">{activeSkillInfo.meta}</div>
-            <p className="goth-lore-desc font-pixel">{activeSkillInfo.desc}</p>
-          </div>
-        </GothicPanel>
+          <h1 className="gm-sel-fighter-name">{focusSpec.name}</h1>
+          <p className="gm-sel-fighter-title">{formatTitleCase(focusSpec.title)}</p>
 
-        {/* COLUNA CENTRAL: PALCO DO PEDESTAL CYBER-GÓTICO */}
-        <section className="goth-pedestal-stage" aria-label="Prévia do Lutador">
+          <div className="gm-sel-divider" aria-hidden="true">
+            <span className="gm-sel-div-line" />
+            <span className="gm-sel-div-gem" />
+            <span className="gm-sel-div-line is-fade" />
+          </div>
+
+          <div className="gm-sel-stats" aria-label="Atributos">
+            {statRows.map((row) => (
+              <div key={row.key} className="gm-sel-stat-row">
+                <span className="gm-sel-stat-lbl">{row.key}</span>
+                <span className="gm-sel-stat-track" aria-hidden="true">
+                  <span
+                    className={`gm-sel-stat-fill ${row.tone}`}
+                    style={{ width: `${Math.max(4, Math.min(100, row.val))}%` }}
+                  />
+                </span>
+                <span className="gm-sel-stat-val tabular-nums">{row.val}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="gm-sel-skill-tabs" role="tablist" aria-label="Golpes do Lutador">
+            {skillTabs.map((tab) => (
+              <button
+                key={tab.idx}
+                type="button"
+                role="tab"
+                aria-selected={activeSkillIdx === tab.idx}
+                className={`gm-sel-skill-tab ${activeSkillIdx === tab.idx ? 'is-active' : ''}`}
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  setActiveSkillIdx(tab.idx);
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="gm-sel-skill-info">
+            <div className="gm-sel-skill-head">
+              <span className="gm-sel-skill-name">{activeSkillInfo.title}</span>
+              <span className="gm-sel-skill-meta"> · {activeSkillInfo.meta}</span>
+            </div>
+            <p className="gm-sel-skill-desc">{activeSkillInfo.desc}</p>
+          </div>
+        </section>
+
+        {/* ==================== COLUNA CENTRAL: ARTE REAL GRANDE DO LUTADOR ==================== */}
+        <section className="gm-sel-center" aria-label="Prévia do Lutador">
           {mode === 'fight' ? (
-            <div className="goth-versus-stage">
-              <div
-                className={`goth-fighter-stand ${activeSlotCursor === 'p1' ? 'is-active' : ''}`}
+            <div className="gm-sel-versus-stage">
+              <button
+                type="button"
+                className={`gm-sel-stand ${activeSlotCursor === 'p1' ? 'is-active' : ''}`}
                 onClick={() => {
                   soundEngine.playUiClick();
                   setActiveSlotCursor('p1');
                 }}
               >
-                <span className="goth-stand-badge is-p1 font-arcade">
-                  1P · {palP1.label}
-                </span>
-                <div className="goth-stand-sprite">
+                <span className="gm-sel-stand-tag">1P · {formatTitleCase(palP1.label)}</span>
+                <div className="gm-sel-sprite-box is-duel">
                   <PixelPortrait
                     characterId={p1}
                     palette={p1Palette}
                     facing={1}
-                    width={120}
-                    height={132}
-                    scale={1.32}
+                    width={156}
+                    height={168}
+                    scale={1.58}
                     showFloor={false}
                   />
                 </div>
-                <GothicPedestal accentColor={specP1.primaryColor} active={activeSlotCursor === 'p1'} />
-              </div>
+                <span
+                  className="gm-sel-floor-glow"
+                  style={{ '--glow-color': specP1.primaryColor } as React.CSSProperties}
+                  aria-hidden="true"
+                />
+              </button>
 
-              <div className="goth-vs-emblem font-arcade" aria-hidden="true">VS</div>
+              <span className="gm-sel-vs-mark" aria-hidden="true">
+                VS
+              </span>
 
-              <div
-                className={`goth-fighter-stand ${activeSlotCursor === 'p2' ? 'is-active' : ''}`}
+              <button
+                type="button"
+                className={`gm-sel-stand ${activeSlotCursor === 'p2' ? 'is-active' : ''}`}
                 onClick={() => {
                   soundEngine.playUiClick();
                   setActiveSlotCursor('p2');
                 }}
               >
-                <span className="goth-stand-badge is-p2 font-arcade">
-                  {opponentType === 'p2' ? '2P' : 'CPU'} · {palP2.label}
+                <span className="gm-sel-stand-tag">
+                  {opponentType === 'p2' ? '2P' : 'CPU'} · {formatTitleCase(palP2.label)}
                 </span>
-                <div className="goth-stand-sprite">
+                <div className="gm-sel-sprite-box is-duel">
                   <PixelPortrait
                     characterId={p2}
                     palette={p2Palette}
                     facing={-1}
-                    width={120}
-                    height={132}
-                    scale={1.32}
+                    width={156}
+                    height={168}
+                    scale={1.58}
                     showFloor={false}
                   />
                 </div>
-                <GothicPedestal accentColor={specP2.primaryColor} active={activeSlotCursor === 'p2'} />
-              </div>
+                <span
+                  className="gm-sel-floor-glow"
+                  style={{ '--glow-color': specP2.primaryColor } as React.CSSProperties}
+                  aria-hidden="true"
+                />
+              </button>
             </div>
           ) : (
-            <div className="goth-solo-stage">
-              <span className="goth-stand-badge is-p1 font-arcade">
-                <span className="bbtag-swatch" style={{ background: focusPal.swatch }} />
-                {focusSpec.qualityTag} · {focusPal.label}
-              </span>
-              <div className="goth-solo-sprite">
+            <div className="gm-sel-solo-stage">
+              <div className="gm-sel-sprite-box is-hero">
                 <PixelPortrait
                   characterId={p1}
                   palette={p1Palette}
                   facing={1}
-                  width={176}
-                  height={176}
-                  scale={1.88}
+                  width={220}
+                  height={232}
+                  scale={2.28}
                   showFloor={false}
                 />
               </div>
-              <GothicPedestal accentColor={focusSpec.primaryColor} active />
+              <span
+                className="gm-sel-floor-glow is-hero"
+                style={{ '--glow-color': focusSpec.primaryColor } as React.CSSProperties}
+                aria-hidden="true"
+              />
             </div>
           )}
-
-          {/* Seletor de Paletas em Gemas sob o Pedestal */}
-          <div className="gm-gem-palette-row" role="group" aria-label="Selecionar paleta de cor">
-            {PALETTE_OPTIONS.map((pal) => {
-              const isUnlocked = unlockedPalettes.includes(pal.id);
-              const isSelected = (focusIsP2 ? p2Palette : p1Palette) === pal.id;
-              return (
-                <button
-                  key={pal.id}
-                  type="button"
-                  className={`gm-palette-gem-btn ${isSelected ? 'is-selected' : ''} ${
-                    isUnlocked ? 'is-open' : 'is-locked'
-                  }`}
-                  title={isUnlocked ? `Paleta ${pal.label}` : `${pal.label}: ${pal.unlockHint ?? 'Bloqueada'}`}
-                  onClick={() => {
-                    if (!isUnlocked) {
-                      soundEngine.playUiClick();
-                      setStatusNotice(`PALETA ${pal.label} BLOQUEADA · ${pal.unlockHint ?? 'LOTE 03'}`);
-                      return;
-                    }
-                    soundEngine.playModeSwitch();
-                    if (focusIsP2) setP2Palette(pal.id);
-                    else setP1Palette(pal.id);
-                    setStatusNotice(`${focusIsP2 ? 'P2' : 'P1'} · PALETA ${pal.label}`);
-                  }}
-                >
-                  <span
-                    className="gm-gem-facet"
-                    style={{ background: isUnlocked ? pal.swatch : '#3a334e' }}
-                    aria-hidden="true"
-                  />
-                  {!isUnlocked && <span className="gm-gem-lock">🔒</span>}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="goth-press-confirm font-arcade">
-            <GothicGem color="gold" size={11} />
-            <span>
-              [{hints.confirm}]{' '}
-              {mode === 'fight'
-                ? `ARENA: ${arenaEntry.label}`
-                : mode === 'training'
-                  ? `SANDBOX: ${arenaEntry.label}`
-                  : mode === 'arcade'
-                    ? 'ESCALADA ARCADE (5 LUTAS)'
-                    : mode === 'boss_rush'
-                      ? 'BOSS RUSH (4 CHEFES)'
-                      : 'HORDA · 7 BIOMAS'}
-            </span>
-            <GothicGem color="gold" size={11} />
-          </div>
         </section>
 
-        {/* COLUNA DIREITA: JANELA DE LOTES COM ABAS GÓTICAS ARQUEADAS + SLOTS GRANDES! */}
-        <section className="goth-roster-column" aria-label="Grade de Personagens por Lotes">
-          {/* Abas Arqueadas com Gema no Topo (Ref. ACTION BUTTONS & TABS) */}
-          <div className="goth-arch-tabs" role="tablist" aria-label="Lotes Temáticos">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activePackTab === 'all'}
-              className={`goth-arch-tab ${activePackTab === 'all' ? 'is-active' : ''}`}
-              onClick={() => {
-                soundEngine.playUiClick();
-                setActivePackTab('all');
-                setStatusNotice(`TODOS OS LOTES · ${PLAYABLE_CHARACTERS.length} LENDAS DESBLOQUEADAS`);
-              }}
-            >
-              {activePackTab === 'all' && (
-                <span className="goth-tab-gem" aria-hidden="true">
-                  <GothicGem color="amethyst" size={11} />
-                </span>
-              )}
-              <span className="font-arcade">TODOS</span>
-            </button>
-            {EXPANSION_PACKS.map((pack) => {
-              const isAct = activePackTab === pack.id;
-              return (
+        {/* ==================== COLUNA DIREITA: LOSANGOS & PALETA ==================== */}
+        <section className="gm-sel-right" aria-label="Grade de Lendas">
+          <div className="gm-sel-mode-label">{modeHeaderLabel}</div>
+
+          <div className="gm-sel-roster-head">
+            <span className="gm-sel-roster-title">LENDAS</span>
+            <span className="gm-sel-roster-line" aria-hidden="true" />
+            <div className="gm-sel-pack-filters" role="tablist" aria-label="Filtrar por lote">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activePackTab === 'all'}
+                className={`gm-sel-pack-btn ${activePackTab === 'all' ? 'is-active' : ''}`}
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  setActivePackTab('all');
+                  setStatusNotice(null);
+                }}
+              >
+                TODOS
+              </button>
+              {EXPANSION_PACKS.map((pack) => (
                 <button
                   key={pack.id}
                   type="button"
                   role="tab"
-                  aria-selected={isAct}
-                  className={`goth-arch-tab ${isAct ? 'is-active' : ''}`}
+                  aria-selected={activePackTab === pack.id}
+                  className={`gm-sel-pack-btn ${activePackTab === pack.id ? 'is-active' : ''}`}
                   onClick={() => {
                     soundEngine.playUiClick();
                     setActivePackTab(pack.id);
-                    setStatusNotice(`${pack.code} · ${pack.title} — ${pack.visualDna}`);
+                    setStatusNotice(
+                      pack.unlockRequirement && !saveData.lote03Unlocked
+                        ? `${pack.code}: ${pack.unlockRequirement.label}`
+                        : `${pack.code} · ${pack.title}`
+                    );
                   }}
                 >
-                  {isAct && (
-                    <span className="goth-tab-gem" aria-hidden="true">
-                      <GothicGem color="amethyst" size={11} />
-                    </span>
-                  )}
-                  <span className="font-arcade">{pack.code}</span>
+                  {formatPackShortCode(pack.code)}
                 </button>
-              );
-            })}
+              ))}
+            </div>
           </div>
 
-          <GothicPanel className="goth-roster-window" cornerSize={22} showCenterGems={false}>
-            <div className="goth-roster-subhead">
-              <span className="font-arcade goth-roster-pack-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                {activePackObj?.crestSrc && (
-                  <img
-                    src={activePackObj.crestSrc}
-                    alt={activePackObj.title}
-                    style={{ width: 20, height: 20, objectFit: 'contain', imageRendering: 'pixelated' }}
-                  />
-                )}
-                {activePackObj
-                  ? `${activePackObj.title} · ${activePackObj.subtitle}`
-                  : `LOTES TEMÁTICOS (${hints.tabSwitch})`}
-              </span>
-              <span className="font-pixel goth-roster-count tabular-nums">
-                {activePackObj?.unlockRequirement
-                  ? saveData.lote03Unlocked
-                    ? 'SELO LIBERADO ★'
-                    : `${Math.min(
-                        activePackObj.unlockRequirement.targetFightWins,
-                        saveData.totalFightWins
-                      )}/${activePackObj.unlockRequirement.targetFightWins} 1x1`
-                  : `${PLAYABLE_CHARACTERS.length}/15`}
-              </span>
-            </div>
-
-            {activePackObj?.unlockRequirement && activePackObj.characterIds.length === 0 ? (
-              <div className="goth-lote3-panel">
-                <div className="goth-lote3-head">
-                  <span
-                    className={`goth-lote3-badge font-arcade ${
-                      saveData.lote03Unlocked ? 'is-unlocked' : 'is-locked'
-                    }`}
-                  >
-                    <GothicGem
-                      color={saveData.lote03Unlocked ? 'gold' : 'amethyst'}
-                      size={11}
-                    />
-                    <span>
-                      {saveData.lote03Unlocked
-                        ? 'RUÍNAS ESTELARES · DESBLOQUEADO!'
-                        : 'EXPANSÃO BLOQUEADA · EM PROGRESSO'}
-                    </span>
-                  </span>
-                </div>
-
-                <p className="goth-lote3-rule font-pixel">
-                  CRITÉRIO: {activePackObj.unlockRequirement.label}
-                </p>
-
-                <div className="goth-lote3-progress-wrap">
-                  <div className="goth-lote3-bar-track">
-                    <div
-                      className={`goth-lote3-bar-fill ${saveData.lote03Unlocked ? 'is-full' : ''}`}
-                      style={{
-                        width: `${
-                          saveData.lote03Unlocked
-                            ? 100
-                            : Math.min(
-                                100,
-                                Math.round(
-                                  (saveData.totalFightWins /
-                                    Math.max(1, activePackObj.unlockRequirement.targetFightWins)) *
-                                    100
-                                )
-                              )
-                        }%`,
-                      }}
-                    />
-                  </div>
-                  <div className="goth-lote3-metrics font-arcade tabular-nums">
-                    <span>
-                      FIGHT 1x1: {Math.min(3, saveData.totalFightWins)}/
-                      {activePackObj.unlockRequirement.targetFightWins}
-                    </span>
-                    <span>HORDA: {saveData.hordeCleared ? 'CONCLUÍDA ✓' : `F${saveData.hordeMaxStage}·O${saveData.hordeMaxWave}`}</span>
-                  </div>
-                </div>
-
-                <div className="goth-lote3-rewards">
-                  <div className="goth-lote3-reward-title font-arcade">
-                    PALETAS ASTRAIS (PARA TODAS AS LENDAS):
-                  </div>
-                  <div className="goth-lote3-palette-row">
-                    {activePackObj.unlockRequirement.unlockedPalettes.map((palId) => {
-                      const spec = getPaletteSpec(palId);
-                      const isOpen = unlockedPalettes.includes(palId);
-                      const isEquipped = focusPal.id === palId;
+          <div className="gm-sel-diamond-scroll">
+            <div className="gm-sel-diamond-lattice" role="listbox" aria-label="Lutadores">
+              {diamondRows.map((row, rIdx) => (
+                <div
+                  key={`row-${rIdx}`}
+                  className={`gm-sel-diamond-row ${rIdx % 2 === 1 ? 'is-offset' : ''}`}
+                >
+                  {row.map((slot) => {
+                    if (!slot.charId) {
                       return (
                         <button
-                          key={palId}
+                          key={slot.key}
                           type="button"
-                          className={`goth-astral-pill ${isOpen ? 'is-open' : 'is-locked'} ${
-                            isEquipped ? 'is-equipped' : ''
-                          }`}
-                          onClick={() => {
-                            if (isOpen) {
-                              soundEngine.playUiConfirm();
-                              if (focusIsP2) setP2Palette(palId);
-                              else setP1Palette(palId);
-                              setStatusNotice(
-                                `PALETA ${spec.label} EQUIPADA EM ${focusIsP2 ? 'P2' : 'P1'}!`
-                              );
-                            } else {
-                              soundEngine.playUiClick();
-                              setStatusNotice(
-                                `BLOQUEADA · ${spec.unlockHint ?? activePackObj.unlockRequirement?.label}`
-                              );
-                            }
-                          }}
+                          className="gm-sel-diamond is-locked"
+                          aria-label={`Bloqueado, ${slot.packCode}`}
+                          title={`${slot.packCode} · ${slot.packTitle} — ${slot.visualDna}`}
+                          onClick={() =>
+                            handleLockedSlotClick(slot.packCode, slot.packTitle, slot.visualDna)
+                          }
                         >
-                          <span className="bbtag-swatch" style={{ background: spec.swatch }} />
-                          <span className="font-arcade">{spec.label}</span>
-                          <span className="font-pixel goth-astral-state">
-                            {isOpen ? (isEquipped ? 'ATIVA' : 'USAR') : '🔒'}
+                          <span className="gm-sel-diamond-inner">
+                            <span className="gm-sel-diamond-locknum">{slot.packShortNum}</span>
                           </span>
                         </button>
                       );
-                    })}
-                  </div>
-                </div>
+                    }
 
-                <div className="goth-lote3-slots-preview font-pixel">
-                  ◆ 5 NOVOS GUARDIÕES ASTRAIS EM DESENVOLVIMENTO · DNA: {activePackObj.visualDna}
-                </div>
-              </div>
-            ) : (
-              <div
-                className={`goth-big-roster-grid ${activePackTab === 'all' ? 'cols-4' : 'cols-3'}`}
-              >
-                {visibleSlots.map((slot) => {
-                  if (!slot.charId) {
+                    const charSpec = CHARACTERS_DB[slot.charId];
+                    const isP1Selected = p1 === slot.charId;
+                    const isP2Selected = mode === 'fight' && p2 === slot.charId;
+                    const isFocusSelected = focusCharId === slot.charId;
+                    const previewPal: PaletteId = isP1Selected
+                      ? p1Palette
+                      : isP2Selected
+                        ? p2Palette
+                        : 'original';
+                    const slotTileSrc = FIGHTER_MEDIA[slot.charId]?.tileSrc;
+                    const slotFilter = getPaletteSpec(previewPal).filterCss;
+
                     return (
                       <button
                         key={slot.key}
                         type="button"
-                        className="goth-big-slot is-locked"
-                        onClick={() =>
-                          handleLockedSlotClick(slot.packCode, slot.packTitle, slot.visualDna)
-                        }
-                        aria-label={`Slot bloqueado ${slot.packCode}`}
-                        title={`${slot.packCode} · ${slot.packTitle} — ${slot.visualDna}`}
+                        role="option"
+                        aria-selected={isFocusSelected}
+                        aria-label={`${charSpec.name}${isFocusSelected ? ', selecionado' : ''}`}
+                        title={charSpec.name}
+                        className={`gm-sel-diamond is-open ${
+                          isFocusSelected ? 'is-selected' : ''
+                        } ${isP1Selected ? 'is-p1' : ''} ${isP2Selected ? 'is-p2' : ''}`}
+                        style={{ '--fighter-accent': charSpec.primaryColor } as React.CSSProperties}
+                        onClick={() => handlePickCharacter(slot.charId!, slot.packTitle)}
                       >
-                        <GothicPixelIcon kind="lock" size={22} />
-                        <span className="goth-locked-tag font-arcade">{slot.packCode}</span>
+                        <span className="gm-sel-diamond-inner">
+                          {slotTileSrc ? (
+                            <img
+                              src={slotTileSrc}
+                              alt={charSpec.name}
+                              className="gm-sel-diamond-art"
+                              style={{ filter: slotFilter }}
+                            />
+                          ) : (
+                            <span className="gm-sel-diamond-code">
+                              {charSpec.shortCode.slice(0, 2)}
+                            </span>
+                          )}
+                        </span>
+                        {mode === 'fight' && (isP1Selected || isP2Selected) && (
+                          <span className="gm-sel-diamond-badge">
+                            {isP1Selected && isP2Selected
+                              ? '1·2'
+                              : isP1Selected
+                                ? 'P1'
+                                : opponentType === 'p2'
+                                  ? 'P2'
+                                  : 'CPU'}
+                          </span>
+                        )}
                       </button>
                     );
-                  }
-
-                  const charSpec = CHARACTERS_DB[slot.charId];
-                  const isP1Selected = p1 === slot.charId;
-                  const isP2Selected = mode === 'fight' && p2 === slot.charId;
-                  const previewPal: PaletteId = isP1Selected
-                    ? p1Palette
-                    : isP2Selected
-                      ? p2Palette
-                      : 'original';
-
-                  const slotTileSrc = FIGHTER_MEDIA[slot.charId]?.tileSrc;
-                  const slotFilter = getPaletteSpec(previewPal).filterCss;
-
-                  return (
-                    <button
-                      key={slot.key}
-                      type="button"
-                      className={`goth-big-slot is-unlocked ${slotTileSrc ? 'has-tile-art' : ''} ${
-                        isP1Selected ? 'is-p1' : ''
-                      } ${isP2Selected ? 'is-p2' : ''}`}
-                      onClick={() => handlePickCharacter(slot.charId!, slot.packTitle)}
-                      aria-label={`Selecionar ${charSpec.name}`}
-                      title={charSpec.name}
-                    >
-                      <span className="goth-slot-corner-gem is-t" aria-hidden="true">
-                        <GothicGem color={isP1Selected ? 'amethyst' : 'gold'} size={9} />
-                      </span>
-                      {slotTileSrc ? (
-                        <div className="goth-slot-tile-frame">
-                          <img
-                            src={slotTileSrc}
-                            alt={charSpec.name}
-                            className="goth-slot-tile-img"
-                            style={{ filter: slotFilter }}
-                          />
-                        </div>
-                      ) : (
-                        <div className="goth-slot-portrait">
-                          <PixelPortrait
-                            characterId={slot.charId}
-                            palette={previewPal}
-                            facing={1}
-                            width={62}
-                            height={62}
-                            scale={0.68}
-                            showFloor={false}
-                          />
-                        </div>
-                      )}
-                      <span className="goth-big-slot-name font-arcade">{charSpec.shortCode}</span>
-                      {isP1Selected && <span className="goth-slot-pill is-p1">P1</span>}
-                      {isP2Selected && (
-                        <span className="goth-slot-pill is-p2">
-                          {opponentType === 'p2' ? 'P2' : 'CPU'}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            <div className="goth-status-ticker font-pixel" role="status">
-              {statusNotice}
+                  })}
+                </div>
+              ))}
             </div>
-          </GothicPanel>
+          </div>
+
+          <div className="gm-sel-meta-line">
+            {statusNotice ? (
+              <span className="gm-sel-notice">{statusNotice}</span>
+            ) : activePackObj?.unlockRequirement && activePackObj.characterIds.length === 0 ? (
+              <span className="gm-sel-notice">
+                {saveData.lote03Unlocked
+                  ? 'Lote 03 desbloqueado · Paletas astrais liberadas'
+                  : `Lote 03 · ${Math.min(3, saveData.totalFightWins)}/3 vitórias 1x1 ou Horda`}
+              </span>
+            ) : (
+              <span>
+                {formatTitleCase(focusSpec.qualityTag)} · {formatTitleCase(focusPal.label)}
+                {focusCharStats.wins > 0 ? ` · ${focusCharStats.wins}V` : ''}
+              </span>
+            )}
+          </div>
+
+          <div className="gm-sel-palette-bar" role="group" aria-label="Paleta de cor">
+            <span className="gm-sel-palette-lbl tabular-nums">
+              COR {unlockedPalettes.length}/{PALETTE_OPTIONS.length}
+            </span>
+            <div className="gm-sel-palette-dots">
+              {PALETTE_OPTIONS.map((pal) => {
+                const isUnlocked = unlockedPalettes.includes(pal.id);
+                const isSelected = (focusIsP2 ? p2Palette : p1Palette) === pal.id;
+                return (
+                  <button
+                    key={pal.id}
+                    type="button"
+                    className={`gm-sel-color-btn ${isSelected ? 'is-selected' : ''} ${
+                      isUnlocked ? '' : 'is-locked'
+                    }`}
+                    aria-label={
+                      isUnlocked ? `Cor ${pal.label}` : `Cor ${pal.label} bloqueada`
+                    }
+                    title={
+                      isUnlocked
+                        ? `Paleta ${pal.label}`
+                        : `${pal.label}: ${pal.unlockHint ?? 'Lote 03'}`
+                    }
+                    onClick={() => {
+                      if (!isUnlocked) {
+                        soundEngine.playUiClick();
+                        setStatusNotice(
+                          `Paleta ${formatTitleCase(pal.label)} bloqueada · ${
+                            pal.unlockHint ?? 'Lote 03'
+                          }`
+                        );
+                        return;
+                      }
+                      soundEngine.playModeSwitch();
+                      if (focusIsP2) setP2Palette(pal.id);
+                      else setP1Palette(pal.id);
+                      setStatusNotice(null);
+                    }}
+                  >
+                    <span
+                      className="gm-sel-color-dot"
+                      style={{ background: isUnlocked ? pal.swatch : '#3a334e' }}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </section>
-      </div>
 
-      {/* ==================== RODAPÉ COM BOTÕES HEXAGONAIS GRANDES ==================== */}
-      <footer className="goth-select-footer">
-        <div className="goth-footer-left">
-          <GothicHexButton
-            variant="obsidian"
-            size="sm"
-            onClick={() => {
-              soundEngine.playUiClick();
-              onBack();
-            }}
-          >
-            <span>VOLTAR</span>
-            <kbd className="goth-kbd">{hints.back}</kbd>
-          </GothicHexButton>
-
-          <GothicHexButton
-            variant="obsidian"
-            size="sm"
-            onClick={() => {
-              soundEngine.playModeSwitch();
-              setP1Palette((prev) => cyclePalette(prev, unlockedPalettes));
-            }}
-            title="Trocar paleta de cor do P1"
-          >
-            <span className="bbtag-swatch" style={{ background: palP1.swatch }} />
-            <span>COR 1P ({unlockedPalettes.length}/{PALETTE_OPTIONS.length})</span>
-          </GothicHexButton>
-
-          {mode === 'fight' && (
-            <GothicHexButton
-              variant="obsidian"
-              size="sm"
-              onClick={() => {
-                soundEngine.playModeSwitch();
-                setP2Palette((prev) => cyclePalette(prev, unlockedPalettes));
-              }}
-              title="Trocar paleta de cor do P2/CPU"
-            >
-              <span className="bbtag-swatch" style={{ background: palP2.swatch }} />
-              <span>COR 2P</span>
-            </GothicHexButton>
-          )}
-
-          <GothicHexButton
-            variant="obsidian"
-            size="sm"
-            onClick={() => {
-              soundEngine.playUiClick();
-              setDifficulty((prev) => cycleDifficulty(prev));
-            }}
-          >
-            <span>DIF: {diffLabel}</span>
-          </GothicHexButton>
-
-          {canPickArena && (
-            <GothicHexButton
-              variant="amethyst"
-              size="sm"
+        {/* ==================== RODAPÉ LIMPO (3 ZONAS) ==================== */}
+        <footer className="gm-sel-footer">
+          <div className="gm-sel-footer-left">
+            <button
+              type="button"
+              className="gm-sel-back-btn"
               onClick={() => {
                 soundEngine.playUiClick();
-                setFightTheme((prev) => cycleArena(prev, allArenasUnlocked));
+                onBack();
               }}
-              title={
-                allArenasUnlocked
-                  ? 'Trocar mapa / arena (7 biomas liberados)'
-                  : 'Desbloqueie o Lote 03 para liberar todas as 7 arenas no Fight 1x1'
-              }
             >
-              <span>
-                ARENA: {arenaEntry.label} ({allArenasUnlocked ? '7' : '3'})
-              </span>
-            </GothicHexButton>
-          )}
+              ‹ &nbsp;VOLTAR
+            </button>
+          </div>
 
-          <GothicHexButton
-            variant="obsidian"
-            size="sm"
-            onClick={handleRandomPick}
-            title="Escolher lutador aleatório"
-          >
-            <GothicPixelIcon kind="dice" size={14} />
-            <span>ALEATÓRIO</span>
-          </GothicHexButton>
-        </div>
+          <div className="gm-sel-footer-center">
+            <button
+              type="button"
+              className="gm-sel-subtle-btn"
+              onClick={() => {
+                soundEngine.playUiClick();
+                setDifficulty((prev) => cycleDifficulty(prev));
+              }}
+              title="Alterar dificuldade"
+            >
+              DIFICULDADE · {diffLabel}
+            </button>
 
-        <GothicHexButton
-          variant="gold"
-          size="md"
-          className="goth-confirm-cta"
-          onClick={() => {
-            soundEngine.playUiConfirm();
-            onStart(p1, p2, p1Palette, p2Palette, opponentType, difficulty, fightTheme);
-          }}
-        >
-          <GothicPixelIcon kind="sword" size={16} />
-          <span>CONFIRMAR</span>
-          <kbd className="goth-kbd is-gold">{hints.confirm}</kbd>
-        </GothicHexButton>
-      </footer>
+            {canPickArena && (
+              <button
+                type="button"
+                className="gm-sel-subtle-btn is-gold"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  setFightTheme((prev) => cycleArena(prev, allArenasUnlocked));
+                }}
+                title="Alterar arena de batalha"
+              >
+                ARENA · {arenaEntry.label} ↻
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="gm-sel-subtle-btn"
+              onClick={handleRandomPick}
+              title="Sortear lutador"
+            >
+              ALEATÓRIO
+            </button>
+          </div>
+
+          <div className="gm-sel-footer-right">
+            <button
+              type="button"
+              className="gm-sel-confirm-btn"
+              onClick={() => {
+                soundEngine.playUiConfirm();
+                onStart(p1, p2, p1Palette, p2Palette, opponentType, difficulty, fightTheme);
+              }}
+            >
+              CONFIRMAR
+            </button>
+          </div>
+        </footer>
+      </div>
     </div>
   );
 };
