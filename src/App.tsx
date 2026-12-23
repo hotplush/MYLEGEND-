@@ -12,6 +12,7 @@ import type {
 import { getArcadeRoute } from './data/arcadeStory';
 import { PLAYABLE_CHARACTERS } from './data/charactersDb';
 import { TitleScene } from './scenes/TitleScene';
+import { HordeMapScene } from './scenes/HordeMapScene';
 import { SelectScene } from './scenes/SelectScene';
 import { VsScene } from './scenes/VsScene';
 import { CombatScene } from './scenes/CombatScene';
@@ -106,7 +107,7 @@ export const App: React.FC = () => {
           <TitleScene
             onChooseMode={(chosen) => {
               setMode(chosen);
-              setScene('select');
+              setScene(chosen === 'horde' ? 'horde_map' : 'select');
             }}
             onOpenGallery={() => setScene('gallery')}
             onOpenSettings={() => setSettingsOpen(true)}
@@ -115,6 +116,10 @@ export const App: React.FC = () => {
         )}
 
         {scene === 'gallery' && <GalleryScene onBack={() => setScene('title')} />}
+
+        {scene === 'horde_map' && (
+          <HordeMapScene onBack={() => setScene('title')} onPlay={() => setScene('select')} />
+        )}
 
         {scene === 'select' && (
           <SelectScene
@@ -126,7 +131,7 @@ export const App: React.FC = () => {
             initialOpponentType={opponentType}
             initialDifficulty={difficulty}
             initialFightTheme={fightTheme}
-            onBack={() => setScene('title')}
+            onBack={() => setScene(mode === 'horde' ? 'horde_map' : 'title')}
             onStart={(chosenP1, chosenP2, chosenP1Pal, chosenP2Pal, oppType, diff, theme) => {
               setP1Id(chosenP1);
               setP1Palette(chosenP1Pal);
@@ -198,6 +203,7 @@ export const App: React.FC = () => {
             onArcadeAdvance={mode === 'arcade' ? handleArcadeVictoryAdvance : undefined}
             onCycleTrainingFighter={cycleTrainingFighter}
             onExitToSelect={() => setScene('select')}
+            onExitToMap={() => setScene('horde_map')}
             onExitToTitle={() => setScene('title')}
           />
         )}
@@ -212,7 +218,7 @@ export const App: React.FC = () => {
         )}
 
         <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-        <AchievementToast />
+        <AchievementToast active={scene === 'combat'} />
         {prefs.crtEnabled && <div className="crt-scanlines" aria-hidden="true" />}
       </div>
     </main>

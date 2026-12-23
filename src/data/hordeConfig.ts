@@ -68,7 +68,27 @@ export const HORDE_BIOMES: HordeBiome[] = [
       },
     ],
   },
-  soon(2, 'IGAPÓ ASSOMBRADO', 'Águas negras e névoa', 'enchanted_igapo', 'musg'),
+  {
+    // PROVISÓRIO: ondas simples para o mapa ter para onde ir. Ajuste fino na etapa 5.
+    id: 2,
+    name: 'IGAPÓ ASSOMBRADO',
+    subtitle: 'Águas negras e névoa',
+    theme: 'enchanted_igapo',
+    unlocks: 'musg',
+    enemyHpMult: 1.3,
+    stars: DEFAULT_STARS,
+    waves: [
+      // Onda 1: o Urubu ensina a olhar para cima
+      { spawnInterval: 0.9, enemies: [sp('bucha', 4), sp('urubu', 1, 'right'), sp('bucha', 2), sp('urubu', 1, 'left')] },
+      // Onda 2: o Bruto avisa antes de bater
+      { spawnInterval: 0.9, enemies: [sp('bucha', 3), sp('bruto', 1, 'right'), sp('atirador', 1, 'left'), sp('corredor', 2)] },
+      // Onda 3: tudo junto
+      {
+        spawnInterval: 0.85,
+        enemies: [sp('corredor', 2), sp('urubu', 1, 'right'), sp('bruto', 1, 'left'), sp('bucha', 3), sp('atirador', 1, 'right')],
+      },
+    ],
+  },
   soon(3, 'OÁSIS CREPUSCULAR', 'Cascatas douradas', 'gothic_oasis'),
   soon(4, 'CAVERNA DE CRISTAIS', 'Gruta de ametista', 'crystal_cavern'),
   soon(5, 'CIDADELA CARMESIM', 'Bastião de ferro e sangue', 'crimson_citadel', 'cuca'),

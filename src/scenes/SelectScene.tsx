@@ -248,23 +248,6 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
     (c) => mode !== 'horde' || saveManager.isUnlockedInHorde(c.id)
   );
 
-  const handleCycleBiome = () => {
-    soundEngine.playUiClick();
-    let next = (biomeIdx + 1) % HORDE_BIOMES.length;
-    if (!saveManager.isBiomeOpen(next)) next = 0;
-    if (next === biomeIdx) {
-      const upcoming = HORDE_BIOMES[biomeIdx + 1];
-      setStatusNotice(
-        !upcoming || upcoming.waves.length === 0
-          ? 'Próximos biomas · em breve'
-          : `Conclua ${activeBiome.name} para abrir ${upcoming.name}`
-      );
-      return;
-    }
-    saveManager.selectBiome(next);
-    setStatusNotice(null);
-  };
-
   const handlePickCharacter = (charId: CharacterId, packTitle: string) => {
     if (!pickPool.some((c) => c.id === charId)) {
       soundEngine.playUiClick();
@@ -1019,11 +1002,13 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
               <button
                 type="button"
                 className="gm-sel-subtle-btn is-gold"
-                onClick={handleCycleBiome}
-                title="Trocar bioma"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  onBack();
+                }}
+                title="Abrir o mapa"
               >
-                {biomeLabel}
-                {saveData.campaign.cleared[biomeIdx] ? ' · CONCLUÍDO' : ''} ↻
+                {biomeLabel} · MAPA
               </button>
             )}
 

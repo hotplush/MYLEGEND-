@@ -72,6 +72,9 @@
 
 - [x] **Horda etapa 1 — Selva Gótica (Claude, 2026-12-23):** 3 ondas (24 inimigos), bênção entre ondas, barra de vida nos inimigos, borda vermelha ao levar dano, progresso da onda e resultado com tempo e combo. **Todos os números ficam em `src/data/hordeConfig.ts`.** Biomas 02–07 estão na lista sem ondas ("em breve"). ZIP Y8 local: **18.29 MB**.
 - [x] **Horda etapa 2 — Estrelas e recordes (Claude, 2026-12-23):** 3 metas por bioma (vencer, 50% de vida, combo de 20) em `hordeConfig.ts`; cada estrela fica guardada e soma entre partidas; melhor tempo e score no save (`campaign.records`); aviso de meta de combo durante a luta; derrota mostra onda e inimigos que faltavam. Saves antigos são preservados.
+- [x] **Horda etapa 3 — Mapa dos 7 biomas (Claude, 2026-12-23):** `src/scenes/HordeMapScene.tsx` (Título → Mapa → Lutador → Luta). Resultado com PRÓXIMA FASE / REFAZER / MAPA e aviso de lutador liberado e bioma aberto. Bioma 02 (Igapó) com ondas **provisórias**, que serão ajustadas na etapa 5; libera o Caboclo. Biomas 03–07 "em breve".
+- [x] **Textos da luta na fonte Cinzel** (antes Press Start 2P), sem sobrepor frases, em todos os modos.
+- [x] **Aviso de troféu virou faixa fina no rodapé** e só aparece na luta e no resultado, sem cobrir título, pausa ou botões.
 - [ ] **Legibilidade (adiado pelo dono):** nomes dos golpes na luta (6,5 px), textos da seleção (7–9 px), pausa (39 px) e abas de lote abaixo do ideal de 11 px / 44 px.
 - [x] **Lutador preso por bioma vale só na Horda** (`unlocks` em `hordeConfig.ts`: Caboclo 02, Cuca 05, Ceifador 07). Enquanto o bioma não tiver ondas, o lutador fica livre.
 - [x] **Lote 01 = Lendas do Brasil** (4 lutadores + Caipora e Corpo Seco em breve); Lotes 02 e 03 bloqueados.
@@ -124,7 +127,7 @@
 
 ## 5. Decisões em Aberto / Próximos Passos
 
-- **Horda (plano aprovado pelo dono, uma etapa por vez):** 1) Selva Gótica completa ✔ · 2) estrelas, tempo e recorde ✔ · 3) mapa dos 7 biomas · 4) XP, nível por lutador e golpes por nível (só na Horda) · 5) biomas 02–06 · 6) bioma 07 com o Ceifador (3 fases) · 7) equilíbrio, baú e dificuldades. O Titã de Obsidiana do mapa de referência foi trocado pelo Ceifador.
+- **Horda (plano aprovado pelo dono, uma etapa por vez):** 1) Selva Gótica completa ✔ · 2) estrelas, tempo e recorde ✔ · 3) mapa dos 7 biomas ✔ · 4) XP, nível por lutador e golpes por nível (só na Horda) · 5) biomas 02–06 · 6) bioma 07 com o Ceifador (3 fases) · 7) equilíbrio, baú e dificuldades. O Titã de Obsidiana do mapa de referência foi trocado pelo Ceifador.
 - **Lançamento Y8:** decidir se o primeiro release da Y8 sai com todos os modos (Fight 1×1, Arcade, Horda, Treino) ou focado primeiro em Fight 1×1 / Arcade sem sistema de fases.
 - **Futuro elenco de inimigos e Chefe Final definitivo:** substituir `reaper_boss` e as variações de Caranguejo quando os novos chefes/mini-inimigos exclusivos forem criados.
 - **Cuca extras:** adicionar vozes em `public/audio/voice/cuca_{intro,win,lose}.mp3` e arte de final `public/endings/ending_cuca.jpg`.

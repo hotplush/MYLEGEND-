@@ -1,5 +1,6 @@
 export type GameScene =
   | 'title'
+  | 'horde_map'
   | 'select'
   | 'vs'
   | 'combat'
@@ -845,6 +846,9 @@ export interface HordeResult {
   record: BiomeRecord;
   newBestTime: boolean;
   newBestScore: boolean;
+  /** Novidades da 1ª vitória: lutador liberado e bioma aberto */
+  news: string | null;
+  nextBiome: number | null;
 }
 
 export type HordeUpgradeId = 'power_surge' | 'swift_flow' | 'vital_heart';

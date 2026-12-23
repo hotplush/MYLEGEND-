@@ -572,14 +572,26 @@ export class PixelVfxSystem {
   }
 
   public spawnDamageNumber(x: number, y: number, text: string, color: string): void {
+    // Frases ficam mais tempo e sobem devagar; números continuam rápidos
+    const isWord = /[A-Za-zÀ-ú]{3}/.test(text);
+    let startY = Math.round(y);
+    if (isWord) {
+      // Empilha em vez de escrever uma frase por cima da outra
+      for (const other of this.floats) {
+        if (other.maxLife > 0.7 && Math.abs(other.x - x) < 90 && Math.abs(other.y - startY) < 13) {
+          startY = other.y - 13;
+        }
+      }
+    }
+    const life = isWord ? 0.95 : 0.68;
     this.floats.push({
       x: Math.round(x),
-      y: Math.round(y),
-      vy: -44,
+      y: startY,
+      vy: isWord ? -24 : -44,
       text,
       color,
-      life: 0.68,
-      maxLife: 0.68,
+      life,
+      maxLife: life,
     });
   }
 
@@ -1290,16 +1302,22 @@ export class PixelVfxSystem {
     }
 
     // 6. Floating Damage Numbers
-    ctx.font = 'bold 9px "Press Start 2P", monospace';
+    // Mesma letra dos menus (Cinzel), com contorno escuro fino e saída suave
     ctx.textAlign = 'center';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = 'rgba(8, 4, 16, 0.85)';
     for (const fl of this.floats) {
       const sx = toScreenX(fl.x);
       const sy = Math.round(GROUND_Y + fl.y);
-      ctx.fillStyle = '#000000';
-      ctx.fillText(fl.text, sx + 1, sy + 1);
+      const isWord = fl.maxLife > 0.7;
+      ctx.font = `700 ${isWord ? 10 : 12}px "Cinzel", Georgia, serif`;
+      ctx.globalAlpha = Math.max(0, Math.min(1, fl.life / (fl.maxLife * 0.35)));
+      ctx.strokeText(fl.text, sx, sy);
       ctx.fillStyle = fl.color;
       ctx.fillText(fl.text, sx, sy);
     }
+    ctx.globalAlpha = 1;
     ctx.textAlign = 'start';
   }
 

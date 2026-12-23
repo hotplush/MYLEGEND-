@@ -986,7 +986,7 @@ export class PixelCombatEngine {
       if (!this.comboGoalShown && this.p1MaxCombo >= HORDE_BIOMES[this.biomeIndex].stars.minCombo) {
         // Recompensa na hora: avisa a meta batida no meio da luta
         this.comboGoalShown = true;
-        this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 96, 'META DE COMBO!', '#FFD966');
+        this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 96, 'META DE COMBO', '#F3D68F');
         this.vfx.spawnBurst(this.p1.x, this.p1.y - 40, '#FFD966', '#FFFFFF', this.lowFxMode ? 6 : 16);
         soundEngine.playLootPickup('star');
       }
@@ -3080,11 +3080,22 @@ export class PixelCombatEngine {
     const { before, after } = victory
       ? saveManager.recordBiomeClear(this.biomeIndex, { stars: done, timeSec, score })
       : { before: saved, after: saved };
+    const next = this.biomeIndex + 1;
+    const nextOpen = victory && saveManager.isBiomeOpen(next);
+    const news =
+      victory && !before.stars[0]
+        ? [
+            biome.unlocks && `${CHARACTERS_DB[biome.unlocks].name} LIBERADO`,
+            nextOpen && `${HORDE_BIOMES[next].name} ABERTO`,
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        : '';
     const waves = this.stageManager.currentStage.waves.length;
     const wavesDone = victory ? waves : this.stageManager.waveIndex;
     const texts = [
       [`Vencer as ${waves} ondas`, `${wavesDone} de ${waves}`],
-      [`Terminar com ${Math.round(minHpRatio * 100)}% de vida`, victory ? `${Math.floor(hpRatio * 100)}%` : ''],
+      [`${Math.round(minHpRatio * 100)}% de vida no fim`, victory ? `${Math.floor(hpRatio * 100)}%` : ''],
       [`Combo de ${minCombo}`, `${this.p1MaxCombo} de ${minCombo}`],
     ];
     return {
@@ -3103,6 +3114,8 @@ export class PixelCombatEngine {
       record: after,
       newBestTime: victory && before.bestTimeSec !== null && timeSec < before.bestTimeSec,
       newBestScore: victory && before.bestScore > 0 && score > before.bestScore,
+      news: news || null,
+      nextBiome: nextOpen ? next : null,
     };
   }
 

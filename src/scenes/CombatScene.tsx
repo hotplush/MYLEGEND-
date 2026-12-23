@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ArenaTheme,
   CharacterId,
@@ -35,6 +35,7 @@ interface CombatSceneProps {
   onArcadeAdvance?: () => void;
   onCycleTrainingFighter?: () => void;
   onExitToSelect: () => void;
+  onExitToMap: () => void;
   onExitToTitle: () => void;
 }
 
@@ -205,6 +206,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
   onArcadeAdvance,
   onCycleTrainingFighter,
   onExitToSelect,
+  onExitToMap,
   onExitToTitle,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -458,6 +460,45 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     handleCombatMilestone,
   ]);
 
+  // Botões do resultado, na ordem da tela (o primeiro é o principal)
+  const outcomeActions = useMemo(() => {
+    const go = (label: string, run: () => void, confirm = false) => ({
+      label,
+      run: () => {
+        if (confirm) soundEngine.playUiConfirm();
+        else soundEngine.playUiClick();
+        run();
+      },
+    });
+    const replay = () => setRematchId((n) => n + 1);
+    const horde = snapshot.outcome?.horde;
+    if (horde) {
+      const next = horde.nextBiome;
+      return next !== null
+        ? [
+            go(
+              'PRÓXIMA FASE',
+              () => {
+                saveManager.selectBiome(next);
+                replay();
+              },
+              true
+            ),
+            go('REFAZER', replay),
+            go('MAPA', onExitToMap),
+          ]
+        : [go('JOGAR DE NOVO', replay, true), go('MAPA', onExitToMap), go('TÍTULO', onExitToTitle)];
+    }
+    const advance = mode === 'arcade' && snapshot.outcome?.victory ? onArcadeAdvance : undefined;
+    return [
+      advance
+        ? go(arcadeIsFinal ? 'VER EPÍLOGO' : 'PRÓXIMA LUTA', advance, true)
+        : go('REVANCHE', replay, true),
+      go('LUTADORES', onExitToSelect),
+      go('TÍTULO', onExitToTitle),
+    ];
+  }, [snapshot.outcome, mode, arcadeIsFinal, onArcadeAdvance, onExitToMap, onExitToSelect, onExitToTitle]);
+
   // Navegação completa via Teclado e Gamepad nos modais de Pause e Vitória/Derrota
   useEffect(() => {
     const inPause = paused && !snapshot.outcome;
@@ -479,25 +520,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       }
     };
 
-    const arcadeWinAdvance = Boolean(
-      mode === 'arcade' && snapshot.outcome?.victory && onArcadeAdvance
-    );
-    const executeOutcomeAction = (idx: number) => {
-      if (idx === 0) {
-        soundEngine.playUiConfirm();
-        if (arcadeWinAdvance && onArcadeAdvance) {
-          onArcadeAdvance();
-        } else {
-          setRematchId((n) => n + 1);
-        }
-      } else if (idx === 1) {
-        soundEngine.playUiClick();
-        onExitToSelect();
-      } else {
-        soundEngine.playUiClick();
-        onExitToTitle();
-      }
-    };
+    const executeOutcomeAction = (idx: number) => outcomeActions[idx]?.run();
 
     const onModalKey = (e: KeyboardEvent) => {
       if (inPause) {
@@ -593,12 +616,12 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
   }, [
     paused,
     snapshot.outcome,
-    mode,
-    onArcadeAdvance,
+    outcomeActions,
     pauseFocusIdx,
     outcomeFocusIdx,
     togglePause,
     onExitToSelect,
+  onExitToMap,
     onExitToTitle,
   ]);
 
@@ -853,6 +876,9 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
               ? `Onda ${snapshot.horde.waveIndex + 1}, faltavam ${snapshot.outcome.horde.enemiesLeft}`
               : snapshot.outcome.detail}
           </div>
+          {snapshot.outcome.horde?.news && (
+            <div className="gm-outcome-news">{snapshot.outcome.horde.news}</div>
+          )}
 
           {snapshot.outcome.horde ? (
             <div className="gm-star-row">
@@ -942,46 +968,18 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
           </div>
 
           <div className="gm-outcome-actions">
-            <button
-              type="button"
-              className={`gm-outcome-primary-cta ${outcomeFocusIdx === 0 ? 'is-focused' : ''}`}
-              onClick={() => {
-                soundEngine.playUiConfirm();
-                if (mode === 'arcade' && snapshot.outcome?.victory && onArcadeAdvance) {
-                  onArcadeAdvance();
-                } else {
-                  setRematchId((n) => n + 1);
-                }
-              }}
-            >
-              {mode === 'arcade' && snapshot.outcome?.victory && onArcadeAdvance
-                ? arcadeIsFinal
-                  ? 'VER EPÍLOGO'
-                  : 'PRÓXIMA LUTA'
-                : snapshot.outcome.horde
-                  ? 'JOGAR DE NOVO'
-                  : 'REVANCHE'}
-            </button>
-            <button
-              type="button"
-              className={`gm-outcome-ghost-cta ${outcomeFocusIdx === 1 ? 'is-focused' : ''}`}
-              onClick={() => {
-                soundEngine.playUiClick();
-                onExitToSelect();
-              }}
-            >
-              LUTADORES
-            </button>
-            <button
-              type="button"
-              className={`gm-outcome-ghost-cta ${outcomeFocusIdx === 2 ? 'is-focused' : ''}`}
-              onClick={() => {
-                soundEngine.playUiClick();
-                onExitToTitle();
-              }}
-            >
-              TÍTULO
-            </button>
+            {outcomeActions.map((action, i) => (
+              <button
+                key={action.label}
+                type="button"
+                className={`${i === 0 ? 'gm-outcome-primary-cta' : 'gm-outcome-ghost-cta'} ${
+                  outcomeFocusIdx === i ? 'is-focused' : ''
+                }`}
+                onClick={action.run}
+              >
+                {action.label}
+              </button>
+            ))}
           </div>
         </div>
       )}
