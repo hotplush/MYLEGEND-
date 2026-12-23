@@ -82,6 +82,14 @@ jobs:
       - name: Grant execute permission for Gradle wrapper
         run: chmod +x android/gradlew
 
+      # Chave fixa só de TESTE: sem ela cada APK sai com outra assinatura e não instala por cima.
+      # É pública de propósito; a versão de loja precisa de outra chave, guardada em segredo.
+      - name: Use fixed debug signing key
+        run: |
+          mkdir -p "$HOME/.android"
+          cp signing/debug.keystore "$HOME/.android/debug.keystore"
+          echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
+
       - name: Compile Android APK (Debug & Release)
         working-directory: android
         run: |
@@ -97,6 +105,13 @@ jobs:
           mkdir -p artifacts/apk
           find android/app/build/outputs/apk -name "*.apk" -exec cp {} artifacts/apk/ \;
           ls -lh artifacts/apk/
+
+      - name: Check debug APK signature
+        if: ${{ (github.event.inputs.build_type || 'debug') == 'debug' }}
+        run: |
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          "$APKSIGNER" verify --print-certs artifacts/apk/*.apk | tee cert.txt
+          grep -q "ede00b2f7b9968ded166b5982ff2baf27693b2d40a8d190e85d624b7e5877928" cert.txt
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4

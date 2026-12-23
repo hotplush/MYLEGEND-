@@ -132,6 +132,7 @@
 
 ## 5. Decisões em Aberto / Próximos Passos
 
+- **2026-12-23 · Claude · Assinatura fixa do APK de teste:** `signing/debug.keystore` (chave pública, só para testes; **não usar na Play Store**). O CI confere a assinatura. APKs feitos antes disso precisam ser desinstalados uma vez.
 - **2026-12-23 · Claude · Etapa 7, equilíbrio, baús e dificuldades:**
   - [x] 3 baús no mapa (6, 12 e 18 estrelas), cada um com uma relíquia permanente só da Horda (`HORDE_CHESTS`, `HORDE_RELICS`): mais cura entre ondas, recarga 15% menor, uma volta da derrota por fase.
   - [x] Difícil dá +35% de XP e Insano +75% (`HORDE_DIFFICULTIES`); a maior dificuldade vencida fica marcada em cada bioma (estrela roxa = Difícil, vermelha = Insano).
