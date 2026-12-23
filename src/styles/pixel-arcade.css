@@ -9027,3 +9027,119 @@ button:focus:not(:focus-visible) {
     animation: none;
   }
 }
+
+/* ===== Nível e XP (só na Horda) ===== */
+.gm-hud-level {
+  font-family: 'Cinzel', Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(10px, 1.15cqw, 12.5px);
+  color: #f1d28a;
+  text-shadow: 0 1px 5px #000;
+  white-space: nowrap;
+}
+
+.gm-hud-xp,
+.gm-sel-level-bar,
+.gm-level-bar {
+  height: 3px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.gm-hud-xp {
+  height: 2px;
+  margin-top: 2px;
+}
+
+.gm-hud-xp > span,
+.gm-sel-level-bar > span,
+.gm-level-bar > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #c9a24f, #fff0c4);
+}
+
+.rad-btn.is-level-locked .rad-icon,
+.gm-sel-skill-tab.is-level-locked .gm-sel-skill-orb {
+  filter: grayscale(1) brightness(0.45);
+}
+
+.rad-btn.is-level-locked {
+  border-color: rgba(160, 150, 190, 0.35);
+  box-shadow: none;
+}
+
+.gm-sel-level {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 3px;
+  max-width: 96%;
+  font-family: 'Cinzel', Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(11px, 1.25cqw, 14px);
+  color: #f1d28a;
+  text-shadow: 0 1px 6px #000;
+}
+
+.gm-sel-level-bar {
+  flex: 1;
+}
+
+.gm-level-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  white-space: nowrap;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: clamp(12px, 1.45cqw, 16px);
+  color: #f1d28a;
+  text-shadow: 0 1px 6px #000;
+}
+
+.gm-level-row.is-up strong {
+  color: #7ff0d8;
+}
+
+.gm-level-bar {
+  width: 16cqw;
+  height: 4px;
+}
+
+.gm-level-bar > span {
+  animation: gmXpFill 0.9s 1.2s ease-out both;
+}
+
+@keyframes gmXpFill {
+  from {
+    width: var(--from);
+  }
+}
+
+.gm-level-note {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-weight: 600;
+  font-size: 1.12em;
+  color: #e6def4;
+}
+
+.gm-sel-skill-tab.is-level-locked {
+  white-space: nowrap;
+  letter-spacing: 0;
+}
+
+/* Telas baixas: o resultado com XP precisa caber acima da faixa de troféu */
+@container stage (max-height: 395px) {
+  .gm-outcome-overlay {
+    gap: 5px;
+  }
+
+  .gm-outcome-overlay .gm-outcome-title {
+    font-size: 30px;
+  }
+
+  .gm-outcome-overlay .gm-star-glyph {
+    font-size: 26px;
+  }
+}

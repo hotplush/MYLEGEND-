@@ -19,6 +19,8 @@ interface GothicCombatHudPlateProps {
   roundsToWin?: number;
   overdriveReady?: boolean;
   reversed?: boolean;
+  /** Só na Horda: nível e quanto falta para o próximo (0-1) */
+  level?: { level: number; progress: number };
 }
 
 /**
@@ -44,6 +46,7 @@ export const GothicCombatHudPlate: React.FC<GothicCombatHudPlateProps> = ({
   roundsToWin = 0,
   overdriveReady = false,
   reversed = false,
+  level,
 }) => {
   const hpPct = Math.max(0, Math.min(100, (hp / Math.max(1, maxHp)) * 100));
   const trailPct = Math.max(hpPct, Math.min(100, (trailHp / Math.max(1, maxHp)) * 100));
@@ -103,6 +106,7 @@ export const GothicCombatHudPlate: React.FC<GothicCombatHudPlateProps> = ({
       <div className="gm-hud-bars-col">
         <div className="gm-hud-name-row">
           <span className="gm-hud-fighter-name">{label}</span>
+          {level && <span className="gm-hud-level tabular-nums">NV {level.level}</span>}
 
           {roundsToWin > 0 && (
             <div
@@ -138,6 +142,12 @@ export const GothicCombatHudPlate: React.FC<GothicCombatHudPlateProps> = ({
         <div className={`gm-hud-track is-en ${overdriveReady ? 'is-overdrive' : ''}`}>
           <span className="gm-hud-fill is-en" style={{ width: `${enPct}%` }} />
         </div>
+
+        {level && (
+          <div className="gm-hud-xp" aria-label={`XP ${Math.round(level.progress * 100)}%`}>
+            <span style={{ width: `${level.progress * 100}%` }} />
+          </div>
+        )}
 
         {/* Aviso discreto abaixo das barras */}
         {guardCrushed ? (

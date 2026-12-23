@@ -827,6 +827,8 @@ export interface CampaignProgress {
   cleared: boolean[];
   /** Estrelas e recordes, na ordem do mapa */
   records: BiomeRecord[];
+  /** XP total de cada lutador na Horda */
+  xp: Partial<Record<CharacterId, number>>;
 }
 
 export interface BiomeRecord {
@@ -849,6 +851,19 @@ export interface HordeResult {
   /** Novidades da 1ª vitória: lutador liberado e bioma aberto */
   news: string | null;
   nextBiome: number | null;
+  level: {
+    before: number;
+    after: number;
+    gained: number;
+    progressBefore: number;
+    progressAfter: number;
+    /** [antes, depois] */
+    hp: [number, number];
+    attackPct: [number, number];
+    /** Golpe liberado agora */
+    newMove: string | null;
+    nextMove: { name: string; level: number } | null;
+  };
 }
 
 export type HordeUpgradeId = 'power_surge' | 'swift_flow' | 'vital_heart';
@@ -899,6 +914,10 @@ export interface CombatSnapshot {
     comboCount: number;
     comboRank: ComboRank;
     score: number;
+    /** Só na Horda; o XP ganho na luta já conta na barra */
+    level?: { level: number; progress: number };
+    /** Nível que falta para cada especial (0 = liberado) */
+    specialLocks: [number, number, number];
   };
   p2?: {
     characterId: CharacterId;

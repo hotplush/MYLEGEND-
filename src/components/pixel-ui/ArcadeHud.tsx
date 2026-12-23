@@ -346,6 +346,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             roundWins={snapshot.fight?.p1Wins ?? 0}
             roundsToWin={isDuel ? 2 : 0}
             overdriveReady={snapshot.p1.overdriveReady}
+            level={snapshot.p1.level}
           />
           {snapshot.p1.comboCount > 1 && (
             <div className="gm-hud-combo tabular-nums" aria-live="polite">
@@ -845,6 +846,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                 const pct = Math.min(100, (cd / Math.max(0.01, maxCd)) * 100);
                 const actionName = i === 0 ? 'special1' : i === 1 ? 'special2' : 'special3';
                 const slotCls = i === 0 ? 'rad-slot-sp1' : i === 1 ? 'rad-slot-sp2' : 'rad-slot-sp3';
+                const lockLevel = snapshot.p1.specialLocks[i];
                 const onCd = cd > 0.08;
                 return (
                   <button
@@ -852,11 +854,11 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                     type="button"
                     className={`rad-btn is-sat has-icon is-skill-orb ${slotCls} ${
                       i === 2 ? 'is-ult-slot' : ''
-                    } ${snapshot.p1.overdriveReady && !onCd ? 'is-overdrive-orb' : ''} ${
+                    } ${snapshot.p1.overdriveReady && !onCd && !lockLevel ? 'is-overdrive-orb' : ''} ${
                       onCd ? 'is-on-cd' : ''
-                    }`}
+                    } ${lockLevel ? 'is-level-locked' : ''}`}
                     style={{ '--sp-accent': sp.primaryColor } as React.CSSProperties}
-                    aria-label={sp.name}
+                    aria-label={lockLevel ? `${sp.name}, libera no nível ${lockLevel}` : sp.name}
                     onPointerDown={(e) => {
                       e.preventDefault();
                       onActionP1(actionName);
@@ -874,7 +876,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                       <span className="rad-cd-num tabular-nums">{cd.toFixed(1)}</span>
                     ) : (
                       <span className={`rad-sub-tag ${i === 2 ? 'is-gold' : ''}`}>
-                        {i === 2 ? 'ULT' : sp.shortLabel}
+                        {lockLevel ? `NV ${lockLevel}` : i === 2 ? 'ULT' : sp.shortLabel}
                       </span>
                     )}
                   </button>

@@ -10,7 +10,7 @@ import type {
   SaveDataV2,
 } from '../types/game';
 import { CHARACTERS_DB, PLAYABLE_CHARACTERS } from '../data/charactersDb';
-import { HORDE_BIOMES } from '../data/hordeConfig';
+import { HORDE_BIOMES, HORDE_LEVELS, getLevelInfo } from '../data/hordeConfig';
 import { EXPANSION_PACKS, PALETTE_OPTIONS, getPaletteSpec } from '../data/expansionPacks';
 import { FIGHTER_MEDIA, getFighterActionIcons, shouldMirrorFighterMedia } from '../data/fighterMedia';
 import { inputManager } from '../engine/inputManager';
@@ -423,6 +423,14 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
     { idx: 3, label: 'ULT' },
   ];
 
+  // Horda: nível do lutador em foco e nível que falta para cada especial
+  const focusLevel = mode === 'horde' ? getLevelInfo(saveManager.getHordeXp(focusCharId)) : null;
+  const skillLock = (idx: number): number => {
+    if (!focusLevel || idx === 0) return 0;
+    const need = HORDE_LEVELS.specialLevels[idx - 1];
+    return focusLevel.level >= need ? 0 : need;
+  };
+
   const activeSkillInfo =
     activeSkillIdx === 0
       ? {
@@ -432,7 +440,9 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
         }
       : {
           title: focusSpec.specials[activeSkillIdx - 1].name,
-          meta: `CD ${focusSpec.specials[activeSkillIdx - 1].cooldown.toFixed(1)}s · ${formatTitleCase(
+          meta: skillLock(activeSkillIdx)
+            ? `libera no nível ${skillLock(activeSkillIdx)}`
+            : `CD ${focusSpec.specials[activeSkillIdx - 1].cooldown.toFixed(1)}s · ${formatTitleCase(
             focusSpec.specials[activeSkillIdx - 1].shortLabel
           )}`,
           desc: focusSpec.specials[activeSkillIdx - 1].description,
@@ -568,6 +578,19 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
 
           <h1 className="gm-sel-fighter-name">{focusSpec.name}</h1>
           <p className="gm-sel-fighter-title">{formatTitleCase(focusSpec.title)}</p>
+          {focusLevel && (
+            <div className="gm-sel-level">
+              <span className="tabular-nums">NÍVEL {focusLevel.level}</span>
+              <span className="gm-sel-level-bar" aria-hidden="true">
+                <span style={{ width: `${focusLevel.progress * 100}%` }} />
+              </span>
+              <span className="tabular-nums">
+                {focusLevel.level >= HORDE_LEVELS.maxLevel
+                  ? 'MÁX.'
+                  : `${Math.floor(focusLevel.progress * 100)}%`}
+              </span>
+            </div>
+          )}
 
           <div className="gm-sel-divider" aria-hidden="true">
             <span className="gm-sel-div-line" />
@@ -608,7 +631,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                     aria-selected={activeSkillIdx === tab.idx}
                     className={`gm-sel-skill-tab is-icon-tab ${
                       activeSkillIdx === tab.idx ? 'is-active' : ''
-                    }`}
+                    } ${skillLock(tab.idx) ? 'is-level-locked' : ''}`}
                     onClick={() => {
                       soundEngine.playUiClick();
                       setActiveSkillIdx(tab.idx);
@@ -617,7 +640,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                     <span className="gm-sel-skill-orb" aria-hidden="true">
                       <img src={iconByIdx[tab.idx]} alt="" draggable={false} />
                     </span>
-                    <span>{tab.label}</span>
+                    <span>{skillLock(tab.idx) ? `NV ${skillLock(tab.idx)}` : tab.label}</span>
                   </button>
                 ))}
               </div>

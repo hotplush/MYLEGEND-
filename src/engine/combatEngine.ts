@@ -39,7 +39,7 @@ import { PixelVfxSystem, type VfxHitPayload } from './vfxSystem';
 import { inputManager } from './inputManager';
 import { saveManager } from './saveManager';
 import { BOSS_RUSH_STAGES, HORDE_UPGRADES, StageManager, biomeToStage } from '../modes/stageManager';
-import { HORDE_BIOMES, HORDE_RULES } from '../data/hordeConfig';
+import { HORDE_BIOMES, HORDE_LEVELS, HORDE_RULES, getLevelInfo } from '../data/hordeConfig';
 import { FIGHT_BALANCE_RULES, FightBalancer } from '../modes/fightBalancer';
 import { evaluateModularAI } from '../modes/aiProfiles';
 import { soundEngine } from '../audio/soundEngine';
@@ -173,6 +173,8 @@ export class PixelCombatEngine {
   private hurtFlashTimer = 0;
   private lastP1Hp = 0;
   private comboGoalShown = false;
+  private hordeStartXp = 0;
+  private hordeKillXp = 0;
 
   private rafId: number | null = null;
   private lastTimestamp = 0;
@@ -296,6 +298,15 @@ export class PixelCombatEngine {
       false,
       config.p1Palette
     );
+
+    if (config.mode === 'horde') {
+      this.hordeStartXp = saveManager.getHordeXp(config.p1Id);
+      const info = getLevelInfo(this.hordeStartXp);
+      this.p1.maxHp = Math.round(this.p1.maxHp * info.hpMult);
+      this.p1.hp = this.p1.maxHp;
+      this.p1.trailHp = this.p1.maxHp;
+      this.p1DamageBonus = info.attackMult;
+    }
 
     if (this.isDuelMode()) {
       const resolvedP2Pal: PaletteId =
@@ -597,6 +608,13 @@ export class PixelCombatEngine {
   ): void {
     if (this.paused) return;
     const target = player === 'p1' ? this.p1Input : this.p2Input;
+    if (player === 'p1' && action.startsWith('special')) {
+      const need = this.specialLockLevel(Number(action.slice(-1)) - 1);
+      if (need > 0) {
+        this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 94, `LIBERA NO NÍVEL ${need}`, '#CFC6E6');
+        return;
+      }
+    }
     if (action === 'throw') {
       target.throwBtn = INPUT_BUFFER_SEC;
     } else {
@@ -1742,7 +1760,15 @@ export class PixelCombatEngine {
     }
   }
 
+  /** Horda: nível que libera o especial, ou 0 se o lutador já pode usar. */
+  private specialLockLevel(idx: number): number {
+    if (this.config.mode !== 'horde') return 0;
+    const need = HORDE_LEVELS.specialLevels[idx];
+    return getLevelInfo(this.hordeStartXp).level >= need ? 0 : need;
+  }
+
   private tryStartSpecial(actor: FighterActor, idx: 0 | 1 | 2): boolean {
+    if (actor.team === 'p1' && this.specialLockLevel(idx) > 0) return false;
     if (actor.specialCooldowns[idx] > 0) return false;
     const spec = CHARACTERS_DB[actor.characterId];
     const move = spec.specials[idx];
@@ -2825,6 +2851,9 @@ export class PixelCombatEngine {
 
     if (this.isWaveMode() && target.team === 'p2') {
       this.stageManager.kills += 1;
+      this.hordeKillXp += target.isBoss
+        ? HORDE_LEVELS.xpBoss
+        : (HORDE_LEVELS.xpPerKill[target.characterId] ?? HORDE_LEVELS.xpDefaultKill);
       this.p1Score += target.isBoss ? 2500 : 350;
       const roll = Math.random();
       if (target.isBoss) {
@@ -3064,6 +3093,40 @@ export class PixelCombatEngine {
     }
   }
 
+  /** Nível atual com a barra já somando o XP desta luta (o nível em si só sobe no resultado). */
+  private liveLevel(): { level: number; progress: number } {
+    const start = getLevelInfo(this.hordeStartXp);
+    const now = getLevelInfo(this.hordeStartXp + this.hordeKillXp);
+    return { level: start.level, progress: now.level > start.level ? 1 : now.progress };
+  }
+
+  /** Entrega o XP da luta (também na derrota) e compara antes e depois. */
+  private grantHordeXp(victory: boolean, newStars: number): HordeResult['level'] {
+    const gained =
+      this.hordeKillXp +
+      (victory ? HORDE_LEVELS.xpClear : 0) +
+      newStars * HORDE_LEVELS.xpNewStar;
+    saveManager.addHordeXp(this.config.p1Id, gained);
+    const a = getLevelInfo(this.hordeStartXp);
+    const b = getLevelInfo(this.hordeStartXp + gained);
+    const baseHp = FightBalancer.getNormalizedHp('horde', this.config.p1Id, false);
+    const { specials } = CHARACTERS_DB[this.config.p1Id];
+    const levels = HORDE_LEVELS.specialLevels;
+    const opened = specials.filter((_, i) => levels[i] > a.level && levels[i] <= b.level);
+    const nextIdx = levels.findIndex((need) => need > b.level);
+    return {
+      before: a.level,
+      after: b.level,
+      gained,
+      progressBefore: a.progress,
+      progressAfter: b.progress,
+      hp: [Math.round(baseHp * a.hpMult), Math.round(baseHp * b.hpMult)],
+      attackPct: [Math.round((a.attackMult - 1) * 100), Math.round((b.attackMult - 1) * 100)],
+      newMove: opened.length > 0 ? opened.map((m) => m.name).join(' e ') : null,
+      nextMove: nextIdx < 0 ? null : { name: specials[nextIdx].name, level: levels[nextIdx] },
+    };
+  }
+
   /** Resultado da Horda. Na vitória também grava estrelas e recordes. */
   private hordeOutcomeInfo(victory: boolean, score: number): HordeResult | undefined {
     if (this.config.mode !== 'horde') return undefined;
@@ -3115,6 +3178,10 @@ export class PixelCombatEngine {
       newBestTime: victory && before.bestTimeSec !== null && timeSec < before.bestTimeSec,
       newBestScore: victory && before.bestScore > 0 && score > before.bestScore,
       news: news || null,
+      level: this.grantHordeXp(
+        victory,
+        after.stars.filter((on, i) => on && !before.stars[i]).length
+      ),
       nextBiome: nextOpen ? next : null,
     };
   }
@@ -3163,6 +3230,8 @@ export class PixelCombatEngine {
         comboCount: this.p1Combo,
         comboRank: computeComboRank(this.p1Combo),
         score: this.p1Score,
+        level: this.config.mode === 'horde' ? this.liveLevel() : undefined,
+        specialLocks: [this.specialLockLevel(0), this.specialLockLevel(1), this.specialLockLevel(2)],
       },
       p2: p2Actor
         ? {

@@ -30,6 +30,62 @@ export const HORDE_RULES = {
  */
 const DEFAULT_STARS = { minHpRatio: 0.5, minCombo: 20 };
 
+/**
+ * XP e NÍVEL (por lutador, só na Horda)
+ * Os bônus rendem menos a cada nível: bônus = teto × passos ÷ (passos + metade).
+ */
+export const HORDE_LEVELS = {
+  maxLevel: 10,
+  /** XP para sair do nível N: base + passo × (N - 1) → 200, 300, 400... */
+  xpBase: 200,
+  xpStep: 100,
+  /** Vida e dano extras (0.3 = até +30%); `half` = quantos níveis até metade do teto */
+  hpBonusCap: 0.3,
+  attackBonusCap: 0.24,
+  half: 6,
+  /** Nível que libera SP1, SP2 e ULT */
+  specialLevels: [1, 3, 5] as const,
+  /** XP por inimigo; quem não está na lista vale `xpDefaultKill` */
+  xpPerKill: {
+    bucha: 8,
+    corredor: 12,
+    atirador: 12,
+    urubu: 14,
+    guarda_lamina: 20,
+    bruto: 30,
+  } as Partial<Record<CharacterId, number>>,
+  xpDefaultKill: 10,
+  xpBoss: 120,
+  /** Bônus por concluir o bioma e por cada estrela nova */
+  xpClear: 60,
+  xpNewStar: 40,
+};
+
+export interface LevelInfo {
+  level: number;
+  /** 0-1 até o próximo nível (1 no nível máximo) */
+  progress: number;
+  hpMult: number;
+  attackMult: number;
+}
+
+export function getLevelInfo(totalXp: number): LevelInfo {
+  const { maxLevel, xpBase, xpStep, hpBonusCap, attackBonusCap, half } = HORDE_LEVELS;
+  let level = 1;
+  let rest = Math.max(0, totalXp);
+  while (level < maxLevel && rest >= xpBase + xpStep * (level - 1)) {
+    rest -= xpBase + xpStep * (level - 1);
+    level += 1;
+  }
+  const curve = (level - 1) / (level - 1 + half);
+  return {
+    level,
+    progress: level >= maxLevel ? 1 : rest / (xpBase + xpStep * (level - 1)),
+    hpMult: 1 + hpBonusCap * curve,
+    attackMult: 1 + attackBonusCap * curve,
+  };
+}
+
 type Spawn = StageConfig['waves'][number]['enemies'][number];
 const sp = (characterId: CharacterId, count: number, side: Spawn['side'] = 'both'): Spawn => ({
   characterId,

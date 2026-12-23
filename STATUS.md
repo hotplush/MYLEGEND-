@@ -75,6 +75,7 @@
 - [x] **Horda etapa 3 — Mapa dos 7 biomas (Claude, 2026-12-23):** `src/scenes/HordeMapScene.tsx` (Título → Mapa → Lutador → Luta). Resultado com PRÓXIMA FASE / REFAZER / MAPA e aviso de lutador liberado e bioma aberto. Bioma 02 (Igapó) com ondas **provisórias**, que serão ajustadas na etapa 5; libera o Caboclo. Biomas 03–07 "em breve".
 - [x] **Textos da luta na fonte Cinzel** (antes Press Start 2P), sem sobrepor frases, em todos os modos.
 - [x] **Aviso de troféu virou faixa fina no rodapé** e só aparece na luta e no resultado, sem cobrir título, pausa ou botões.
+- [x] **Horda etapa 4 — XP e nível por lutador (Claude, 2026-12-23), só na Horda:** números em `HORDE_LEVELS` (`src/data/hordeConfig.ts`), provisórios. Nível máx. 10; SP1 no 1, SP2 no 3, ULT no 5; vida e ataque com ganho decrescente (nível 10: +18% e +14%). XP salvo em `campaign.xp`, entregue no fim da luta (vitória ou derrota). Nível visível no HUD, na seleção e no resultado.
 - [ ] **Legibilidade (adiado pelo dono):** nomes dos golpes na luta (6,5 px), textos da seleção (7–9 px), pausa (39 px) e abas de lote abaixo do ideal de 11 px / 44 px.
 - [x] **Lutador preso por bioma vale só na Horda** (`unlocks` em `hordeConfig.ts`: Caboclo 02, Cuca 05, Ceifador 07). Enquanto o bioma não tiver ondas, o lutador fica livre.
 - [x] **Lote 01 = Lendas do Brasil** (4 lutadores + Caipora e Corpo Seco em breve); Lotes 02 e 03 bloqueados.
@@ -127,7 +128,7 @@
 
 ## 5. Decisões em Aberto / Próximos Passos
 
-- **Horda (plano aprovado pelo dono, uma etapa por vez):** 1) Selva Gótica completa ✔ · 2) estrelas, tempo e recorde ✔ · 3) mapa dos 7 biomas ✔ · 4) XP, nível por lutador e golpes por nível (só na Horda) · 5) biomas 02–06 · 6) bioma 07 com o Ceifador (3 fases) · 7) equilíbrio, baú e dificuldades. O Titã de Obsidiana do mapa de referência foi trocado pelo Ceifador.
+- **Horda (plano aprovado pelo dono, uma etapa por vez):** 1) Selva Gótica completa ✔ · 2) estrelas, tempo e recorde ✔ · 3) mapa dos 7 biomas ✔ · 4) XP, nível por lutador e golpes por nível (só na Horda) ✔ · 5) biomas 02–06 · 6) bioma 07 com o Ceifador (3 fases) · 7) equilíbrio, baú e dificuldades. O Titã de Obsidiana do mapa de referência foi trocado pelo Ceifador.
 - **Lançamento Y8:** decidir se o primeiro release da Y8 sai com todos os modos (Fight 1×1, Arcade, Horda, Treino) ou focado primeiro em Fight 1×1 / Arcade sem sistema de fases.
 - **Futuro elenco de inimigos e Chefe Final definitivo:** substituir `reaper_boss` e as variações de Caranguejo quando os novos chefes/mini-inimigos exclusivos forem criados.
 - **Cuca extras:** adicionar vozes em `public/audio/voice/cuca_{intro,win,lose}.mp3` e arte de final `public/endings/ending_cuca.jpg`.

@@ -8,6 +8,7 @@ import type {
   DifficultyLevel,
   FightOpponentType,
   GameMode,
+  HordeResult,
   InputDeviceType,
   PaletteId,
   SkillModule,
@@ -133,6 +134,7 @@ function makeInitialSnapshot(
       comboCount: 0,
       comboRank: 'D',
       score: 0,
+      specialLocks: [0, 0, 0],
     },
     p2:
       mode === 'fight' || mode === 'arcade' || mode === 'training'
@@ -187,6 +189,36 @@ function makeInitialSnapshot(
     outcome: null,
   };
 }
+
+/** Linha de XP do resultado: nível, barra enchendo e o que melhorou. */
+const LevelRow: React.FC<{ level: HordeResult['level'] }> = ({ level }) => {
+  const up = level.after > level.before;
+  return (
+    <div className={`gm-level-row ${up ? 'is-up' : ''}`}>
+      <strong className="tabular-nums">
+        {up ? `NÍVEL ${level.before} › ${level.after}` : `NÍVEL ${level.after}`}
+      </strong>
+      <span className="gm-level-bar" aria-hidden="true">
+        <span
+          style={
+            {
+              width: `${level.progressAfter * 100}%`,
+              '--from': `${up ? 0 : level.progressBefore * 100}%`,
+            } as React.CSSProperties
+          }
+        />
+      </span>
+      <span className="gm-level-gain tabular-nums">+{level.gained} XP</span>
+      <span className="gm-level-note tabular-nums">
+        {up
+          ? `Vida ${level.hp[0]} › ${level.hp[1]} · Ataque +${level.attackPct[1]}%`
+          : level.nextMove
+            ? `${level.nextMove.name} no nível ${level.nextMove.level}`
+            : 'Todos os golpes liberados'}
+      </span>
+    </div>
+  );
+};
 
 function formatClock(sec: number): string {
   const whole = Math.floor(sec);
@@ -876,9 +908,18 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
               ? `Onda ${snapshot.horde.waveIndex + 1}, faltavam ${snapshot.outcome.horde.enemiesLeft}`
               : snapshot.outcome.detail}
           </div>
-          {snapshot.outcome.horde?.news && (
-            <div className="gm-outcome-news">{snapshot.outcome.horde.news}</div>
-          )}
+          {snapshot.outcome.horde &&
+            (snapshot.outcome.horde.news || snapshot.outcome.horde.level.newMove) && (
+              <div className="gm-outcome-news">
+                {[
+                  snapshot.outcome.horde.level.newMove &&
+                    `GOLPE NOVO: ${snapshot.outcome.horde.level.newMove}`,
+                  snapshot.outcome.horde.news,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </div>
+            )}
 
           {snapshot.outcome.horde ? (
             <div className="gm-star-row">
@@ -905,6 +946,8 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
               <span />
             </div>
           )}
+
+          {snapshot.outcome.horde && <LevelRow level={snapshot.outcome.horde.level} />}
 
           <div className="gm-outcome-metrics">
             {snapshot.outcome.horde ? (

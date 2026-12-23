@@ -233,7 +233,13 @@ function sanitizeCampaign(raw: unknown): CampaignProgress {
     HORDE_BIOMES[wanted].waves.length > 0 && (wanted === 0 || cleared[wanted - 1]);
   const recs: unknown[] = Array.isArray(obj.records) ? obj.records : [];
   const records = cleared.map((done, i) => sanitizeRecord(recs[i], done));
-  return { selected: playable ? wanted : 0, cleared, records };
+  const xp: CampaignProgress['xp'] = {};
+  const rawXp = (obj.xp && typeof obj.xp === 'object' ? obj.xp : {}) as Record<string, unknown>;
+  for (const id of VALID_CHARACTER_IDS) {
+    const v = rawXp[id];
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) xp[id] = Math.floor(v);
+  }
+  return { selected: playable ? wanted : 0, cleared, records, xp };
 }
 
 function sanitizeUiScale(raw: unknown, fallback: number): number {
@@ -300,7 +306,7 @@ function makeDefaultSave(): SaveDataV2 {
     characterStats: {},
     unlockedPalettes: [...BASE_PALETTES],
     lote03Unlocked: false,
-    campaign: { selected: 0, cleared: HORDE_BIOMES.map(() => false), records: HORDE_BIOMES.map(emptyRecord) },
+    campaign: { selected: 0, cleared: HORDE_BIOMES.map(() => false), records: HORDE_BIOMES.map(emptyRecord), xp: {} },
     preferences: {
       bgmVolume: 0.78,
       sfxVolume: 0.92,
@@ -570,6 +576,17 @@ class VersionedSaveManager {
     };
     this.persistAndNotify();
     return { before, after };
+  }
+
+  public getHordeXp(charId: CharacterId): number {
+    return this.data.campaign.xp[charId] ?? 0;
+  }
+
+  public addHordeXp(charId: CharacterId, amount: number): void {
+    const { campaign } = this.data;
+    const xp = { ...campaign.xp, [charId]: this.getHordeXp(charId) + Math.max(0, Math.round(amount)) };
+    this.data = { ...this.data, campaign: { ...campaign, xp } };
+    this.persistAndNotify();
   }
 
   /** Bioma que libera o lutador na Horda. Enquanto o bioma não for lançado, ninguém fica preso. */
