@@ -97,6 +97,15 @@ export const App: React.FC = () => {
 
   return (
     <main className="letterbox-root" onContextMenu={(e) => e.preventDefault()}>
+      {/* Só aparece em celular ou tablet na vertical (ver .gm-rotate) */}
+      <div className="gm-rotate" role="status">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <rect x="21" y="8" width="22" height="38" rx="3" />
+          <path d="M10 40 A25 25 0 0 0 40 56 M40 56 L34 50 M40 56 L33 60" />
+        </svg>
+        <strong>Vire o aparelho</strong>
+        <span>Grimm Marã é jogado na horizontal</span>
+      </div>
       <div
         className={`arcade-stage ${prefs.lowFxMode ? 'is-low-fx' : ''} ${
           viewport.h <= 460 ? 'is-compact-mobile' : ''

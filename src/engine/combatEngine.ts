@@ -1799,6 +1799,13 @@ export class PixelCombatEngine {
     }
   }
 
+  /** Só o Ceifador do bioma 07 bate mais forte a cada fase. */
+  private finalBossDamage(actor: FighterActor): number {
+    return this.config.mode === 'horde' && actor.isBoss && this.biomeIndex === HORDE_BIOMES.length - 1
+      ? HORDE_BOSS.damageMult[actor.bossPhase]
+      : 1;
+  }
+
   /** Horda: nível que libera o especial, ou 0 se o lutador já pode usar. */
   private specialLockLevel(idx: number): number {
     if (this.config.mode !== 'horde') return 0;
@@ -2431,7 +2438,7 @@ export class PixelCombatEngine {
         const dmgMult =
           actor.team === 'p1'
             ? this.p1DamageBonus * (isOd ? 1.28 : 1.0)
-            : DIFFICULTY_TUNING[this.config.difficulty].enemyDmgMult;
+            : DIFFICULTY_TUNING[this.config.difficulty].enemyDmgMult * this.finalBossDamage(actor);
         this.executeSkillModules(actor, move, Math.round(move.damage * dmgMult));
         this.triggerScreenShake(idx === 2 ? 10 : 6, idx === 2 ? 4 : 2);
       }
@@ -2537,7 +2544,7 @@ export class PixelCombatEngine {
       attacker.team === 'p1'
         ? this.p1DamageBonus
         : this.isWaveMode()
-          ? DIFFICULTY_TUNING[this.config.difficulty].enemyDmgMult
+          ? DIFFICULTY_TUNING[this.config.difficulty].enemyDmgMult * this.finalBossDamage(attacker)
           : 1.0;
     const rawDamage = Math.round(spec.attackDamage * comboMult * dmgBonus);
     const reach =

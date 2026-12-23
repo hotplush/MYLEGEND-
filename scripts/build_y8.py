@@ -8,6 +8,7 @@ Runs after `VITE_BUILD_TARGET=y8 vite build --outDir dist-y8`:
 - Creates `release/grimm-mara-y8.zip` ready for direct upload
 """
 import os
+import re
 import zipfile
 from pathlib import Path
 from PIL import Image
@@ -65,6 +66,11 @@ def main() -> None:
         target = DIST_DIR / pwa_file
         if target.exists():
             target.unlink()
+
+    # O link do manifesto daria 404 no portal, já que o arquivo saiu acima
+    index = DIST_DIR / "index.html"
+    html = index.read_text(encoding="utf-8")
+    index.write_text(re.sub(r'\s*<link rel="manifest"[^>]*>', "", html), encoding="utf-8")
 
     png_before = png_after = 0
     jpg_before = jpg_after = 0

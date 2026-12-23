@@ -1,4 +1,4 @@
-const CACHE_NAME = 'grimm-mara-pwa-v18';
+const CACHE_NAME = 'grimm-mara-pwa-v19';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -61,6 +61,8 @@ const PRECACHE_ASSETS = [
   './fonts/cinzel-latin.woff2',
   './fonts/cormorant-garamond-italic.woff2',
   './fonts/cormorant-garamond-normal.woff2',
+  './fonts/pixelify-sans-latin.woff2',
+  './fonts/press-start-2p-latin.woff2',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './sprites/crab/crab_attack.jpg',

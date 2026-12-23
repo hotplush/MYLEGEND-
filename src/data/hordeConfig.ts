@@ -142,7 +142,9 @@ const leader = (characterId: CharacterId, side: Spawn['side'] = 'right'): Spawn 
 
 /** Ceifador, chefe do bioma 07. Muda de fase com 60% e 30% de vida e chama reforços. */
 export const HORDE_BOSS = {
-  hpMult: 1.05,
+  hpMult: 1.3,
+  /** Dano extra em cada fase */
+  damageMult: { 1: 1.1, 2: 1.2, 3: 1.35 } as Record<1 | 2 | 3, number>,
   reinforcements: {
     2: [sp('bucha', 2), sp('corredor', 1)],
     3: [sp('urubu', 1), sp('corredor', 1)],

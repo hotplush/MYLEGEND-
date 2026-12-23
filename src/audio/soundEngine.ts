@@ -137,6 +137,13 @@ class VisceralSoundEngine {
     this.hapticsEnabled = prefs.hapticsEnabled;
     this.bgmVolume = prefs.bgmVolume;
     this.sfxVolume = prefs.sfxVolume;
+
+    // Jogo fora da tela (outra aba, outro app): a música para e volta sozinha
+    document.addEventListener('visibilitychange', () => {
+      if (!this.ctx) return;
+      if (document.hidden) void this.ctx.suspend().catch(() => {});
+      else if (!this.paused) void this.ctx.resume().catch(() => {});
+    });
   }
 
   private ensureContext(): AudioContext | null {
@@ -176,7 +183,7 @@ class VisceralSoundEngine {
         this.bgmBus = bgmBus;
       }
     }
-    if (this.ctx && this.ctx.state === 'suspended' && !this.paused) {
+    if (this.ctx && this.ctx.state === 'suspended' && !this.paused && !document.hidden) {
       void this.ctx.resume().catch(() => {});
     }
     if (this.ctx && !this.externalAssetsBootstrapped) {

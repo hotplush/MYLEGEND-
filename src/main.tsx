@@ -12,6 +12,13 @@ document.addEventListener(
   { passive: false }
 );
 
+// No portal o jogo roda dentro de outra página: sem isto, setas e espaço rolariam a página
+window.addEventListener('keydown', (e) => {
+  const onPage = e.target === document.body;
+  if (e.code.startsWith('Arrow') && !(e.target instanceof HTMLInputElement)) e.preventDefault();
+  else if (e.code === 'Space' && onPage) e.preventDefault();
+});
+
 if (typeof screen !== 'undefined' && 'orientation' in screen) {
   const orientation = screen.orientation as unknown as {
     lock?: (orientation: string) => Promise<void>;

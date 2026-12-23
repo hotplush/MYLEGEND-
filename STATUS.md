@@ -7,8 +7,8 @@
 - **Branch ativa de desenvolvimento:** `mylegend-v2`
 - **Último agente a editar:** `Claude` (branch `claude/focused-hamilton-rrkc2a`, aguardando aprovação para entrar em `mylegend-v2`)
 - **Status das Builds CI (GitHub Actions):**
-  - `Build HTML5 Compact (Y8 / Portals)` (`.github/workflows/build-html5-y8.yml`) → **VERDE** · Pacote `grimm-mara-html5-y8.zip`: **15.93 MB**
-  - `Android APK Builder (Capacitor)` (`.github/workflows/android-apk.yml`) → **VERDE** · APK: **43.08 MB**
+  - `Build HTML5 Compact (Y8 / Portals)` (`.github/workflows/build-html5-y8.yml`) → **VERDE** · Pacote `grimm-mara-html5-y8.zip`: **18.32 MB**
+  - `Android APK Builder (Capacitor)` (`.github/workflows/android-apk.yml`) → **VERDE** · APK: **52 MB**
 
 ---
 
@@ -132,6 +132,12 @@
 
 ## 5. Decisões em Aberto / Próximos Passos
 
+- **2026-12-23 · Claude · Revisão para a 1ª publicação no portal (Y8):**
+  - [x] Ceifador mais forte a pedido do dono: vida ×1,3 e dano crescente por fase (`HORDE_BOSS`).
+  - [x] Todas as fontes agora são locais (nada é buscado fora do jogo) e o link do manifesto sai do pacote do portal.
+  - [x] Setas e espaço não rolam a página do portal; o som para quando o jogo sai da tela; aviso "Vire o aparelho" na vertical.
+  - [x] Pacote testado dentro de iframe, inclusive com o salvamento bloqueado.
+  - [ ] Jogo só em português: decidir se terá inglês para o portal.
 - **2026-12-23 · Claude · Assinatura fixa do APK de teste:** `signing/debug.keystore` (chave pública, só para testes; **não usar na Play Store**). O CI confere a assinatura. APKs feitos antes disso precisam ser desinstalados uma vez.
 - **2026-12-23 · Claude · Etapa 7, equilíbrio, baús e dificuldades:**
   - [x] 3 baús no mapa (6, 12 e 18 estrelas), cada um com uma relíquia permanente só da Horda (`HORDE_CHESTS`, `HORDE_RELICS`): mais cura entre ondas, recarga 15% menor, uma volta da derrota por fase.
