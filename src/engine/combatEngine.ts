@@ -40,7 +40,7 @@ import { inputManager } from './inputManager';
 import { saveManager } from './saveManager';
 import { BOSS_RUSH_STAGES, HORDE_UPGRADES, StageManager, biomeToStage } from '../modes/stageManager';
 import { getBattleCast } from '../data/battleCast';
-import { HORDE_BIOMES, HORDE_BOSS, HORDE_CHALLENGE, HORDE_LEVELS, HORDE_RULES, countWaves, getChallenger, getLevelInfo } from '../data/hordeConfig';
+import { HORDE_BIOMES, HORDE_BOSS, HORDE_CHALLENGE, HORDE_DIFFICULTIES, HORDE_LEVELS, HORDE_RELICS, HORDE_RULES, countWaves, getChallenger, getLevelInfo } from '../data/hordeConfig';
 import { FIGHT_BALANCE_RULES, FightBalancer } from '../modes/fightBalancer';
 import { AI_SKILLS, evaluateModularAI } from '../modes/aiProfiles';
 import { soundEngine } from '../audio/soundEngine';
@@ -176,6 +176,9 @@ export class PixelCombatEngine {
   private comboGoalShown = false;
   private hordeStartXp = 0;
   private hordeKillXp = 0;
+  /** Relíquias dos baús (só na Horda) */
+  private relics = 0;
+  private reviveUsed = false;
   /** Elenco da luta: a simulação espera os sprites, no máximo `castWaitSec` */
   private cast: CharacterId[] = [];
   private castWaitSec = 12;
@@ -310,6 +313,8 @@ export class PixelCombatEngine {
       this.p1.hp = this.p1.maxHp;
       this.p1.trailHp = this.p1.maxHp;
       this.p1DamageBonus = info.attackMult;
+      this.relics = saveManager.getSave().campaign.chests;
+      if (this.relics >= 2) this.p1CooldownBonus *= HORDE_RELICS.cooldownMult;
     }
 
     if (this.isDuelMode()) {
@@ -1291,6 +1296,8 @@ export class PixelCombatEngine {
         soundEngine.playBossPhase();
         if (this.config.mode === 'horde' && this.biomeIndex === HORDE_BIOMES.length - 1) {
           this.bossIntroTitle = ''; // cairia atrás do HUD
+          // Fôlego para quem luta: cada fase nova solta um coração
+          this.vfx.spawnLootDrop(boss.x, 'health_heart');
           this.vfx.spawnDamageNumber(
             boss.x,
             boss.y - 112,
@@ -2859,6 +2866,23 @@ export class PixelCombatEngine {
   }
 
   private handleActorDeath(target: FighterActor, kbX: number): void {
+    // 3ª relíquia: uma volta por fase
+    if (target === this.p1 && this.relics >= 3 && !this.reviveUsed) {
+      this.reviveUsed = true;
+      target.hp = Math.round(target.maxHp * HORDE_RELICS.reviveHp);
+      target.trailHp = target.hp;
+      target.hitstunFrames = 0;
+      target.guardCrushFrames = 0;
+      target.isBlocking = false;
+      target.vx = 0;
+      target.invulnFrames = Math.round(HORDE_RELICS.reviveInvulnSec * 60);
+      this.setActorState(target, 'idle', true);
+      this.vfx.spawnBurst(target.x, target.y - 34, '#54E6FF', '#FFFFFF', 26);
+      this.vfx.spawnDamageNumber(target.x, target.y - 84, 'CHAMA DO CEIFADOR', '#54E6FF');
+      this.triggerScreenShake(10, 4);
+      soundEngine.playBossPhase();
+      return;
+    }
     target.chargeTime = 0;
     target.chargeMaxNotified = false;
     target.isBlocking = false;
@@ -3001,7 +3025,8 @@ export class PixelCombatEngine {
     const prog = this.stageManager.checkWaveProgression(alive + (nextSpawn ? 1 : 0));
     if (prog.advanced) {
       if (prog.healRatio > 0 && this.p1.hp > 0) {
-        const heal = Math.round(this.p1.maxHp * prog.healRatio);
+        const extra = this.relics >= 1 ? HORDE_RELICS.extraWaveHeal : 0;
+        const heal = Math.round(this.p1.maxHp * (prog.healRatio + extra));
         this.p1.hp = Math.min(this.p1.maxHp, this.p1.hp + heal);
         this.vfx.spawnDamageNumber(this.p1.x, -66, `+${heal}`, '#FF4E78');
       }
@@ -3149,12 +3174,18 @@ export class PixelCombatEngine {
     return { level: start.level, progress: now.level > start.level ? 1 : now.progress };
   }
 
+  private hordeDifficulty(): (typeof HORDE_DIFFICULTIES)[number] {
+    return HORDE_DIFFICULTIES.find((d) => d.id === this.config.difficulty) ?? HORDE_DIFFICULTIES[0];
+  }
+
   /** Entrega o XP da luta (também na derrota) e compara antes e depois. */
   private grantHordeXp(victory: boolean, newStars: number): HordeResult['level'] {
-    const gained =
-      this.hordeKillXp +
-      (victory ? HORDE_LEVELS.xpClear : 0) +
-      newStars * HORDE_LEVELS.xpNewStar;
+    const gained = Math.round(
+      (this.hordeKillXp +
+        (victory ? HORDE_LEVELS.xpClear : 0) +
+        newStars * HORDE_LEVELS.xpNewStar) *
+        this.hordeDifficulty().xpMult
+    );
     saveManager.addHordeXp(this.config.p1Id, gained);
     const a = getLevelInfo(this.hordeStartXp);
     const b = getLevelInfo(this.hordeStartXp + gained);
@@ -3190,8 +3221,14 @@ export class PixelCombatEngine {
       victory && this.p1MaxCombo >= minCombo,
     ];
     const saved = saveManager.getSave().campaign.records[this.biomeIndex];
+    const chestBefore = saveManager.isChestReady();
     const { before, after } = victory
-      ? saveManager.recordBiomeClear(this.biomeIndex, { stars: done, timeSec, score })
+      ? saveManager.recordBiomeClear(this.biomeIndex, {
+          stars: done,
+          timeSec,
+          score,
+          difficulty: this.config.difficulty,
+        })
       : { before: saved, after: saved };
     const next = this.biomeIndex + 1;
     const nextOpen = victory && saveManager.isBiomeOpen(next);
@@ -3235,6 +3272,11 @@ export class PixelCombatEngine {
       isFinal: next === HORDE_BIOMES.length,
       openedBiome: nextOpen && !before.stars[0] ? next : null,
       newFighter: victory && !before.stars[0] ? (biome.unlocks ?? null) : null,
+      chestReady: !chestBefore && saveManager.isChestReady(),
+      difficulty: {
+        name: this.hordeDifficulty().name,
+        xpBonusPct: Math.round((this.hordeDifficulty().xpMult - 1) * 100),
+      },
       level: this.grantHordeXp(
         victory,
         after.stars.filter((on, i) => on && !before.stars[i]).length

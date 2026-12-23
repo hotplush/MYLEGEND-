@@ -24,8 +24,8 @@ export interface AiSkill {
 /** Defesa da CPU por dificuldade (valores provisórios). Vida e dano ficam em DIFFICULTY_TUNING. */
 export const AI_SKILLS: Record<DifficultyLevel, AiSkill> = {
   normal: { react: 0, reactPerHit: 0, maxReact: 0, dodgeShare: 0, parry: 0, dodgeShots: 0, counterDelay: 0.3, counterArmor: 0, counterSpecial: 0 },
-  hard: { react: 0.42, reactPerHit: 0.12, maxReact: 0.8, dodgeShare: 0.55, parry: 0.15, dodgeShots: 1, counterDelay: 0.08, counterArmor: 15, counterSpecial: 0.3 },
-  insane: { react: 0.6, reactPerHit: 0.15, maxReact: 0.92, dodgeShare: 0.45, parry: 0.3, dodgeShots: 1.4, counterDelay: 0.03, counterArmor: 20, counterSpecial: 0.45 },
+  hard: { react: 0.56, reactPerHit: 0.15, maxReact: 0.9, dodgeShare: 0.45, parry: 0.28, dodgeShots: 1, counterDelay: 0.05, counterArmor: 20, counterSpecial: 0.4 },
+  insane: { react: 0.72, reactPerHit: 0.15, maxReact: 0.95, dodgeShare: 0.45, parry: 0.4, dodgeShots: 1.4, counterDelay: 0.03, counterArmor: 20, counterSpecial: 0.45 },
 };
 
 /** Inimigo comum da Horda reage menos que um lutador, porque vem em grupo. */

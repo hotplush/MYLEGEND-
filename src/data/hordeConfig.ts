@@ -1,4 +1,4 @@
-import type { CharacterId, HordeBiome, StageConfig } from '../types/game';
+import type { CharacterId, DifficultyLevel, HordeBiome, StageConfig } from '../types/game';
 
 /**
  * ============================================================================
@@ -59,6 +59,48 @@ export const HORDE_LEVELS = {
   /** Bônus por concluir o bioma e por cada estrela nova */
   xpClear: 60,
   xpNewStar: 40,
+};
+
+/** DIFICULDADE: quanto mais difícil, mais XP. A maior já vencida fica marcada em cada bioma. */
+export const HORDE_DIFFICULTIES: Array<{ id: DifficultyLevel; name: string; xpMult: number }> = [
+  { id: 'normal', name: 'NORMAL', xpMult: 1 },
+  { id: 'hard', name: 'DIFÍCIL', xpMult: 1.35 },
+  { id: 'insane', name: 'INSANO', xpMult: 1.75 },
+];
+
+/**
+ * BAÚS: abrem no mapa, em ordem, ao juntar estrelas. Cada um guarda uma relíquia
+ * que vale para sempre, para todos os lutadores, só na Horda.
+ */
+export const HORDE_CHESTS = [
+  {
+    stars: 6,
+    relic: 'SEMENTE DA MATA',
+    text: 'Você recupera mais vida entre as ondas.',
+    gem: '#6BE08A',
+  },
+  {
+    stars: 12,
+    relic: 'OLHO DA CUCA',
+    text: 'Seus especiais e o dash recarregam 15% mais rápido.',
+    gem: '#B77BFF',
+  },
+  {
+    stars: 18,
+    relic: 'CHAMA DO CEIFADOR',
+    text: 'Uma vez por fase, você volta da derrota com um terço da vida.',
+    gem: '#54E6FF',
+  },
+];
+
+export const HORDE_RELICS = {
+  /** 1ª: somado à cura entre ondas (0.1 = +10% da vida) */
+  extraWaveHeal: 0.1,
+  /** 2ª: multiplica a recarga */
+  cooldownMult: 0.85,
+  /** 3ª: vida ao voltar e segundos sem levar dano */
+  reviveHp: 0.33,
+  reviveInvulnSec: 1.8,
 };
 
 export interface LevelInfo {

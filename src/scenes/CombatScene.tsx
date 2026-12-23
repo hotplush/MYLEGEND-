@@ -192,7 +192,7 @@ function makeInitialSnapshot(
 }
 
 /** Linha de XP do resultado: nível, barra enchendo e o que melhorou. */
-const LevelRow: React.FC<{ level: HordeResult['level'] }> = ({ level }) => {
+const LevelRow: React.FC<Pick<HordeResult, 'level' | 'difficulty'>> = ({ level, difficulty }) => {
   const up = level.after > level.before;
   return (
     <div className={`gm-level-row ${up ? 'is-up' : ''}`}>
@@ -209,7 +209,10 @@ const LevelRow: React.FC<{ level: HordeResult['level'] }> = ({ level }) => {
           }
         />
       </span>
-      <span className="gm-level-gain tabular-nums">+{level.gained} XP</span>
+      <span className="gm-level-gain tabular-nums">
+        +{level.gained} XP
+        {difficulty.xpBonusPct > 0 && ` (${difficulty.name} +${difficulty.xpBonusPct}%)`}
+      </span>
       <span className="gm-level-note tabular-nums">
         {up
           ? `Vida ${level.hp[0]} › ${level.hp[1]} · Ataque +${level.attackPct[1]}%`
@@ -966,7 +969,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
             </div>
           )}
 
-          {snapshot.outcome.horde && <LevelRow level={snapshot.outcome.horde.level} />}
+          {snapshot.outcome.horde && <LevelRow {...snapshot.outcome.horde} />}
 
           <div className="gm-outcome-metrics">
             {snapshot.outcome.horde ? (

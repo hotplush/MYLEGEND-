@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CHARACTERS_DB } from '../data/charactersDb';
 import { FIGHTER_MEDIA } from '../data/fighterMedia';
-import { HORDE_BIOMES } from '../data/hordeConfig';
+import { HORDE_BIOMES, HORDE_CHESTS, HORDE_DIFFICULTIES } from '../data/hordeConfig';
+import { ChestIcon } from '../components/pixel-ui/ChestIcon';
+import { RewardReveal, getRelicReward } from '../components/pixel-ui/RewardReveal';
 import { LockIcon } from '../components/pixel-ui/LockIcon';
 import { inputManager } from '../engine/inputManager';
 import { saveManager } from '../engine/saveManager';
@@ -34,7 +36,28 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
   const biome = HORDE_BIOMES[cursor];
   const record = campaign.records[cursor];
   const isOpen = saveManager.isBiomeOpen(cursor);
-  const totalStars = campaign.records.reduce((sum, r) => sum + r.stars.filter(Boolean).length, 0);
+  const totalStars = saveManager.getTotalStars();
+  /** Relíquia na tela (baú recém-aberto) */
+  const [relic, setRelic] = useState<number | null>(null);
+  const chest = HORDE_CHESTS[campaign.chests];
+  const chestReady = saveManager.isChestReady();
+  const chestText = !chest
+    ? '3 relíquias'
+    : chestReady
+      ? 'Abrir baú'
+      : `Baú: ${chest.stars - totalStars === 1 ? 'falta' : 'faltam'} ${chest.stars - totalStars}★`;
+  const openChest = useCallback(() => {
+    const got = saveManager.openChest();
+    if (got < 0) {
+      soundEngine.playUiClick();
+      return;
+    }
+    soundEngine.playUiConfirm();
+    setRelic(got);
+  }, []);
+
+  const topIdx = HORDE_DIFFICULTIES.findIndex((d) => d.id === record.topDifficulty);
+  const harder = HORDE_DIFFICULTIES[topIdx + 1];
 
   const rewards = HORDE_BIOMES.flatMap((b) => (b.unlocks ? [b.unlocks] : []));
   const freeCount = 1 + rewards.filter((id) => saveManager.isFighterUnlocked(id)).length;
@@ -71,11 +94,13 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
   }, []);
 
   useEffect(() => {
+    if (relic !== null) return; // a tela da relíquia tem os próprios controles
     const step = (d: number) => pick((cursor + d + HORDE_BIOMES.length) % HORDE_BIOMES.length);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'ArrowLeft' || e.code === 'KeyA') step(-1);
       else if (e.code === 'ArrowRight' || e.code === 'KeyD') step(1);
       else if (e.code === 'Enter' || e.code === 'Space') play();
+      else if (e.code === 'KeyB') openChest();
       else if (e.code === 'Escape' || e.code === 'Backspace') back();
       else return;
       e.preventDefault();
@@ -86,12 +111,13 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
       else if (act === 'right' || act === 'down') step(1);
       else if (act === 'confirm') play();
       else if (act === 'back') back();
+      else if (act === 'tabNext' || act === 'tabPrev') openChest();
     });
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       unsubPad();
     };
-  }, [cursor, pick, play, back]);
+  }, [cursor, relic, pick, play, back, openChest]);
 
   return (
     <div className="gm-map">
@@ -114,9 +140,20 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
             Derrote os lutadores para liberá-los · {freeCount} de {rewards.length + 1}
           </p>
         </div>
-        <div className="gm-map-total tabular-nums" aria-label={`${totalStars} estrelas`}>
-          ★ {totalStars}/{HORDE_BIOMES.length * 3}
-        </div>
+        <button
+          type="button"
+          className={`gm-map-chest tabular-nums ${chestReady ? 'is-ready' : ''}`}
+          aria-label={`${totalStars} estrelas. ${chestText}`}
+          onClick={openChest}
+        >
+          <span>
+            <b>
+              ★ {totalStars}/{HORDE_BIOMES.length * 3}
+            </b>
+            {chestText}
+          </span>
+          <ChestIcon gem={chest ? undefined : HORDE_CHESTS[2].gem} />
+        </button>
       </header>
 
       <div className="gm-map-path">
@@ -142,7 +179,7 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
               type="button"
               className={`gm-map-node ${open ? 'is-open' : 'is-locked'} ${
                 i === cursor ? 'is-selected' : ''
-              } ${open && !campaign.cleared[i] ? 'is-next' : ''} ${b.id === 7 ? 'is-boss' : ''}`}
+              } ${open && !campaign.cleared[i] ? 'is-next' : ''} is-top-${campaign.records[i].topDifficulty ?? 'none'} ${b.id === 7 ? 'is-boss' : ''}`}
               style={{ left: `${NODE_POS[i].x}%`, top: `${NODE_POS[i].y}%` }}
               aria-label={`Bioma ${b.id}, ${b.name}${open ? '' : ', bloqueado'}${
                 b.unlocks ? `, libera ${CHARACTERS_DB[b.unlocks].name}` : ''
@@ -182,9 +219,14 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
           <strong>
             {two(biome.id)} · {biome.name}
           </strong>
-          {reward ? (
-            <span className={`gm-map-prize ${campaign.cleared[cursor] ? 'is-free' : ''}`}>
-              {campaign.cleared[cursor] ? 'Lutador liberado: ' : 'Derrote e libere: '}
+          {topIdx >= 0 ? (
+            <span className="gm-map-prize">
+              Vencido no <b>{HORDE_DIFFICULTIES[topIdx].name}</b>
+              {harder && ` · ${harder.name}: +${Math.round((harder.xpMult - 1) * 100)}% XP`}
+            </span>
+          ) : reward ? (
+            <span className="gm-map-prize">
+              Derrote e libere:{' '}
               <b>{CHARACTERS_DB[reward].name}</b>
             </span>
           ) : (
@@ -212,6 +254,10 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
           {isOpen ? 'JOGAR' : lockText}
         </button>
       </footer>
+
+      {relic !== null && (
+        <RewardReveal rewards={[getRelicReward(relic)]} onDone={() => setRelic(null)} />
+      )}
     </div>
   );
 };

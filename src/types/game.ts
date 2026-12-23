@@ -835,6 +835,8 @@ export interface CampaignProgress {
   records: BiomeRecord[];
   /** XP total de cada lutador na Horda */
   xp: Partial<Record<CharacterId, number>>;
+  /** Quantos baús já foram abertos (0-3, sempre em ordem) */
+  chests: number;
 }
 
 export interface BiomeRecord {
@@ -842,6 +844,8 @@ export interface BiomeRecord {
   stars: [boolean, boolean, boolean];
   bestTimeSec: number | null;
   bestScore: number;
+  /** Maior dificuldade vencida */
+  topDifficulty: DifficultyLevel | null;
 }
 
 export interface HordeResult {
@@ -863,6 +867,10 @@ export interface HordeResult {
   openedBiome: number | null;
   /** Lutador liberado agora */
   newFighter: CharacterId | null;
+  /** Esta vitória juntou as estrelas de um baú */
+  chestReady: boolean;
+  /** Nome da dificuldade e XP extra em % */
+  difficulty: { name: string; xpBonusPct: number };
   level: {
     before: number;
     after: number;

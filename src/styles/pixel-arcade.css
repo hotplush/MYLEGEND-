@@ -9398,3 +9398,76 @@ button:focus:not(:focus-visible) {
   width: 1px;
   background: #ffe9b4;
 }
+
+/* ===== Baú do mapa e marca de dificuldade ===== */
+.gm-map-chest {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-weight: 600;
+  font-size: clamp(14px, 1.7cqw, 18px);
+  line-height: 1.1;
+  color: #d9cdf2;
+  text-align: right;
+  text-shadow: 0 2px 6px #000;
+  cursor: pointer;
+}
+
+.gm-map-chest b {
+  display: block;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: clamp(16px, 2cqw, 22px);
+  color: #f6d57e;
+}
+
+.gm-map-chest .gm-chest {
+  width: clamp(40px, 5cqw, 56px);
+}
+
+.gm-map-chest.is-ready {
+  color: #7ff0d8;
+}
+
+.gm-map-chest.is-ready .gm-chest {
+  filter: drop-shadow(0 0 8px #f6d57e);
+  animation: gmChestReady 1.1s ease-in-out infinite;
+}
+
+@keyframes gmChestReady {
+  50% {
+    transform: translateY(-3px) rotate(-3deg);
+  }
+}
+
+.gm-chest {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.gm-reveal.is-chest .gm-reveal-art {
+  height: 58cqh;
+  aspect-ratio: 1;
+  border: 0;
+  box-shadow: none;
+}
+
+.gm-map-node.is-top-hard .gm-map-stars .is-on {
+  color: #c99bff;
+}
+
+.gm-map-node.is-top-insane .gm-map-stars .is-on {
+  color: #ff6b86;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gm-map-chest.is-ready .gm-chest {
+    animation: none;
+  }
+}

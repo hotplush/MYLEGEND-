@@ -1,4 +1,5 @@
 import type {
+  DifficultyLevel,
   BiomeRecord,
   CampaignProgress,
   AchievementId,
@@ -12,7 +13,7 @@ import type {
   SaveDataV2,
   SavedGamepadMap,
 } from '../types/game';
-import { HORDE_BIOMES } from '../data/hordeConfig';
+import { HORDE_BIOMES, HORDE_CHESTS, HORDE_DIFFICULTIES } from '../data/hordeConfig';
 import { ACHIEVEMENT_MAP, evaluateUnlockedAchievements } from '../data/achievements';
 
 const SAVE_STORAGE_KEY = 'grimm_mara_save_v2';
@@ -208,6 +209,7 @@ const emptyRecord = (): BiomeRecord => ({
   stars: [false, false, false],
   bestTimeSec: null,
   bestScore: 0,
+  topDifficulty: null,
 });
 
 function sanitizeRecord(raw: unknown, cleared: boolean): BiomeRecord {
@@ -218,6 +220,10 @@ function sanitizeRecord(raw: unknown, cleared: boolean): BiomeRecord {
     stars: [cleared, cleared && st[1] === true, cleared && st[2] === true],
     bestTimeSec: num(obj.bestTimeSec) || null,
     bestScore: Math.floor(num(obj.bestScore)),
+    // Vitória de antes das dificuldades conta como Normal
+    topDifficulty: cleared
+      ? (HORDE_DIFFICULTIES.find((d) => d.id === obj.topDifficulty)?.id ?? 'normal')
+      : null,
   };
 }
 
@@ -239,7 +245,11 @@ function sanitizeCampaign(raw: unknown): CampaignProgress {
     const v = rawXp[id];
     if (typeof v === 'number' && Number.isFinite(v) && v > 0) xp[id] = Math.floor(v);
   }
-  return { selected: playable ? wanted : 0, cleared, records, xp };
+  const chests =
+    typeof obj.chests === 'number' && Number.isFinite(obj.chests)
+      ? clamp(Math.floor(obj.chests), 0, HORDE_CHESTS.length)
+      : 0;
+  return { selected: playable ? wanted : 0, cleared, records, xp, chests };
 }
 
 function sanitizeUiScale(raw: unknown, fallback: number): number {
@@ -306,7 +316,7 @@ function makeDefaultSave(): SaveDataV2 {
     characterStats: {},
     unlockedPalettes: [...BASE_PALETTES],
     lote03Unlocked: false,
-    campaign: { selected: 0, cleared: HORDE_BIOMES.map(() => false), records: HORDE_BIOMES.map(emptyRecord), xp: {} },
+    campaign: { selected: 0, cleared: HORDE_BIOMES.map(() => false), records: HORDE_BIOMES.map(emptyRecord), xp: {}, chests: 0 },
     preferences: {
       bgmVolume: 0.78,
       sfxVolume: 0.92,
@@ -553,11 +563,19 @@ class VersionedSaveManager {
   /** Guarda a vitória: estrelas somam entre partidas; tempo e score só melhoram. */
   public recordBiomeClear(
     index: number,
-    run: { stars: BiomeRecord['stars']; timeSec: number; score: number }
+    run: {
+      stars: BiomeRecord['stars'];
+      timeSec: number;
+      score: number;
+      difficulty: DifficultyLevel;
+    }
   ): { before: BiomeRecord; after: BiomeRecord } {
     const { campaign } = this.data;
     const before = campaign.records[index];
+    const rank = (d: DifficultyLevel | null) => HORDE_DIFFICULTIES.findIndex((x) => x.id === d);
     const after: BiomeRecord = {
+      topDifficulty:
+        rank(run.difficulty) > rank(before.topDifficulty) ? run.difficulty : before.topDifficulty,
       stars: [
         before.stars[0] || run.stars[0],
         before.stars[1] || run.stars[1],
@@ -576,6 +594,25 @@ class VersionedSaveManager {
     };
     this.persistAndNotify();
     return { before, after };
+  }
+
+  public getTotalStars(): number {
+    return this.data.campaign.records.reduce((sum, r) => sum + r.stars.filter(Boolean).length, 0);
+  }
+
+  /** Há um baú fechado com estrelas suficientes para abrir. */
+  public isChestReady(): boolean {
+    const chest = HORDE_CHESTS[this.data.campaign.chests];
+    return Boolean(chest) && this.getTotalStars() >= chest.stars;
+  }
+
+  /** Abre o próximo baú e devolve o índice da relíquia (-1 se nenhum está pronto). */
+  public openChest(): number {
+    if (!this.isChestReady()) return -1;
+    const { campaign } = this.data;
+    this.data = { ...this.data, campaign: { ...campaign, chests: campaign.chests + 1 } };
+    this.persistAndNotify();
+    return campaign.chests;
   }
 
   public getHordeXp(charId: CharacterId): number {
