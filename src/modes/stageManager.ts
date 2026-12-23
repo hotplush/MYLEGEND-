@@ -22,15 +22,15 @@ export const STAGES: StageConfig[] = [
       {
         spawnInterval: 1.15,
         enemies: [
-          { characterId: 'crab_drone', count: 4, side: 'both' },
-          { characterId: 'neon_crab', count: 1, side: 'right' },
+          { characterId: 'crab_drone', count: 3, side: 'both' },
+          { characterId: 'crab_medium', count: 1, side: 'right' },
         ],
       },
       {
         spawnInterval: 1.15,
         enemies: [
-          { characterId: 'crab_drone', count: 3, side: 'left' },
-          { characterId: 'neon_crab', count: 1, side: 'right', isBoss: true },
+          { characterId: 'crab_drone', count: 2, side: 'left' },
+          { characterId: 'crab_giant', count: 1, side: 'right', isBoss: true },
         ],
       },
     ],
@@ -45,14 +45,14 @@ export const STAGES: StageConfig[] = [
       {
         spawnInterval: 1.2,
         enemies: [
-          { characterId: 'crab_drone', count: 4, side: 'both' },
-          { characterId: 'curupira', count: 1, side: 'right' },
+          { characterId: 'crab_drone', count: 3, side: 'both' },
+          { characterId: 'crab_medium', count: 1, side: 'right' },
         ],
       },
       {
         spawnInterval: 1.08,
         enemies: [
-          { characterId: 'crab_drone', count: 3, side: 'both' },
+          { characterId: 'crab_drone', count: 2, side: 'both' },
           { characterId: 'musg', count: 1, side: 'left' },
           { characterId: 'cuca', count: 1, side: 'right' },
         ],
@@ -76,23 +76,23 @@ export const STAGES: StageConfig[] = [
       {
         spawnInterval: 1.08,
         enemies: [
-          { characterId: 'crab_drone', count: 4, side: 'both' },
-          { characterId: 'neon_crab', count: 2, side: 'both' },
+          { characterId: 'crab_drone', count: 3, side: 'both' },
+          { characterId: 'crab_medium', count: 2, side: 'both' },
         ],
       },
       {
         spawnInterval: 1.0,
         enemies: [
-          { characterId: 'crab_drone', count: 3, side: 'both' },
-          { characterId: 'curupira', count: 1, side: 'left' },
+          { characterId: 'crab_drone', count: 2, side: 'both' },
+          { characterId: 'crab_giant', count: 1, side: 'left' },
           { characterId: 'soul_reaper', count: 1, side: 'right' },
         ],
       },
       {
         spawnInterval: 1.05,
         enemies: [
-          { characterId: 'musg', count: 1, side: 'left' },
-          { characterId: 'obsidian_titan', count: 1, side: 'right', isBoss: true },
+          { characterId: 'crab_medium', count: 1, side: 'left' },
+          { characterId: 'reaper_boss', count: 1, side: 'right', isBoss: true },
         ],
       },
     ],
@@ -108,21 +108,21 @@ export const STAGES: StageConfig[] = [
         spawnInterval: 1.0,
         enemies: [
           { characterId: 'crab_drone', count: 4, side: 'both' },
-          { characterId: 'neon_crab', count: 2, side: 'both' },
+          { characterId: 'crab_medium', count: 2, side: 'both' },
         ],
       },
       {
         spawnInterval: 0.96,
         enemies: [
-          { characterId: 'musg', count: 1, side: 'left' },
-          { characterId: 'curupira', count: 1, side: 'right' },
+          { characterId: 'crab_medium', count: 2, side: 'left' },
+          { characterId: 'crab_giant', count: 1, side: 'right' },
           { characterId: 'crab_drone', count: 3, side: 'both' },
         ],
       },
       {
         spawnInterval: 1.0,
         enemies: [
-          { characterId: 'neon_crab', count: 1, side: 'left', isBoss: true },
+          { characterId: 'crab_giant', count: 1, side: 'left', isBoss: true },
           { characterId: 'musg', count: 1, side: 'right', isBoss: true },
         ],
       },
@@ -138,22 +138,23 @@ export const STAGES: StageConfig[] = [
       {
         spawnInterval: 0.96,
         enemies: [
-          { characterId: 'crab_drone', count: 4, side: 'both' },
+          { characterId: 'crab_drone', count: 3, side: 'both' },
+          { characterId: 'crab_medium', count: 2, side: 'left' },
           { characterId: 'soul_reaper', count: 1, side: 'right' },
-          { characterId: 'neon_crab', count: 1, side: 'left' },
         ],
       },
       {
         spawnInterval: 0.92,
         enemies: [
           { characterId: 'curupira', count: 1, side: 'left' },
-          { characterId: 'soul_reaper', count: 2, side: 'both' },
+          { characterId: 'crab_giant', count: 1, side: 'right' },
+          { characterId: 'cuca', count: 1, side: 'right' },
         ],
       },
       {
         spawnInterval: 0.98,
         enemies: [
-          { characterId: 'crab_drone', count: 2, side: 'both' },
+          { characterId: 'crab_medium', count: 2, side: 'both' },
           { characterId: 'soul_reaper', count: 1, side: 'right', isBoss: true },
         ],
       },
@@ -169,7 +170,7 @@ export const STAGES: StageConfig[] = [
       {
         spawnInterval: 0.92,
         enemies: [
-          { characterId: 'neon_crab', count: 2, side: 'both' },
+          { characterId: 'crab_medium', count: 2, side: 'both' },
           { characterId: 'curupira', count: 1, side: 'left' },
           { characterId: 'musg', count: 1, side: 'right' },
         ],
@@ -178,7 +179,7 @@ export const STAGES: StageConfig[] = [
         spawnInterval: 0.88,
         enemies: [
           { characterId: 'crab_drone', count: 3, side: 'both' },
-          { characterId: 'soul_reaper', count: 2, side: 'both' },
+          { characterId: 'crab_giant', count: 2, side: 'both' },
         ],
       },
       {
@@ -193,30 +194,30 @@ export const STAGES: StageConfig[] = [
   {
     id: 7,
     name: 'FASE 7: CASTELO ARCANO',
-    subtitle: 'TRONO DO TITÃ DE OBSIDIANA',
+    subtitle: 'TRONO DO CEIFADOR ANTIGO',
     arenaTheme: 'gothic_castle',
     clearHealRatio: 0.4,
     waves: [
       {
         spawnInterval: 0.9,
         enemies: [
-          { characterId: 'crab_drone', count: 4, side: 'both' },
-          { characterId: 'curupira', count: 1, side: 'left' },
-          { characterId: 'soul_reaper', count: 1, side: 'right' },
+          { characterId: 'crab_drone', count: 3, side: 'both' },
+          { characterId: 'crab_medium', count: 2, side: 'left' },
+          { characterId: 'crab_giant', count: 1, side: 'right' },
         ],
       },
       {
         spawnInterval: 0.86,
         enemies: [
-          { characterId: 'neon_crab', count: 2, side: 'both' },
-          { characterId: 'soul_reaper', count: 2, side: 'both' },
+          { characterId: 'crab_giant', count: 2, side: 'both' },
+          { characterId: 'soul_reaper', count: 1, side: 'right' },
         ],
       },
       {
         spawnInterval: 0.95,
         enemies: [
-          { characterId: 'soul_reaper', count: 1, side: 'left', isBoss: true },
-          { characterId: 'obsidian_titan', count: 1, side: 'right', isBoss: true },
+          { characterId: 'crab_giant', count: 1, side: 'left', isBoss: true },
+          { characterId: 'reaper_boss', count: 1, side: 'right', isBoss: true },
         ],
       },
     ],
@@ -246,8 +247,8 @@ export const BOSS_RUSH_STAGES: StageConfig[] = [
   },
   {
     id: 2,
-    name: 'DESAFIO II: TEMPESTADE ELÉTRICA',
-    subtitle: 'CAVERNA DE CRISTAIS · CHEFE DE CHOQUE',
+    name: 'DESAFIO II: ENXAME ABISSAL',
+    subtitle: 'CAVERNA DE CRISTAIS · COLOSSO CARANGUEJO',
     arenaTheme: 'crystal_cavern',
     clearHealRatio: 0.25,
     waves: [
@@ -255,7 +256,8 @@ export const BOSS_RUSH_STAGES: StageConfig[] = [
         spawnInterval: 0.9,
         enemies: [
           { characterId: 'crab_drone', count: 2, side: 'left' },
-          { characterId: 'neon_crab', count: 1, side: 'right', isBoss: true },
+          { characterId: 'crab_medium', count: 1, side: 'left' },
+          { characterId: 'crab_giant', count: 1, side: 'right', isBoss: true },
         ],
       },
     ],
@@ -263,7 +265,7 @@ export const BOSS_RUSH_STAGES: StageConfig[] = [
   {
     id: 3,
     name: 'DESAFIO III: ARCANO DA MORTE',
-    subtitle: 'CIDADELA CARMESIM · CEIFADOR SUPREMO',
+    subtitle: 'CIDADELA CARMESIM · CEIFADOR ESPECTRAL',
     arenaTheme: 'crimson_citadel',
     clearHealRatio: 0.25,
     waves: [
@@ -275,14 +277,14 @@ export const BOSS_RUSH_STAGES: StageConfig[] = [
   },
   {
     id: 4,
-    name: 'DESAFIO FINAL: TITÃ DE OBSIDIANA',
-    subtitle: 'CASTELO ARCANO · APOCALIPSE',
+    name: 'DESAFIO FINAL: CEIFADOR ANTIGO',
+    subtitle: 'CASTELO ARCANO · APOCALIPSE ESPECTRAL',
     arenaTheme: 'gothic_castle',
     clearHealRatio: 0.25,
     waves: [
       {
         spawnInterval: 1.0,
-        enemies: [{ characterId: 'obsidian_titan', count: 1, side: 'right', isBoss: true }],
+        enemies: [{ characterId: 'reaper_boss', count: 1, side: 'right', isBoss: true }],
       },
     ],
   },

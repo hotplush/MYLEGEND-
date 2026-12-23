@@ -19,14 +19,15 @@ export const FIGHT_BALANCE_RULES = {
   burstEscapeInvulnFrames: 24, // 0.4s de i-frames ao estourar limite de combo
   comboDamageScale: [1.0, 0.88, 0.74, 0.6, 0.48],
   characterDamageFactor: {
-    lava_knight: 0.96,
     neon_crab: 1.04,
     soul_reaper: 0.98,
     musg: 0.99,
     curupira: 0.99,
     cuca: 0.99,
     crab_drone: 1.35,
-    obsidian_titan: 0.78,
+    crab_medium: 1.12,
+    crab_giant: 0.92,
+    reaper_boss: 0.82,
   } as Record<CharacterId, number>,
   skillClassFactor: {
     attack: 1.0,

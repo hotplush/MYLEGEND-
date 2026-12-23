@@ -13,6 +13,9 @@ import type { CharacterId } from '../types/game';
  */
 export interface FighterMediaSpec {
   tileSrc: string;
+  /** Banner vertical 4:5 HD exibido no centro da Tela de Seleção (Solo e Fight 1×1) */
+  bannerSrc?: string;
+  /** Animação WebP/GIF 16:9 exibida ao vivo na Tela de Confronto (VS) */
   gifSrc?: string;
   naturalFacing: 'right' | 'left';
 }
@@ -20,23 +23,33 @@ export interface FighterMediaSpec {
 export const FIGHTER_MEDIA: Partial<Record<CharacterId, FighterMediaSpec>> = {
   neon_crab: {
     tileSrc: './vs/tile_neon_crab.jpg',
-    gifSrc: './vs/gif_neon_crab.gif',
+    bannerSrc: './ui/banners_select/neon_crab.webp',
+    gifSrc: './vs/vs_neon_crab.webp',
     naturalFacing: 'right',
   },
   soul_reaper: {
     tileSrc: './vs/tile_ceifador_v2.jpg',
+    bannerSrc: './ui/banners_select/ceifador.webp',
     naturalFacing: 'right',
   },
   musg: {
     tileSrc: './vs/tile_caboclo.jpg',
+    bannerSrc: './ui/banners_select/caboclo.webp',
     naturalFacing: 'right',
   },
   curupira: {
     tileSrc: './vs/tile_curupira_v2.jpg',
+    bannerSrc: './ui/banners_select/curupira.webp',
     naturalFacing: 'right',
   },
   cuca: {
     tileSrc: './vs/tile_cuca.jpg',
+    bannerSrc: './ui/banners_select/cuca.webp',
+    naturalFacing: 'right',
+  },
+  reaper_boss: {
+    tileSrc: './sprites/reaper/reaper_portrait.png',
+    bannerSrc: './sprites/reaper/reaper_portrait.png',
     naturalFacing: 'right',
   },
 };

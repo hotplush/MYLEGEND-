@@ -288,14 +288,15 @@ export type AnimationState =
   | 'death';
 
 export type CharacterId =
-  | 'lava_knight'
   | 'neon_crab'
   | 'soul_reaper'
   | 'musg'
   | 'curupira'
   | 'cuca'
   | 'crab_drone'
-  | 'obsidian_titan';
+  | 'crab_medium'
+  | 'crab_giant'
+  | 'reaper_boss';
 
 export type ArenaTheme =
   | 'gothic_castle'
@@ -328,6 +329,8 @@ export interface SpriteSheetSpec {
   loop: boolean;
   /** Quadro exato (0-indexed) em que o ataque/feixe/projétil dispara sua hitbox ou BeamVFX */
   triggerFrame?: number;
+  /** Ajuste fino opcional de escala relativo ao idle (ex: 0.85 se a animação foi desenhada maior) */
+  scaleOverride?: number;
 }
 
 export interface SpecialMoveSpec {

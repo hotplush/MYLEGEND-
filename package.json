@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5173",
     "build": "tsc && vite build",
+    "build:y8": "VITE_BUILD_TARGET=y8 tsc && VITE_BUILD_TARGET=y8 vite build --outDir dist-y8 && python3 scripts/build_y8.py",
     "preview": "vite preview --host 0.0.0.0 --port 4173",
     "cap:sync": "npm run build && npx cap sync android",
     "cap:android": "npx cap open android"

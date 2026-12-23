@@ -19,7 +19,11 @@ if (typeof screen !== 'undefined' && 'orientation' in screen) {
   orientation.lock?.('landscape').catch(() => {});
 }
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+if (
+  'serviceWorker' in navigator &&
+  import.meta.env.PROD &&
+  import.meta.env.VITE_BUILD_TARGET !== 'y8'
+) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./service-worker.js').catch(() => {});
   });

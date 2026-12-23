@@ -43,7 +43,7 @@ export const VsScene: React.FC<VsSceneProps> = ({
   onComplete,
 }) => {
   const isWave = mode === 'horde' || mode === 'boss_rush';
-  const effectiveP2: CharacterId = isWave ? 'obsidian_titan' : p2Id;
+  const effectiveP2: CharacterId = isWave ? 'reaper_boss' : p2Id;
   const specP1 = CHARACTERS_DB[p1Id];
   const specP2 = CHARACTERS_DB[effectiveP2];
 
@@ -53,8 +53,10 @@ export const VsScene: React.FC<VsSceneProps> = ({
   const [p1FallbackToTile, setP1FallbackToTile] = useState(false);
   const [p2FallbackToTile, setP2FallbackToTile] = useState(false);
 
-  const p1Src = !p1FallbackToTile && p1Media?.gifSrc ? p1Media.gifSrc : p1Media?.tileSrc;
-  const p2Src = !p2FallbackToTile && p2Media?.gifSrc ? p2Media.gifSrc : p2Media?.tileSrc;
+  const p1FallbackSrc = p1Media?.bannerSrc ?? p1Media?.tileSrc;
+  const p2FallbackSrc = p2Media?.bannerSrc ?? p2Media?.tileSrc;
+  const p1Src = !p1FallbackToTile && p1Media?.gifSrc ? p1Media.gifSrc : p1FallbackSrc;
+  const p2Src = !p2FallbackToTile && p2Media?.gifSrc ? p2Media.gifSrc : p2FallbackSrc;
 
   const mirrorP1 = shouldMirrorFighterMedia(p1Id, 'left');
   const mirrorP2 = shouldMirrorFighterMedia(effectiveP2, 'right');
@@ -128,7 +130,7 @@ export const VsScene: React.FC<VsSceneProps> = ({
     mode === 'horde'
       ? 'HORDA DE GRIMM MARÃ'
       : mode === 'boss_rush'
-        ? 'GUARDIÕES & TITÃ'
+        ? 'GUARDIÕES & CEIFADOR'
         : mode === 'training'
           ? `BONECO · ${specP2.shortCode}`
           : specP2.name;

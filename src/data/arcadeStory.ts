@@ -39,7 +39,7 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
       { stageNum: 2, opponentId: 'musg', theme: 'enchanted_igapo', title: 'LUTA 2 · IGAPÓ ASSOMBRADO', dialogue: [] },
       { stageNum: 3, opponentId: 'neon_crab', theme: 'crystal_cavern', title: 'LUTA 3 · CAVERNA DE CRISTAIS', dialogue: [] },
       { stageNum: 4, opponentId: 'soul_reaper', theme: 'crimson_citadel', title: 'LUTA 4 · CIDADELA CARMESIM', dialogue: [] },
-      { stageNum: 5, opponentId: 'obsidian_titan', theme: 'gothic_castle', title: 'FINAL · CASTELO ARCANO', dialogue: [] },
+      { stageNum: 5, opponentId: 'reaper_boss', theme: 'gothic_castle', title: 'FINAL · CASTELO ARCANO', dialogue: [] },
     ],
     epilogue: {
       title: 'NEON CRAB · CAMPEÃO',
@@ -57,7 +57,7 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
       { stageNum: 2, opponentId: 'neon_crab', theme: 'gothic_oasis', title: 'LUTA 2 · OÁSIS CREPUSCULAR', dialogue: [] },
       { stageNum: 3, opponentId: 'soul_reaper', theme: 'crystal_cavern', title: 'LUTA 3 · CAVERNA DE CRISTAIS', dialogue: [] },
       { stageNum: 4, opponentId: 'curupira', theme: 'sunset_abyss', title: 'LUTA 4 · ABISMO CREPUSCULAR', dialogue: [] },
-      { stageNum: 5, opponentId: 'obsidian_titan', theme: 'gothic_castle', title: 'FINAL · CASTELO ARCANO', dialogue: [] },
+      { stageNum: 5, opponentId: 'reaper_boss', theme: 'gothic_castle', title: 'FINAL · CASTELO ARCANO', dialogue: [] },
     ],
     epilogue: {
       title: 'CURUPIRA · CAMPEÃO',
@@ -75,7 +75,7 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
       { stageNum: 2, opponentId: 'curupira', theme: 'gothic_jungle', title: 'LUTA 2 · SELVA GÓTICA', dialogue: [] },
       { stageNum: 3, opponentId: 'musg', theme: 'enchanted_igapo', title: 'LUTA 3 · IGAPÓ ASSOMBRADO', dialogue: [] },
       { stageNum: 4, opponentId: 'soul_reaper', theme: 'crimson_citadel', title: 'LUTA 4 · CIDADELA CARMESIM', dialogue: [] },
-      { stageNum: 5, opponentId: 'obsidian_titan', theme: 'gothic_castle', title: 'FINAL · CASTELO ARCANO', dialogue: [] },
+      { stageNum: 5, opponentId: 'reaper_boss', theme: 'gothic_castle', title: 'FINAL · CASTELO ARCANO', dialogue: [] },
     ],
     epilogue: {
       title: 'CEIFADOR ESPECTRAL · CAMPEÃO',
@@ -93,7 +93,7 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
       { stageNum: 2, opponentId: 'curupira', theme: 'gothic_jungle', title: 'LUTA 2 · SELVA GÓTICA', dialogue: [] },
       { stageNum: 3, opponentId: 'soul_reaper', theme: 'sunset_abyss', title: 'LUTA 3 · ABISMO CREPUSCULAR', dialogue: [] },
       { stageNum: 4, opponentId: 'musg', theme: 'enchanted_igapo', title: 'LUTA 4 · IGAPÓ ASSOMBRADO', dialogue: [] },
-      { stageNum: 5, opponentId: 'obsidian_titan', theme: 'gothic_castle', title: 'FINAL · CASTELO ARCANO', dialogue: [] },
+      { stageNum: 5, opponentId: 'reaper_boss', theme: 'gothic_castle', title: 'FINAL · CASTELO ARCANO', dialogue: [] },
     ],
     epilogue: {
       title: "CABOCLO D'ÁGUA · CAMPEÃO",
@@ -111,7 +111,7 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
       { stageNum: 2, opponentId: 'musg', theme: 'enchanted_igapo', title: 'LUTA 2 · IGAPÓ ASSOMBRADO', dialogue: [] },
       { stageNum: 3, opponentId: 'neon_crab', theme: 'crystal_cavern', title: 'LUTA 3 · CAVERNA DE CRISTAIS', dialogue: [] },
       { stageNum: 4, opponentId: 'soul_reaper', theme: 'crimson_citadel', title: 'LUTA 4 · CIDADELA CARMESIM', dialogue: [] },
-      { stageNum: 5, opponentId: 'obsidian_titan', theme: 'gothic_castle', title: 'FINAL · CASTELO ARCANO', dialogue: [] },
+      { stageNum: 5, opponentId: 'reaper_boss', theme: 'gothic_castle', title: 'FINAL · CASTELO ARCANO', dialogue: [] },
     ],
     epilogue: {
       title: 'CUCA · CAMPEÃ',

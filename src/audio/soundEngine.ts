@@ -1134,9 +1134,12 @@ class VisceralSoundEngine {
     this.duckBgm(tier === 3 || overdrive ? 0.2 : 0.45, 0.18, 0.36);
 
     const charFxKey =
-      characterId === 'soul_reaper'
+      characterId === 'soul_reaper' || characterId === 'reaper_boss'
         ? 'fx_scythe'
-        : characterId === 'neon_crab' || characterId === 'crab_drone'
+        : characterId === 'neon_crab' ||
+            characterId === 'crab_drone' ||
+            characterId === 'crab_medium' ||
+            characterId === 'crab_giant'
           ? 'fx_plasma'
           : characterId === 'musg'
             ? 'fx_sludge'

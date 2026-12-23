@@ -11,10 +11,9 @@ import type {
 } from '../types/game';
 import { CHARACTERS_DB, PLAYABLE_CHARACTERS } from '../data/charactersDb';
 import { EXPANSION_PACKS, PALETTE_OPTIONS, getPaletteSpec } from '../data/expansionPacks';
-import { FIGHTER_MEDIA, getFighterActionIcons } from '../data/fighterMedia';
+import { FIGHTER_MEDIA, getFighterActionIcons, shouldMirrorFighterMedia } from '../data/fighterMedia';
 import { inputManager } from '../engine/inputManager';
 import { saveManager } from '../engine/saveManager';
-import { PixelPortrait } from '../components/pixel-ui/PixelPortrait';
 import { soundEngine } from '../audio/soundEngine';
 
 interface SelectSceneProps {
@@ -94,8 +93,7 @@ const FIGHTER_STAGE_BACKGROUNDS: Partial<Record<CharacterId, string>> = {
   musg: './backgrounds/gothic_jungle.jpg',
   curupira: './backgrounds/enchanted_igapo.jpg',
   cuca: './backgrounds/enchanted_igapo.jpg',
-  lava_knight: './backgrounds/sunset_abyss.jpg',
-  obsidian_titan: './backgrounds/crimson_citadel.jpg',
+  reaper_boss: './backgrounds/gothic_castle.jpg',
 };
 
 const DIFFICULTY_LABELS: Array<{ id: DifficultyLevel; label: string }> = [
@@ -478,7 +476,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
     >
       <div className="gm-sel-scrim" aria-hidden="true" />
 
-      <div className="gm-sel-layout">
+      <div className={`gm-sel-layout ${mode === 'fight' ? 'is-fight' : ''}`}>
         {/* ==================== COLUNA ESQUERDA: DOSSIÊ EDITORIAL ==================== */}
         <section className="gm-sel-left" aria-label="Status do Lutador">
           <div className="gm-sel-kicker-row">
@@ -592,90 +590,121 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
           </div>
         </section>
 
-        {/* ==================== COLUNA CENTRAL: ARTE REAL GRANDE DO LUTADOR ==================== */}
+        {/* ==================== COLUNA CENTRAL: BANNER 4:5 HD DO LUTADOR ==================== */}
         <section className="gm-sel-center" aria-label="Prévia do Lutador">
-          {mode === 'fight' ? (
-            <div className="gm-sel-versus-stage">
-              <button
-                type="button"
-                className={`gm-sel-stand ${activeSlotCursor === 'p1' ? 'is-active' : ''}`}
-                onClick={() => {
-                  soundEngine.playUiClick();
-                  setActiveSlotCursor('p1');
-                }}
-              >
-                <span className="gm-sel-stand-tag">1P · {formatTitleCase(palP1.label)}</span>
-                <div className="gm-sel-sprite-box is-duel">
-                  <PixelPortrait
-                    characterId={p1}
-                    palette={p1Palette}
-                    facing={1}
-                    width={176}
-                    height={176}
-                    scale={1.58}
-                    showFloor={false}
-                  />
+          {(() => {
+            const p1BannerSrc =
+              FIGHTER_MEDIA[p1]?.bannerSrc ?? FIGHTER_MEDIA[p1]?.tileSrc ?? specP1.portraitSrc;
+            const p2BannerSrc =
+              FIGHTER_MEDIA[p2]?.bannerSrc ?? FIGHTER_MEDIA[p2]?.tileSrc ?? specP2.portraitSrc;
+            const mirrorP1 = shouldMirrorFighterMedia(p1, 'left');
+            const mirrorP2 = shouldMirrorFighterMedia(p2, 'right');
+
+            if (mode === 'fight') {
+              return (
+                <div className="gm-sel-versus-stage">
+                  <button
+                    type="button"
+                    className={`gm-sel-stand ${activeSlotCursor === 'p1' ? 'is-active' : ''}`}
+                    style={{ '--glow-color': specP1.primaryColor } as React.CSSProperties}
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      setActiveSlotCursor('p1');
+                    }}
+                  >
+                    <span className="gm-sel-stand-tag">1P · {formatTitleCase(palP1.label)}</span>
+                    <div className="gm-sel-banner-card is-duel">
+                      {p1BannerSrc && (
+                        <img
+                          src={p1BannerSrc}
+                          alt={specP1.name}
+                          className={`gm-sel-banner-img ${mirrorP1 ? 'is-mirrored' : ''}`}
+                          style={{ filter: palP1.filterCss }}
+                          draggable={false}
+                        />
+                      )}
+                      <div className="gm-sel-banner-vignette" aria-hidden="true" />
+                      <div className="gm-sel-banner-caption">
+                        <span className="gm-sel-banner-name">{specP1.shortCode}</span>
+                      </div>
+                    </div>
+                    <span
+                      className="gm-sel-floor-glow"
+                      style={{ '--glow-color': specP1.primaryColor } as React.CSSProperties}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  <span className="gm-sel-vs-mark" aria-hidden="true">
+                    VS
+                  </span>
+
+                  <button
+                    type="button"
+                    className={`gm-sel-stand ${activeSlotCursor === 'p2' ? 'is-active' : ''}`}
+                    style={{ '--glow-color': specP2.primaryColor } as React.CSSProperties}
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      setActiveSlotCursor('p2');
+                    }}
+                  >
+                    <span className="gm-sel-stand-tag">
+                      {opponentType === 'p2' ? '2P' : 'CPU'} · {formatTitleCase(palP2.label)}
+                    </span>
+                    <div className="gm-sel-banner-card is-duel">
+                      {p2BannerSrc && (
+                        <img
+                          src={p2BannerSrc}
+                          alt={specP2.name}
+                          className={`gm-sel-banner-img ${mirrorP2 ? 'is-mirrored' : ''}`}
+                          style={{ filter: palP2.filterCss }}
+                          draggable={false}
+                        />
+                      )}
+                      <div className="gm-sel-banner-vignette" aria-hidden="true" />
+                      <div className="gm-sel-banner-caption">
+                        <span className="gm-sel-banner-name">{specP2.shortCode}</span>
+                      </div>
+                    </div>
+                    <span
+                      className="gm-sel-floor-glow"
+                      style={{ '--glow-color': specP2.primaryColor } as React.CSSProperties}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
+              );
+            }
+
+            return (
+              <div className="gm-sel-solo-stage">
+                <div
+                  className="gm-sel-banner-card is-hero"
+                  style={{ '--glow-color': focusSpec.primaryColor } as React.CSSProperties}
+                >
+                  {p1BannerSrc && (
+                    <img
+                      src={p1BannerSrc}
+                      alt={specP1.name}
+                      className={`gm-sel-banner-img ${mirrorP1 ? 'is-mirrored' : ''}`}
+                      style={{ filter: palP1.filterCss }}
+                      draggable={false}
+                    />
+                  )}
+                  <div className="gm-sel-banner-vignette" aria-hidden="true" />
+                  <div className="gm-sel-banner-caption">
+                    <span className="gm-sel-banner-kicker">{formatTitleCase(palP1.label)}</span>
+                    <span className="gm-sel-banner-name">{specP1.shortCode}</span>
+                  </div>
                 </div>
                 <span
-                  className="gm-sel-floor-glow"
-                  style={{ '--glow-color': specP1.primaryColor } as React.CSSProperties}
+                  className="gm-sel-floor-glow is-hero"
+                  style={{ '--glow-color': focusSpec.primaryColor } as React.CSSProperties}
                   aria-hidden="true"
-                />
-              </button>
-
-              <span className="gm-sel-vs-mark" aria-hidden="true">
-                VS
-              </span>
-
-              <button
-                type="button"
-                className={`gm-sel-stand ${activeSlotCursor === 'p2' ? 'is-active' : ''}`}
-                onClick={() => {
-                  soundEngine.playUiClick();
-                  setActiveSlotCursor('p2');
-                }}
-              >
-                <span className="gm-sel-stand-tag">
-                  {opponentType === 'p2' ? '2P' : 'CPU'} · {formatTitleCase(palP2.label)}
-                </span>
-                <div className="gm-sel-sprite-box is-duel">
-                  <PixelPortrait
-                    characterId={p2}
-                    palette={p2Palette}
-                    facing={-1}
-                    width={176}
-                    height={176}
-                    scale={1.58}
-                    showFloor={false}
-                  />
-                </div>
-                <span
-                  className="gm-sel-floor-glow"
-                  style={{ '--glow-color': specP2.primaryColor } as React.CSSProperties}
-                  aria-hidden="true"
-                />
-              </button>
-            </div>
-          ) : (
-            <div className="gm-sel-solo-stage">
-              <div className="gm-sel-sprite-box is-hero">
-                <PixelPortrait
-                  characterId={p1}
-                  palette={p1Palette}
-                  facing={1}
-                  width={256}
-                  height={244}
-                  scale={2.15}
-                  showFloor={false}
                 />
               </div>
-              <span
-                className="gm-sel-floor-glow is-hero"
-                style={{ '--glow-color': focusSpec.primaryColor } as React.CSSProperties}
-                aria-hidden="true"
-              />
-            </div>
-          )}
+            );
+          })()}
         </section>
 
         {/* ==================== COLUNA DIREITA: LOSANGOS & PALETA ==================== */}

@@ -19,13 +19,15 @@ const LEGACY_CONTROLS_KEY = 'esoteric_battle_controls_v1';
 const BASE_PALETTES: PaletteId[] = ['original', 'eclipse', 'solar'];
 const ALL_VALID_PALETTES: PaletteId[] = ['original', 'eclipse', 'solar', 'astral', 'nebula'];
 const VALID_CHARACTER_IDS: CharacterId[] = [
-  'lava_knight',
   'neon_crab',
   'soul_reaper',
   'musg',
   'curupira',
   'cuca',
-  'obsidian_titan',
+  'crab_drone',
+  'crab_medium',
+  'crab_giant',
+  'reaper_boss',
 ];
 
 const VALID_TOUCH_SCALES = new Set(['xs', 'sm', 'md', 'lg', 'xl', 'xxl']);

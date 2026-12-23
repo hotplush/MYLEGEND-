@@ -680,12 +680,86 @@ class SpriteNormalizerPipeline {
         qCtx.imageSmoothingEnabled = smooth;
         if (smooth) qCtx.imageSmoothingQuality = 'high';
         qCtx.drawImage(rawCell, 0, 0, cellW, rowH, 0, 0, tw, th);
+        // Suaviza automaticamente bordas cortadas rente ao teto/laterais da célula (evita "recorte reto de PNG")
+        this.featherClippedVfxEdges(quant);
         out.push(quant);
       }
     }
 
     this.beamVfxCache.set(src, out);
     return out;
+  }
+
+  /**
+   * Detecta cortes retos de PNG nas bordas TOPO, ESQUERDA ou DIREITA de um quadro VFX
+   * (preservando a BASE, onde erupções e raízes encostam no chão) e aplica fade suave
+   * apenas nas bordas realmente cortadas. Quadros limpos não são alterados.
+   */
+  private featherClippedVfxEdges(canvas: HTMLCanvasElement): void {
+    const w = canvas.width;
+    const h = canvas.height;
+    if (w < 24 || h < 24) return;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return;
+
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const d = imgData.data;
+    const probeBand = Math.min(6, Math.floor(Math.min(w, h) * 0.08));
+
+    let topHits = 0;
+    let leftHits = 0;
+    let rightHits = 0;
+
+    for (let x = 0; x < w; x++) {
+      let hasTop = false;
+      for (let y = 0; y < probeBand; y++) {
+        if (d[(y * w + x) * 4 + 3] > 60) {
+          hasTop = true;
+          break;
+        }
+      }
+      if (hasTop) topHits++;
+    }
+
+    for (let y = 0; y < h; y++) {
+      let hasLeft = false;
+      let hasRight = false;
+      for (let x = 0; x < probeBand; x++) {
+        if (d[(y * w + x) * 4 + 3] > 60) hasLeft = true;
+        if (d[(y * w + (w - 1 - x)) * 4 + 3] > 60) hasRight = true;
+      }
+      if (hasLeft) leftHits++;
+      if (hasRight) rightHits++;
+    }
+
+    const fadeTop = topHits >= 14;
+    const fadeLeft = leftHits >= 14;
+    const fadeRight = rightHits >= 14;
+    if (!fadeTop && !fadeLeft && !fadeRight) return;
+
+    const fadePxY = Math.max(12, Math.min(24, Math.round(h * 0.14)));
+    const fadePxX = Math.max(12, Math.min(24, Math.round(w * 0.14)));
+
+    for (let y = 0; y < h; y++) {
+      const topMul = fadeTop && y < fadePxY ? Math.pow(y / fadePxY, 1.55) : 1;
+      for (let x = 0; x < w; x++) {
+        const idx = (y * w + x) * 4 + 3;
+        const a = d[idx];
+        if (a === 0) continue;
+        let mul = topMul;
+        if (fadeLeft && x < fadePxX) {
+          mul *= Math.pow(x / fadePxX, 1.55);
+        }
+        if (fadeRight && x >= w - fadePxX) {
+          mul *= Math.pow((w - 1 - x) / fadePxX, 1.55);
+        }
+        if (mul < 0.999) {
+          d[idx] = Math.round(a * mul);
+        }
+      }
+    }
+
+    ctx.putImageData(imgData, 0, 0);
   }
 
   public getBeamVfx(src: string): HTMLCanvasElement[] | null {
@@ -770,14 +844,17 @@ class SpriteNormalizerPipeline {
       const stSpec = spec.sheets[state];
       const slices = this.sliceSheet(loadedImgs.get(stSpec.src)!, stSpec);
 
-      let scaleMultiplier = idleScale;
+      let scaleMultiplier = idleScale * (stSpec.scaleOverride ?? 1);
       if (state !== 'idle' && state !== 'death') {
-        const medianBodyH = Math.max(1, median(slices.map((s) => s.centralBodyHeight)));
-        const rawScale = effectiveTargetHeight / medianBodyH;
-        // Para lutadores com asas/pré-empacotados V2, mantém escala firme sem encolher o tronco!
-        const minFactor = spec.preserveUniformScale ? 0.88 : 0.52;
-        const maxFactor = spec.preserveUniformScale ? 1.14 : 1.45;
-        scaleMultiplier = Math.max(idleScale * minFactor, Math.min(idleScale * maxFactor, rawScale));
+        if (spec.preserveUniformScale) {
+          // Lutadores V2 pré-empacotados mantêm escala travada ao idle (sem inflar quando agacham/correm!)
+          scaleMultiplier = idleScale * (stSpec.scaleOverride ?? 1);
+        } else {
+          const medianBodyH = Math.max(1, median(slices.map((s) => s.centralBodyHeight)));
+          const rawScale = effectiveTargetHeight / medianBodyH;
+          const clamped = Math.max(idleScale * 0.52, Math.min(idleScale * 1.45, rawScale));
+          scaleMultiplier = clamped * (stSpec.scaleOverride ?? 1);
+        }
       }
 
       let frames: NormalizedFrame[];

@@ -34,7 +34,6 @@ import {
   type PixelShadowSpec,
 } from '../renderer/pixelArenaRenderer';
 import { PixelVfxSystem, type VfxHitPayload } from './vfxSystem';
-import { getOptionalImage } from './energyVfx';
 import { inputManager } from './inputManager';
 import { saveManager } from './saveManager';
 import { BOSS_RUSH_STAGES, HORDE_UPGRADES, STAGES, StageManager } from '../modes/stageManager';
@@ -303,7 +302,6 @@ export class PixelCombatEngine {
 
     this.setupStageHazards(this.getActiveTheme());
     void spriteNormalizer.preloadAll();
-    getOptionalImage('./sprites/curupira/curupira_fog.png');
     this.emitSnapshot();
   }
 
@@ -1664,7 +1662,7 @@ export class PixelCombatEngine {
     actor.vx = actor.facing * (isFinisher ? 92 : 52);
     this.setActorState(actor, 'attack', true);
     soundEngine.playSwing(
-      spec.sizeTier !== 'minion' && actor.characterId === 'lava_knight',
+      spec.sizeTier === 'boss',
       isFinisher,
       this.getSpatialPan(actor.x)
     );
@@ -1758,7 +1756,7 @@ export class PixelCombatEngine {
 
     this.setActorState(actor, move.id, true);
     soundEngine.playSpecial(
-      actor.characterId === 'lava_knight' || actor.characterId === 'obsidian_titan'
+      actor.characterId === 'curupira' || actor.characterId === 'cuca'
         ? 'lava'
         : 'neon',
       (idx + 1) as 1 | 2 | 3,
@@ -2145,7 +2143,7 @@ export class PixelCombatEngine {
         this.footstepTimer -= dt;
         if (this.footstepTimer <= 0) {
           this.footstepTimer = actor.state === 'run' ? 0.21 : 0.34;
-          const isHeavy = CHARACTERS_DB[actor.characterId].sizeTier === 'boss' || actor.characterId === 'lava_knight';
+          const isHeavy = CHARACTERS_DB[actor.characterId].sizeTier === 'boss';
           soundEngine.playFootstep(isHeavy, this.getSpatialPan(actor.x));
         }
       }
@@ -2225,6 +2223,8 @@ export class PixelCombatEngine {
           onHitStatus: rush.onHitStatus,
           paletteFilter: paletteCanvasFilter(actor.palette),
         });
+        this.vfx.spawnBurst(boomX, actor.y - 26, rush.color, rush.secondaryColor, this.lowFxMode ? 8 : 22);
+        this.vfx.spawnDirectionalSparks(boomX, actor.y - 26, actor.facing, rush.color, '#FFFFFF', this.lowFxMode ? 5 : 14);
         this.vfx.spawnGroundDecal(boomX, 'scorch', Math.round(rush.finalExplosionRadius * 0.65), rush.color);
         this.triggerScreenShake(7, 3);
         actor.activeDashRush = null;
@@ -2347,7 +2347,7 @@ export class PixelCombatEngine {
         actor.vy = 0;
         actor.airTechReady = false;
         if (prevY < -6) {
-          const isHeavy = CHARACTERS_DB[actor.characterId].sizeTier === 'boss' || actor.characterId === 'lava_knight';
+          const isHeavy = CHARACTERS_DB[actor.characterId].sizeTier === 'boss';
           soundEngine.playLand(isHeavy, this.getSpatialPan(actor.x));
           if (!this.lowFxMode) {
             this.vfx.spawnDust(actor.x, 0, actor.facing, 'land');
@@ -2466,7 +2466,7 @@ export class PixelCombatEngine {
       return;
     }
 
-    const attackerId: CharacterId = attacker ? attacker.characterId : 'lava_knight';
+    const attackerId: CharacterId = attacker ? attacker.characterId : 'soul_reaper';
     const resolved = FightBalancer.resolveImpact({
       mode: this.isWaveMode() ? 'horde' : 'fight',
       attackerId,
@@ -2647,7 +2647,7 @@ export class PixelCombatEngine {
     );
 
     soundEngine.playHit(
-      attackerId === 'lava_knight' || attackerId === 'obsidian_titan' ? 'lava' : 'neon',
+      attackerId === 'curupira' || attackerId === 'cuca' ? 'lava' : 'neon',
       isHeavy,
       currentCombo,
       isFinisher || isUltimate,
@@ -3115,31 +3115,26 @@ export class PixelCombatEngine {
     const extraLights: AdditiveLightSource[] = [];
     for (const a of allActors) {
       if (a.state === 'death') continue;
-      if (a.characterId === 'lava_knight' || a.characterId === 'obsidian_titan') {
-        extraLights.push({
-          x: a.x,
-          y: a.y - 36,
-          radius: 26,
-          color: '#FF6E0F',
-          intensity: 0.14,
-          floorReflect: false,
-        });
-      } else if (a.characterId === 'soul_reaper') {
+      if (a.characterId === 'soul_reaper' || a.characterId === 'reaper_boss') {
         extraLights.push({
           x: a.x,
           y: a.y - 42,
-          radius: 28,
+          radius: a.characterId === 'reaper_boss' ? 32 : 28,
           color: '#2EE8E8',
-          intensity: 0.13,
+          intensity: a.characterId === 'reaper_boss' ? 0.16 : 0.13,
           floorReflect: false,
         });
-      } else if (a.characterId === 'neon_crab') {
+      } else if (
+        a.characterId === 'neon_crab' ||
+        a.characterId === 'crab_medium' ||
+        a.characterId === 'crab_giant'
+      ) {
         extraLights.push({
           x: a.x,
           y: a.y - 28,
-          radius: 24,
+          radius: a.characterId === 'crab_giant' ? 30 : 24,
           color: '#FF2A9D',
-          intensity: 0.12,
+          intensity: a.characterId === 'crab_giant' ? 0.15 : 0.12,
           floorReflect: false,
         });
       } else if (a.characterId === 'curupira') {
@@ -3229,26 +3224,14 @@ export class PixelCombatEngine {
     if (this.screenSmokeTimer > 0) {
       const smokeProgress = this.screenSmokeTimer / Math.max(0.1, this.screenSmokeMax);
       const smokeAlpha = Math.min(0.62, smokeProgress * 0.78);
-      const fogImg = getOptionalImage('./sprites/curupira/curupira_fog.png');
       ctx.save();
-      if (fogImg && fogImg.complete && fogImg.naturalWidth > 0) {
-        const scrollX = Math.round((this.matchSeconds * 54) % LOGICAL_WIDTH);
-        const swayY = Math.round(Math.sin(this.matchSeconds * 2.2) * 6);
-        ctx.globalAlpha = smokeAlpha * 0.42;
-        ctx.fillStyle = '#071B10';
-        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-        ctx.globalAlpha = smokeAlpha;
-        ctx.drawImage(fogImg, -scrollX, swayY, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-        ctx.drawImage(fogImg, LOGICAL_WIDTH - scrollX, swayY, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-      } else {
-        const grad = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
-        grad.addColorStop(0, '#071B10');
-        grad.addColorStop(0.5, this.screenSmokeColor);
-        grad.addColorStop(1, '#071B10');
-        ctx.globalAlpha = smokeAlpha * 0.45;
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-      }
+      const grad = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
+      grad.addColorStop(0, '#071B10');
+      grad.addColorStop(0.5, this.screenSmokeColor);
+      grad.addColorStop(1, '#071B10');
+      ctx.globalAlpha = smokeAlpha * 0.45;
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
       ctx.restore();
     }
 
