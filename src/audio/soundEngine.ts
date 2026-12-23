@@ -105,6 +105,7 @@ class VisceralSoundEngine {
   private voiceBufferCache = new Map<string, AudioBuffer>();
   private announcerBufferCache = new Map<AnnouncerCue, AudioBuffer>();
   private probedUrls = new Set<string>();
+  private pendingAudio = new Map<string, Promise<AudioBuffer | null>>();
   private externalAssetsBootstrapped = false;
 
   private activeExternalBgm: ActiveExternalBgm | null = null;
@@ -307,7 +308,18 @@ class VisceralSoundEngine {
     return [key];
   }
 
-  private async loadHybridKey(
+  /** Dois pedidos ao mesmo tempo dividem o mesmo carregamento */
+  private loadHybridKey(folder: 'bgm' | 'sfx', key: string): Promise<AudioBuffer | null> {
+    const id = `${folder}/${key}`;
+    let pending = this.pendingAudio.get(id);
+    if (!pending) {
+      pending = this.fetchHybridKey(folder, key).finally(() => this.pendingAudio.delete(id));
+      this.pendingAudio.set(id, pending);
+    }
+    return pending;
+  }
+
+  private async fetchHybridKey(
     folder: 'bgm' | 'sfx',
     key: string
   ): Promise<AudioBuffer | null> {
