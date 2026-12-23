@@ -10,3 +10,4 @@ Este repositório é desenvolvido em conjunto entre o dono do projeto, **Antigra
    - Principal / Android: `npm run build` (CI: `.github/workflows/android-apk.yml`)
    - HTML5 Compacta (Y8 / Portais, alvo < 22 MB): `npm run build:y8` (CI: `.github/workflows/build-html5-y8.yml`)
 5. **Nunca reintroduzir** `lava_knight`, `obsidian_titan`, sprites V1 de `musg/` ou `curupira/`, nem GIFs pesados em `public/vs/` (usar **WebP animado** e banners `4:5` em `public/ui/banners_select/`).
+6. **Lore:** a história oficial está em [`docs/LORE.md`](./docs/LORE.md). Leia antes de escrever história, diálogo, descrição de personagem ou marketing, e não invente fatos fora dela.

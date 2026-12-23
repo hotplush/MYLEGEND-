@@ -5,7 +5,8 @@
 
 - **Última atualização:** `2026-12-23`
 - **Branch ativa de desenvolvimento:** `mylegend-v2`
-- **Último agente a editar:** `Antigravity`
+- **Último agente a editar:** `Claude`
+- **Lore oficial:** [`docs/LORE.md`](./docs/LORE.md) (deuses Tragédia e Comédia, receptáculos, núcleos)
 - **Status das Builds CI (GitHub Actions):**
   - `Build HTML5 Compact (Y8 / Portals)` (`.github/workflows/build-html5-y8.yml`) → **VERDE** · Pacote `grimm-mara-html5-y8.zip`: **15.93 MB**
   - `Android APK Builder (Capacitor)` (`.github/workflows/android-apk.yml`) → **VERDE** · APK: **43.08 MB**
@@ -108,6 +109,8 @@
 
 - **Lançamento Y8:** decidir se o primeiro release da Y8 sai com todos os modos (Fight 1×1, Arcade, Horda, Treino) ou focado primeiro em Fight 1×1 / Arcade sem sistema de fases.
 - **Futuro elenco de inimigos e Chefe Final definitivo:** substituir `reaper_boss` e as variações de Caranguejo quando os novos chefes/mini-inimigos exclusivos forem criados.
+- **Modo história:** adiado pelo dono do projeto. Primeira expansão idealizada: módulo Corpo-Seco (ver `docs/LORE.md`).
+- **Inimigos atuais:** serão todos refeitos com sprites novos.
 - **Cuca extras:** adicionar vozes em `public/audio/voice/cuca_{intro,win,lose}.mp3` e arte de final `public/endings/ending_cuca.jpg`.
 
 ---
