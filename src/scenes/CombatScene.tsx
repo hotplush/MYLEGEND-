@@ -187,6 +187,11 @@ function makeInitialSnapshot(
   };
 }
 
+function formatClock(sec: number): string {
+  const whole = Math.floor(sec);
+  return `${String(Math.floor(whole / 60)).padStart(2, '0')}:${String(whole % 60).padStart(2, '0')}`;
+}
+
 export const CombatScene: React.FC<CombatSceneProps> = ({
   mode,
   opponentType,
@@ -597,6 +602,16 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     onExitToTitle,
   ]);
 
+  // Um toque de som para cada estrela nova, junto com a animação
+  const hordeResult = snapshot.outcome?.horde;
+  const newStarKey = hordeResult?.goals.map((g) => (g.isNew ? '1' : '0')).join('') ?? '';
+  useEffect(() => {
+    const timers = [...newStarKey].flatMap((flag, i) =>
+      flag === '1' ? [window.setTimeout(() => soundEngine.playLootPickup('star'), 450 + i * 350)] : []
+    );
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [newStarKey]);
+
   const launchCombatGuide = () => {
     soundEngine.playUiConfirm();
     setTutorialStepIndex(0);
@@ -834,22 +849,52 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
 
           <div className="gm-outcome-sub">
             {snapshot.outcome.horde && `${snapshot.outcome.horde.biomeLabel} — `}
-            {snapshot.outcome.detail}
+            {snapshot.outcome.horde && !snapshot.outcome.victory
+              ? `Onda ${snapshot.horde.waveIndex + 1}, faltavam ${snapshot.outcome.horde.enemiesLeft}`
+              : snapshot.outcome.detail}
           </div>
 
-          <div className="gm-outcome-rule" aria-hidden="true">
-            <span />
-            <div className="gm-outcome-gem" />
-            <span />
-          </div>
+          {snapshot.outcome.horde ? (
+            <div className="gm-star-row">
+              {snapshot.outcome.horde.goals.map((goal, i) => (
+                <div
+                  key={goal.label}
+                  className={`gm-star-goal ${goal.owned ? 'is-owned' : ''} ${goal.isNew ? 'is-new' : ''}`}
+                  style={{ animationDelay: `${0.35 + i * 0.35}s` }}
+                >
+                  <span className="gm-star-glyph" aria-hidden="true">
+                    ★
+                  </span>
+                  <span className="gm-star-label">{goal.label}</span>
+                  <span className="gm-star-progress tabular-nums">
+                    {goal.isNew ? 'NOVA!' : goal.done || goal.owned ? 'Conquistada' : goal.progress}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="gm-outcome-rule" aria-hidden="true">
+              <span />
+              <div className="gm-outcome-gem" />
+              <span />
+            </div>
+          )}
 
           <div className="gm-outcome-metrics">
             {snapshot.outcome.horde ? (
               <div className="gm-outcome-metric">
                 <span className="gm-outcome-metric-lbl">TEMPO</span>
                 <span className="gm-outcome-metric-val tabular-nums">
-                  {String(Math.floor(snapshot.outcome.horde.timeSec / 60)).padStart(2, '0')}:
-                  {String(Math.floor(snapshot.outcome.horde.timeSec % 60)).padStart(2, '0')}
+                  {formatClock(snapshot.outcome.horde.timeSec)}
+                </span>
+                <span
+                  className={`gm-outcome-best ${snapshot.outcome.horde.newBestTime ? 'is-record' : ''}`}
+                >
+                  {snapshot.outcome.horde.newBestTime
+                    ? 'NOVO RECORDE'
+                    : snapshot.outcome.horde.record.bestTimeSec !== null
+                      ? `melhor ${formatClock(snapshot.outcome.horde.record.bestTimeSec)}`
+                      : 'sem recorde'}
                 </span>
               </div>
             ) : (
@@ -861,6 +906,17 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
             <div className="gm-outcome-metric">
               <span className="gm-outcome-metric-lbl">SCORE</span>
               <span className="gm-outcome-metric-val tabular-nums">{snapshot.outcome.score}</span>
+              {snapshot.outcome.horde && (
+                <span
+                  className={`gm-outcome-best ${snapshot.outcome.horde.newBestScore ? 'is-record' : ''}`}
+                >
+                  {snapshot.outcome.horde.newBestScore
+                    ? 'NOVO RECORDE'
+                    : snapshot.outcome.horde.record.bestScore > 0
+                      ? `melhor ${snapshot.outcome.horde.record.bestScore}`
+                      : 'sem recorde'}
+                </span>
+              )}
             </div>
             {snapshot.mode === 'horde' || snapshot.mode === 'boss_rush' ? (
               <div className="gm-outcome-metric">

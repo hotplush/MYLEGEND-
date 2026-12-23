@@ -813,6 +813,8 @@ export interface HordeBiome {
   /** Lutador liberado (só na Horda) ao concluir o bioma */
   unlocks?: CharacterId;
   enemyHpMult: number;
+  /** Metas das 3 estrelas; a 1ª é sempre concluir a fase */
+  stars: { minHpRatio: number; minCombo: number };
   /** Vazio = bioma ainda não lançado */
   waves: StageConfig['waves'];
 }
@@ -822,6 +824,27 @@ export interface CampaignProgress {
   selected: number;
   /** Biomas já concluídos, na ordem do mapa */
   cleared: boolean[];
+  /** Estrelas e recordes, na ordem do mapa */
+  records: BiomeRecord[];
+}
+
+export interface BiomeRecord {
+  /** [concluir, vida, combo] — meta conquistada não se perde */
+  stars: [boolean, boolean, boolean];
+  bestTimeSec: number | null;
+  bestScore: number;
+}
+
+export interface HordeResult {
+  biomeLabel: string;
+  timeSec: number;
+  maxCombo: number;
+  /** Quantos inimigos faltavam na onda em que o jogador caiu */
+  enemiesLeft: number;
+  goals: Array<{ label: string; done: boolean; owned: boolean; isNew: boolean; progress: string }>;
+  record: BiomeRecord;
+  newBestTime: boolean;
+  newBestScore: boolean;
 }
 
 export type HordeUpgradeId = 'power_surge' | 'swift_flow' | 'vital_heart';
@@ -917,6 +940,6 @@ export interface CombatSnapshot {
     rank: ComboRank;
     score: number;
     /** Só na Horda: detalhes da fase */
-    horde?: { biomeLabel: string; timeSec: number; maxCombo: number };
+    horde?: HordeResult;
   };
 }

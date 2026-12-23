@@ -24,6 +24,12 @@ export const HORDE_RULES = {
   hurtFlashSec: 0.35,
 };
 
+/**
+ * Metas das estrelas (cada uma vale sozinha e fica guardada, mesmo em partidas diferentes):
+ *   1ª concluir as ondas · 2ª terminar com esta vida ou mais · 3ª fazer este combo ou mais
+ */
+const DEFAULT_STARS = { minHpRatio: 0.5, minCombo: 20 };
+
 type Spawn = StageConfig['waves'][number]['enemies'][number];
 const sp = (characterId: CharacterId, count: number, side: Spawn['side'] = 'both'): Spawn => ({
   characterId,
@@ -37,7 +43,7 @@ const soon = (
   subtitle: string,
   theme: ArenaTheme,
   unlocks?: CharacterId
-): HordeBiome => ({ id, name, subtitle, theme, unlocks, enemyHpMult: 1, waves: [] });
+): HordeBiome => ({ id, name, subtitle, theme, unlocks, enemyHpMult: 1, stars: DEFAULT_STARS, waves: [] });
 
 export const HORDE_BIOMES: HordeBiome[] = [
   {
@@ -46,6 +52,7 @@ export const HORDE_BIOMES: HordeBiome[] = [
     subtitle: 'Ruínas antigas e cristais ciano',
     theme: 'gothic_jungle',
     enemyHpMult: 1.25,
+    stars: { minHpRatio: 0.5, minCombo: 20 },
     waves: [
       // Onda 1: aprender a bater em bando
       { spawnInterval: 0.9, enemies: [sp('bucha', 7)] },

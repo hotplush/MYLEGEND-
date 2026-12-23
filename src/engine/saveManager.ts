@@ -1,4 +1,5 @@
 import type {
+  BiomeRecord,
   CampaignProgress,
   AchievementId,
   CharacterId,
@@ -203,6 +204,23 @@ function sanitizeAchievements(raw: unknown): AchievementId[] {
   return Array.from(set);
 }
 
+const emptyRecord = (): BiomeRecord => ({
+  stars: [false, false, false],
+  bestTimeSec: null,
+  bestScore: 0,
+});
+
+function sanitizeRecord(raw: unknown, cleared: boolean): BiomeRecord {
+  const obj = (raw && typeof raw === 'object' ? raw : {}) as Partial<BiomeRecord>;
+  const st: unknown[] = Array.isArray(obj.stars) ? obj.stars : [];
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
+  return {
+    stars: [cleared, cleared && st[1] === true, cleared && st[2] === true],
+    bestTimeSec: num(obj.bestTimeSec) || null,
+    bestScore: Math.floor(num(obj.bestScore)),
+  };
+}
+
 function sanitizeCampaign(raw: unknown): CampaignProgress {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Partial<CampaignProgress>;
   const list: unknown[] = Array.isArray(obj.cleared) ? obj.cleared : [];
@@ -213,7 +231,9 @@ function sanitizeCampaign(raw: unknown): CampaignProgress {
       : 0;
   const playable =
     HORDE_BIOMES[wanted].waves.length > 0 && (wanted === 0 || cleared[wanted - 1]);
-  return { selected: playable ? wanted : 0, cleared };
+  const recs: unknown[] = Array.isArray(obj.records) ? obj.records : [];
+  const records = cleared.map((done, i) => sanitizeRecord(recs[i], done));
+  return { selected: playable ? wanted : 0, cleared, records };
 }
 
 function sanitizeUiScale(raw: unknown, fallback: number): number {
@@ -280,7 +300,7 @@ function makeDefaultSave(): SaveDataV2 {
     characterStats: {},
     unlockedPalettes: [...BASE_PALETTES],
     lote03Unlocked: false,
-    campaign: { selected: 0, cleared: HORDE_BIOMES.map(() => false) },
+    campaign: { selected: 0, cleared: HORDE_BIOMES.map(() => false), records: HORDE_BIOMES.map(emptyRecord) },
     preferences: {
       bgmVolume: 0.78,
       sfxVolume: 0.92,
@@ -524,13 +544,32 @@ class VersionedSaveManager {
     this.persistAndNotify();
   }
 
-  public recordBiomeClear(index: number): { firstClear: boolean } {
-    if (this.data.campaign.cleared[index]) return { firstClear: false };
-    const cleared = [...this.data.campaign.cleared];
-    cleared[index] = true;
-    this.data = { ...this.data, campaign: { ...this.data.campaign, cleared } };
+  /** Guarda a vitória: estrelas somam entre partidas; tempo e score só melhoram. */
+  public recordBiomeClear(
+    index: number,
+    run: { stars: BiomeRecord['stars']; timeSec: number; score: number }
+  ): { before: BiomeRecord; after: BiomeRecord } {
+    const { campaign } = this.data;
+    const before = campaign.records[index];
+    const after: BiomeRecord = {
+      stars: [
+        before.stars[0] || run.stars[0],
+        before.stars[1] || run.stars[1],
+        before.stars[2] || run.stars[2],
+      ],
+      bestTimeSec: before.bestTimeSec === null ? run.timeSec : Math.min(before.bestTimeSec, run.timeSec),
+      bestScore: Math.max(before.bestScore, Math.floor(run.score)),
+    };
+    this.data = {
+      ...this.data,
+      campaign: {
+        ...campaign,
+        cleared: campaign.cleared.map((done, i) => done || i === index),
+        records: campaign.records.map((rec, i) => (i === index ? after : rec)),
+      },
+    };
     this.persistAndNotify();
-    return { firstClear: true };
+    return { before, after };
   }
 
   /** Bioma que libera o lutador na Horda. Enquanto o bioma não for lançado, ninguém fica preso. */

@@ -239,6 +239,8 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
 
   const biomeIdx = saveData.campaign.selected;
   const activeBiome = HORDE_BIOMES[biomeIdx];
+  const biomeRecord = saveData.campaign.records[biomeIdx];
+  const biomeStars = biomeRecord.stars.filter(Boolean).length;
   const biomeLabel = `BIOMA ${String(activeBiome.id).padStart(2, '0')}`;
 
   // Lutador preso por bioma vale só para o jogador na Horda; os outros modos ficam livres
@@ -919,7 +921,13 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
               </span>
             ) : mode === 'horde' ? (
               <span>
-                {activeBiome.subtitle} · {activeBiome.waves.length} ondas
+                <span className="gm-sel-stars" aria-label={`${biomeStars} de 3 estrelas`}>
+                  {'★'.repeat(biomeStars)}
+                  <i>{'★'.repeat(3 - biomeStars)}</i>
+                </span>{' '}
+                {biomeRecord.bestTimeSec === null
+                  ? `${activeBiome.subtitle} · ${activeBiome.waves.length} ondas`
+                  : `melhor tempo ${Math.floor(biomeRecord.bestTimeSec / 60)}min ${String(Math.floor(biomeRecord.bestTimeSec % 60)).padStart(2, '0')}s · score ${biomeRecord.bestScore}`}
               </span>
             ) : (
               <span>

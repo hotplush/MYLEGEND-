@@ -7033,6 +7033,92 @@ button:focus:not(:focus-visible) {
   gap: 3px;
 }
 
+.gm-star-row {
+  display: flex;
+  justify-content: center;
+  gap: clamp(18px, 4.4cqw, 44px);
+  margin: 2px 0 4px;
+}
+
+.gm-star-goal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: clamp(128px, 19cqw, 180px);
+  text-align: center;
+}
+
+.gm-star-glyph {
+  font-size: clamp(40px, 13cqh, 60px);
+  line-height: 0.86;
+  color: #3d3357;
+  text-shadow: 0 2px 6px #000;
+}
+
+.gm-star-goal.is-owned .gm-star-glyph {
+  color: #f6d57e;
+  text-shadow: 0 0 18px rgba(246, 213, 126, 0.55), 0 2px 6px #000;
+}
+
+.gm-star-goal.is-new .gm-star-glyph {
+  animation: gmStarPop 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+  animation-delay: inherit;
+}
+
+@keyframes gmStarPop {
+  from {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.gm-star-label {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: clamp(14px, 1.7cqw, 17px);
+  line-height: 1.15;
+  color: #e6dcfa;
+}
+
+.gm-star-progress,
+.gm-outcome-best {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-size: clamp(13px, 1.5cqw, 15px);
+  color: #b4a5d6;
+}
+
+.gm-star-goal.is-new .gm-star-progress,
+.gm-outcome-best.is-record {
+  font-style: normal;
+  font-weight: 700;
+  color: #f6d57e;
+}
+
+.gm-star-row ~ .gm-outcome-metrics {
+  align-items: flex-start;
+}
+
+.gm-sel-stars {
+  font-style: normal;
+  letter-spacing: 0.1em;
+  color: #f6d57e;
+}
+
+.gm-sel-stars i {
+  font-style: normal;
+  color: #5b4f7a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gm-star-goal.is-new .gm-star-glyph {
+    animation: none;
+  }
+}
+
 .gm-outcome-metric-lbl {
   font-family: 'Cinzel', Georgia, serif;
   font-size: clamp(9.5px, 1.15cqw, 11.5px);

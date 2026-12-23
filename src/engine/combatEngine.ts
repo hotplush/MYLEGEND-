@@ -11,6 +11,8 @@ import type {
   FightRoundPhase,
   FighterActor,
   GameMode,
+  BiomeRecord,
+  HordeResult,
   HordeUpgradeId,
   PaletteId,
   PixelAfterimage,
@@ -170,6 +172,7 @@ export class PixelCombatEngine {
   private readonly biomeIndex: number;
   private hurtFlashTimer = 0;
   private lastP1Hp = 0;
+  private comboGoalShown = false;
 
   private rafId: number | null = null;
   private lastTimestamp = 0;
@@ -980,6 +983,13 @@ export class PixelCombatEngine {
           ? HORDE_RULES.hurtFlashSec
           : Math.max(0, this.hurtFlashTimer - rawDt);
       this.lastP1Hp = this.p1.hp;
+      if (!this.comboGoalShown && this.p1MaxCombo >= HORDE_BIOMES[this.biomeIndex].stars.minCombo) {
+        // Recompensa na hora: avisa a meta batida no meio da luta
+        this.comboGoalShown = true;
+        this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 96, 'META DE COMBO!', '#FFD966');
+        this.vfx.spawnBurst(this.p1.x, this.p1.y - 40, '#FFD966', '#FFFFFF', this.lowFxMode ? 6 : 16);
+        soundEngine.playLootPickup('star');
+      }
     }
     if (this.shakeFrames > 0) this.shakeFrames -= 1;
     if (this.p1ComboTimer > 0) {
@@ -2923,7 +2933,6 @@ export class PixelCombatEngine {
         this.setupStageHazards(nextTheme);
       }
       if (this.config.mode === 'horde') {
-        if (prog.completedAll) saveManager.recordBiomeClear(this.biomeIndex);
         saveManager.recordHordeProgress(
           this.p1Score,
           this.biomeIndex + 1,
@@ -3008,7 +3017,7 @@ export class PixelCombatEngine {
             : `FASE ${this.stageManager.stageIndex + 1}/${this.stageManager.totalStages}`) +
           ` · ${this.stageManager.kills} ABATES` +
           unlockTag,
-        horde: this.hordeOutcomeInfo(),
+        horde: this.hordeOutcomeInfo(false, this.p1Score),
         rank: finalRank,
         score: this.p1Score,
       };
@@ -3046,7 +3055,7 @@ export class PixelCombatEngine {
         detail: isBossRush
           ? `4 CHEFES VENCIDOS EM ${this.matchSeconds.toFixed(1)}s${unlockTag}`
           : `${this.stageManager.currentStage.waves.length} ONDAS VENCIDAS${unlockTag}`,
-        horde: this.hordeOutcomeInfo(),
+        horde: this.hordeOutcomeInfo(true, finalScore),
         rank: finalRank,
         score: finalScore,
       };
@@ -3055,13 +3064,45 @@ export class PixelCombatEngine {
     }
   }
 
-  private hordeOutcomeInfo() {
+  /** Resultado da Horda. Na vitória também grava estrelas e recordes. */
+  private hordeOutcomeInfo(victory: boolean, score: number): HordeResult | undefined {
     if (this.config.mode !== 'horde') return undefined;
     const biome = HORDE_BIOMES[this.biomeIndex];
+    const { minHpRatio, minCombo } = biome.stars;
+    const hpRatio = this.p1.hp / this.p1.maxHp;
+    const timeSec = this.matchSeconds;
+    const done: BiomeRecord['stars'] = [
+      victory,
+      victory && hpRatio >= minHpRatio,
+      victory && this.p1MaxCombo >= minCombo,
+    ];
+    const saved = saveManager.getSave().campaign.records[this.biomeIndex];
+    const { before, after } = victory
+      ? saveManager.recordBiomeClear(this.biomeIndex, { stars: done, timeSec, score })
+      : { before: saved, after: saved };
+    const waves = this.stageManager.currentStage.waves.length;
+    const wavesDone = victory ? waves : this.stageManager.waveIndex;
+    const texts = [
+      [`Vencer as ${waves} ondas`, `${wavesDone} de ${waves}`],
+      [`Terminar com ${Math.round(minHpRatio * 100)}% de vida`, victory ? `${Math.floor(hpRatio * 100)}%` : ''],
+      [`Combo de ${minCombo}`, `${this.p1MaxCombo} de ${minCombo}`],
+    ];
     return {
       biomeLabel: `BIOMA ${String(biome.id).padStart(2, '0')} · ${biome.name}`,
-      timeSec: this.matchSeconds,
+      timeSec,
       maxCombo: this.p1MaxCombo,
+      enemiesLeft:
+        this.enemies.filter((e) => e.state !== 'death').length + this.stageManager.remainingInQueue,
+      goals: texts.map(([label, progress], i) => ({
+        label,
+        progress,
+        done: done[i],
+        owned: after.stars[i],
+        isNew: after.stars[i] && !before.stars[i],
+      })),
+      record: after,
+      newBestTime: victory && before.bestTimeSec !== null && timeSec < before.bestTimeSec,
+      newBestScore: victory && before.bestScore > 0 && score > before.bestScore,
     };
   }
 
