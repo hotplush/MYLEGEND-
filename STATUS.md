@@ -90,6 +90,7 @@
 
 ### 2026-12-23 · Peso dos golpes e limpeza do cenário antigo (Claude)
 - [x] **Só bater não ganha mais** no Difícil e no Insano: `HIT_WEIGHT` em `src/modes/fightBalancer.ts` (repetir a sequência comum perde dano, o rival reage e empurra, escapa de agarrão repetido e bate mais forte). Especial, agarrão, golpe carregado e dash zeram a repetição. Não vale para inimigo comum, Treino nem P2 local.
+- [x] **Normal também endurecido:** a CPU agora defende um pouco e revida, sem esquivar (`AI_SKILLS.normal`).
 - [x] Ceifador do bioma 07 com mais vida e dano (`HORDE_BOSS`); desafiantes do 02 e 05 com mais vida.
 - [x] **Cenário procedural da beta removido** de `pixelArenaRenderer.ts` (−630 linhas): era montado a cada luta por baixo das artes atuais e aparecia no início enquanto a arte carregava. Agora só o cenário da luta é carregado, durante o VS. **Não reintroduzir.**
 - [x] Som: pedidos repetidos da mesma música dividem um só carregamento.

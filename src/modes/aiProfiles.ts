@@ -23,7 +23,7 @@ export interface AiSkill {
 
 /** Defesa da CPU por dificuldade (valores provisórios). Vida e dano ficam em DIFFICULTY_TUNING. */
 export const AI_SKILLS: Record<DifficultyLevel, AiSkill> = {
-  normal: { react: 0, reactPerHit: 0, maxReact: 0, dodgeShare: 0, parry: 0, dodgeShots: 0, counterDelay: 0.3, counterArmor: 0, counterSpecial: 0 },
+  normal: { react: 0.3, reactPerHit: 0.12, maxReact: 0.6, dodgeShare: 0, parry: 0.12, dodgeShots: 0, counterDelay: 0.08, counterArmor: 18, counterSpecial: 0.3 },
   hard: { react: 0.56, reactPerHit: 0.15, maxReact: 0.9, dodgeShare: 0.45, parry: 0.28, dodgeShots: 1, counterDelay: 0.05, counterArmor: 20, counterSpecial: 0.4 },
   insane: { react: 0.72, reactPerHit: 0.15, maxReact: 0.95, dodgeShare: 0.45, parry: 0.4, dodgeShots: 1.4, counterDelay: 0.03, counterArmor: 20, counterSpecial: 0.45 },
 };

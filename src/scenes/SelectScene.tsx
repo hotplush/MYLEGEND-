@@ -99,7 +99,7 @@ const FIGHTER_STAGE_BACKGROUNDS: Partial<Record<CharacterId, string>> = {
 };
 
 const DIFFICULTY_LABELS: Array<{ id: DifficultyLevel; label: string; hint: string }> = [
-  { id: 'normal', label: 'NORMAL', hint: 'não esquiva' },
+  { id: 'normal', label: 'NORMAL', hint: 'defende um pouco' },
   { id: 'hard', label: 'DIFÍCIL', hint: 'esquiva e defende' },
   { id: 'insane', label: 'INSANO', hint: 'lê seus golpes' },
 ];

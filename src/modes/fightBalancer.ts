@@ -60,7 +60,7 @@ export const HIT_WEIGHT: Record<
     duelDamage: number;
   }
 > = {
-  normal: { repeatScale: [1, 0.7, 0.5, 0.4], breakAfter: 5, throwEscapeSec: 2.5, duelDamage: 1.3 },
+  normal: { repeatScale: [1, 0.55, 0.36, 0.26], breakAfter: 3, throwEscapeSec: 3, duelDamage: 1.5 },
   hard: { repeatScale: [1, 0.55, 0.34, 0.24], breakAfter: 3, throwEscapeSec: 4, duelDamage: 1.5 },
   insane: { repeatScale: [1, 0.5, 0.28, 0.18], breakAfter: 3, throwEscapeSec: 5, duelDamage: 1.65 },
 };
