@@ -173,6 +173,10 @@
 
 ---
 
+### Trailer de lançamento (Claude, 2026-12-23)
+- [x] Roteiro cena por cena, storyboard e vídeo de exemplo (43 s) em [`trailer/`](./trailer/ROTEIRO-TRAILER.md). Fora de `public/`: não entra no ZIP dos portais nem no APK.
+- [ ] Versão final do trailer (Antigravity): 1920×1080 a 60 fps em PT e EN, e versão vertical 1080×1920. Não alterar o jogo.
+
 ## 6. Protocolo de Colaboração Multi-Agente (Antigravity + Claude)
 
 1. **Antes de iniciar trabalho:** ler `STATUS.md` + `git log -n 5 --oneline` na branch `mylegend-v2`.
