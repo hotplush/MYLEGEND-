@@ -1,4 +1,6 @@
-# MYLEGEND — 32-Bit Pixel Art Action-RPG (640×360 @ 60 FPS)
+# GRIMM MARÃ (MYLEGEND V2) — 32-Bit Pixel Art Action Fighter (640×360 @ 60 FPS)
+
+> **[VER STATUS E ESCOPO ATUAL DO PROJETO (`STATUS.md`)](./STATUS.md)** — Documento vivo atualizado a cada mudança grande com checklist de assets pendentes, builds HTML5 (Y8) / Android APK e protocolo de colaboração (Antigravity + Claude).
 
 Jogo de ação 2D estilo *League of Stickman* em **32-Bit Pixel Art** travado a **60 FPS reais (Fixed Timestep)** com resolução lógica **640×360 (16:9 letterbox)**, **Modo Horda (Fases & Chefes)** e **Modo Fight (1x1 Equilibrado — CPU ou P2 Local)**.
 
