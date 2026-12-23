@@ -28,6 +28,12 @@ export const FIGHT_BALANCE_RULES = {
     crab_medium: 1.12,
     crab_giant: 0.92,
     reaper_boss: 0.82,
+    bucha: 1.3,
+    corredor: 1.25,
+    guarda_lamina: 1.1,
+    bruto: 0.92,
+    atirador: 1.2,
+    urubu: 1.25,
   } as Record<CharacterId, number>,
   skillClassFactor: {
     attack: 1.0,

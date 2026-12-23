@@ -930,16 +930,17 @@ class SpriteNormalizerPipeline {
     id: CharacterId,
     state: AnimationState,
     frameIndex: number,
-    palette: PaletteId
+    palette: PaletteId,
+    tintFilter?: string
   ): HTMLCanvasElement | null {
     const char = this.normalizedCache.get(id);
     if (!char) return null;
     const sheet = char.sheets[state];
     const frame = sheet.frames[frameIndex % sheet.frames.length];
     if (!frame) return null;
-    if (palette === 'original') return frame.canvas;
+    if (palette === 'original' && !tintFilter) return frame.canvas;
 
-    const key = `${id}:${state}:${frameIndex}:${palette}`;
+    const key = `${id}:${state}:${frameIndex}:${tintFilter ?? palette}`;
     const cached = this.paletteFrameCache.get(key);
     if (cached) {
       // Atualiza recência no cache LRU (Skill mobile-game-engineer)
@@ -948,10 +949,10 @@ class SpriteNormalizerPipeline {
       return cached;
     }
 
-    const palSpec = getPaletteSpec(palette);
+    const filterCss = tintFilter ?? getPaletteSpec(palette).filterCss;
     const [out, ctx] = makePixelCanvas(frame.canvas.width, frame.canvas.height);
     ctx.imageSmoothingEnabled = false;
-    ctx.filter = palSpec.filterCss;
+    ctx.filter = filterCss;
     ctx.drawImage(frame.canvas, 0, 0);
     ctx.filter = 'none';
 

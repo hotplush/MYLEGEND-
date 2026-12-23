@@ -1,4 +1,5 @@
 import type {
+  CampaignProgress,
   AchievementId,
   CharacterId,
   CharacterProgressStats,
@@ -10,6 +11,7 @@ import type {
   SaveDataV2,
   SavedGamepadMap,
 } from '../types/game';
+import { CAMPAIGN_MODULES } from '../modes/stageManager';
 import { ACHIEVEMENT_MAP, evaluateUnlockedAchievements } from '../data/achievements';
 
 const SAVE_STORAGE_KEY = 'grimm_mara_save_v2';
@@ -28,6 +30,12 @@ const VALID_CHARACTER_IDS: CharacterId[] = [
   'crab_medium',
   'crab_giant',
   'reaper_boss',
+  'bucha',
+  'corredor',
+  'guarda_lamina',
+  'bruto',
+  'atirador',
+  'urubu',
 ];
 
 const VALID_TOUCH_SCALES = new Set(['xs', 'sm', 'md', 'lg', 'xl', 'xxl']);
@@ -195,6 +203,24 @@ function sanitizeAchievements(raw: unknown): AchievementId[] {
   return Array.from(set);
 }
 
+export const PHASES_PER_MODULE = 10;
+
+function sanitizeCampaign(raw: unknown): CampaignProgress {
+  const obj = (raw && typeof raw === 'object' ? raw : {}) as Partial<CampaignProgress>;
+  const list: unknown[] = Array.isArray(obj.phases) ? obj.phases : [];
+  const read = (i: number) => {
+    const v = list[i];
+    return typeof v === 'number' && Number.isFinite(v) ? clamp(Math.floor(v), 0, PHASES_PER_MODULE) : 0;
+  };
+  const phases: CampaignProgress['phases'] = [read(0), read(1), read(2), read(3)];
+  const wanted =
+    typeof obj.selected === 'number' && Number.isFinite(obj.selected)
+      ? clamp(Math.floor(obj.selected), 0, 3)
+      : 0;
+  const open = wanted === 0 || phases[wanted - 1] >= PHASES_PER_MODULE;
+  return { selected: open ? wanted : 0, phases };
+}
+
 function sanitizeUiScale(raw: unknown, fallback: number): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
   if (raw <= 0) return 0; // 0 = AUTO
@@ -259,6 +285,7 @@ function makeDefaultSave(): SaveDataV2 {
     characterStats: {},
     unlockedPalettes: [...BASE_PALETTES],
     lote03Unlocked: false,
+    campaign: { selected: 0, phases: [0, 0, 0, 0] },
     preferences: {
       bgmVolume: 0.78,
       sfxVolume: 0.92,
@@ -293,6 +320,7 @@ function reconcileDerivedUnlocks(save: SaveDataV2): SaveDataV2 {
 
   if (
     save.hordeCleared ||
+    save.campaign.phases[1] >= PHASES_PER_MODULE ||
     save.totalFightWins >= 3 ||
     save.arcadeClearedCharacters.length >= 1 ||
     save.bossRushCleared
@@ -394,6 +422,7 @@ function loadValidatedSave(): SaveDataV2 {
           characterStats: sanitizeCharacterStats(parsed.characterStats),
           unlockedPalettes: sanitizePalettes(parsed.unlockedPalettes),
           lote03Unlocked: Boolean(parsed.lote03Unlocked),
+          campaign: sanitizeCampaign(parsed.campaign),
           preferences: sanitizePreferences(parsed.preferences, fallback.preferences),
         };
         return reconcileDerivedUnlocks(hydrated);
@@ -486,6 +515,40 @@ class VersionedSaveManager {
   public isPaletteUnlocked(palette: PaletteId): boolean {
     if (BASE_PALETTES.includes(palette)) return true;
     return this.data.unlockedPalettes.includes(palette);
+  }
+
+  /** Módulo 1 sempre aberto; os demais abrem ao vencer a Fase 10 do anterior. */
+  public isModuleOpen(index: number): boolean {
+    return index === 0 || this.data.campaign.phases[index - 1] >= PHASES_PER_MODULE;
+  }
+
+  public selectModule(index: number): void {
+    if (!CAMPAIGN_MODULES[index] || !this.isModuleOpen(index)) return;
+    this.data = { ...this.data, campaign: { ...this.data.campaign, selected: index } };
+    this.persistAndNotify();
+  }
+
+  /** Salva a fase vencida. Ao fechar o módulo pela 1ª vez já deixa o próximo selecionado. */
+  public recordCampaignPhase(index: number, clearedPhases: number): { firstClear: boolean } {
+    const prev = this.data.campaign.phases[index];
+    if (clearedPhases <= prev) return { firstClear: false };
+    const phases = [...this.data.campaign.phases] as CampaignProgress['phases'];
+    phases[index] = Math.min(PHASES_PER_MODULE, clearedPhases);
+    const firstClear = phases[index] >= PHASES_PER_MODULE;
+    const selected = firstClear ? Math.min(index + 1, CAMPAIGN_MODULES.length - 1) : index;
+    this.data = { ...this.data, campaign: { selected, phases } };
+    this.persistAndNotify();
+    return { firstClear };
+  }
+
+  /** Índice do módulo que libera o lutador, ou -1 se ele já nasce liberado. */
+  public getUnlockModule(charId: CharacterId): number {
+    return CAMPAIGN_MODULES.findIndex((m) => m.unlocks === charId);
+  }
+
+  public isCharacterUnlocked(charId: CharacterId): boolean {
+    const idx = this.getUnlockModule(charId);
+    return idx < 0 || this.data.campaign.phases[idx] >= PHASES_PER_MODULE;
   }
 
   public isLote03Unlocked(): boolean {

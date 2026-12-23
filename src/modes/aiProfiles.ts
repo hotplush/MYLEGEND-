@@ -13,7 +13,7 @@ export interface AiEvalContext {
   onStartThrow: (actor: FighterActor) => void;
   onAirTech: (actor: FighterActor) => void;
   onStartSpecial: (actor: FighterActor, idx: 0 | 1 | 2) => boolean;
-  onSetState: (actor: FighterActor, state: 'idle' | 'walk' | 'run') => void;
+  onSetState: (actor: FighterActor, state: 'idle' | 'walk' | 'run' | 'block') => void;
   onBossPhaseChange: (boss: FighterActor, newPhase: 2 | 3) => void;
 }
 
@@ -92,6 +92,32 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
   const dist = Math.abs(dx);
   const dir: 1 | -1 = dx >= 0 ? 1 : -1;
   actor.facing = dir;
+
+  // Guarda levantada (ex.: Bruto): segura parado até o tempo acabar ou a guarda quebrar
+  if (actor.aiGuardTimer > 0) {
+    actor.aiGuardTimer = actor.isBlocking ? Math.max(0, actor.aiGuardTimer - dt) : 0;
+    if (actor.aiGuardTimer > 0) {
+      actor.vx *= 0.5;
+      if (actor.y === 0) ctx.onSetState(actor, 'block');
+      return;
+    }
+    actor.isBlocking = false;
+    ctx.onSetState(actor, 'idle');
+  }
+
+  // Voador: paira a meia distância e mergulha; nunca agarra nem usa dash de chão
+  if (spec.isFlying) {
+    ctx.onSetState(actor, 'walk');
+    if (dist > 118) actor.vx = dir * spec.runSpeed;
+    else if (dist < 64) actor.vx = -dir * spec.walkSpeed;
+    else actor.vx *= 0.86;
+    actor.aiDecisionTimer -= dt;
+    if (actor.aiDecisionTimer <= 0 && actor.y < -55 && dist <= 124) {
+      actor.aiDecisionTimer = (1.3 + Math.random() * 0.9) * thinkScale;
+      ctx.onStartAttack(actor);
+    }
+    return;
+  }
 
   const specialsLockedInHorde = isHordeMode && !actor.isBoss && !actor.canUseSpecialsInHorde;
 
@@ -173,6 +199,17 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
           : 0.34 + Math.random() * 0.22) *
     thinkScale *
     phaseScale;
+
+  // Inimigos com guarda reagem a golpes próximos (contra-jogo: insistir até quebrar, agarrar ou golpe carregado)
+  if (spec.aiGuard && actor.y === 0 && dist <= 120 && actor.guardGauge >= actor.guardMax * 0.5) {
+    const underAttack = target.state === 'attack' || target.state === 'heavy' || incomingThreat;
+    if (underAttack && Math.random() < spec.aiGuard.chance) {
+      actor.isBlocking = true;
+      actor.aiGuardTimer = spec.aiGuard.duration;
+      ctx.onSetState(actor, 'block');
+      return;
+    }
+  }
 
   // 2. PUNIÇÃO DE AGARRÃO (THROW) CONTRA JOGADORES EXCESSIVAMENTE DEFENSIVOS!
   if (dist <= 54 && actor.y === 0 && target.y === 0 && actor.throwCooldown <= 0) {

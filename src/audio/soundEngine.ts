@@ -1149,6 +1149,10 @@ class VisceralSoundEngine {
                 ? tier === 1
                   ? 'fx_curupira'
                   : 'fx_sludge'
+                : characterId === 'corredor' || characterId === 'atirador'
+                  ? 'fx_curupira'
+                  : characterId === 'bruto'
+                    ? 'fx_lava'
                 : style === 'lava'
                   ? 'fx_lava'
                   : 'fx_plasma';

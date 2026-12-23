@@ -38,7 +38,7 @@ export type PaletteId = 'original' | 'eclipse' | 'solar' | 'astral' | 'nebula';
 
 export type ComboRank = 'D' | 'C' | 'B' | 'A' | 'S' | 'SS';
 
-export type AiProfileId = 'rushdown' | 'zoner' | 'bruiser' | 'boss_multiphase';
+export type AiProfileId = 'rushdown' | 'zoner' | 'bruiser' | 'boss_multiphase' | 'flyer';
 
 export type StatusEffectType = 'burn' | 'slow' | 'stun' | 'superArmor' | 'lifesteal' | 'poison';
 
@@ -62,6 +62,7 @@ export type SkillModule =
       trajectory: 'straight' | 'arc' | 'homing';
       speed: number;
       piercing?: boolean;
+      reflectable?: boolean;
       count?: number;
       bilateral?: boolean;
       explosiveRadius?: number;
@@ -78,6 +79,7 @@ export type SkillModule =
       duration: number;
       hitInterval: number;
       range: number;
+      /** 0 = investida simples, sem explosão no fim */
       finalExplosionRadius: number;
       vfxSrc?: string;
       vfxCols?: number;
@@ -182,6 +184,8 @@ export interface ExpansionPackSpec {
   crestSrc?: string;
   maxSlots: number;
   characterIds: CharacterId[];
+  /** Nomes anunciados: ocupam slots bloqueados depois dos lutadores já lançados */
+  upcoming?: string[];
   unlockRequirement?: ExpansionPackUnlockSpec;
 }
 
@@ -267,6 +271,7 @@ export interface SaveDataV2 {
   characterStats: Record<string, CharacterProgressStats>;
   unlockedPalettes: PaletteId[];
   lote03Unlocked: boolean;
+  campaign: CampaignProgress;
   preferences: PlayerPreferences;
 }
 
@@ -296,7 +301,13 @@ export type CharacterId =
   | 'crab_drone'
   | 'crab_medium'
   | 'crab_giant'
-  | 'reaper_boss';
+  | 'reaper_boss'
+  | 'bucha'
+  | 'corredor'
+  | 'guarda_lamina'
+  | 'bruto'
+  | 'atirador'
+  | 'urubu';
 
 export type ArenaTheme =
   | 'gothic_castle'
@@ -329,6 +340,8 @@ export interface SpriteSheetSpec {
   loop: boolean;
   /** Quadro exato (0-indexed) em que o ataque/feixe/projétil dispara sua hitbox ou BeamVFX */
   triggerFrame?: number;
+  /** Aviso do golpe (só inimigos): congela no quadro `frameIndex` (0-indexed) por `holdMs` brilhando em `flashColor` */
+  telegraph?: { frameIndex: number; holdMs: number; flashColor: string };
   /** Ajuste fino opcional de escala relativo ao idle (ex: 0.85 se a animação foi desenhada maior) */
   scaleOverride?: number;
 }
@@ -404,6 +417,14 @@ export interface CharacterSpec {
   winQuote: string;
   loseQuote: string;
   isBoss: boolean;
+  /** Voa: sem gravidade nem âncora de chão, ataca em mergulho (perfil de IA `flyer`) */
+  isFlying?: boolean;
+  /** Congelamento mínimo (ms) do impacto quando este inimigo é atingido */
+  hitstopMs?: number;
+  /** Filtro de cor por módulo do jogo (1 Mata, 2 Águas, 3 Bruxa, 4 Juízo Final) */
+  moduleTints?: Partial<Record<1 | 2 | 3 | 4, string>>;
+  /** Inimigo que levanta a guarda quando atacado. Exige ficha `block` de 4 quadros: 0-1 guarda, 2-3 guarda quebrada. */
+  aiGuard?: { chance: number; duration: number; guardMax: number };
   canUseSpecialsInHorde: boolean;
   allowedHordeSpecials: Array<'special1' | 'special2' | 'special3'>;
   sheets: Record<AnimationState, SpriteSheetSpec>;
@@ -511,6 +532,8 @@ export interface PixelProjectile {
   maxLife: number;
   piercing: boolean;
   hitUids: Set<string>;
+  /** Parry devolve o projétil para quem atirou */
+  reflectable?: boolean;
   /** Filtro CSS da paleta do lutador aplicado a sprites de VFX. */
   paletteFilter?: string;
 }
@@ -660,6 +683,14 @@ export interface FighterActor {
   allowedHordeSpecials: Array<'special1' | 'special2' | 'special3'>;
   aiProfile: AiProfileId;
   bossPhase: 1 | 2 | 3;
+  /** Tempo restante (s) da guarda levantada pela IA */
+  aiGuardTimer: number;
+  /** Tempo (s) já segurado no quadro de aviso do golpe atual */
+  telegraphHeld: number;
+  /** Filtro CSS de cor do módulo (inimigos da Horda) */
+  tintFilter?: string;
+  /** Escala visual (mini-chefes) */
+  drawScale: number;
   isSummon?: boolean;
   summonLife?: number;
   isTrainingDummy?: boolean;
@@ -756,6 +787,8 @@ export interface StageWaveConfig {
     count: number;
     side: 'left' | 'right' | 'both';
     isBoss?: boolean;
+    /** Mini-chefe: 1,2x maior e 1,5x mais vida */
+    elite?: boolean;
   }>;
   spawnInterval: number;
 }
@@ -767,6 +800,28 @@ export interface StageConfig {
   arenaTheme: ArenaTheme;
   waves: StageWaveConfig[];
   clearHealRatio: number;
+  /** Multiplicador de vida dos inimigos comuns da fase */
+  enemyHpMult?: number;
+  /** Abre a escolha de bênção ao vencer a fase */
+  offersUpgrade?: boolean;
+}
+
+export interface CampaignModule {
+  id: 1 | 2 | 3 | 4;
+  name: string;
+  /** Lutador do quarteto liberado ao vencer a Fase 10 (ausente = libera só o extra) */
+  unlocks?: CharacterId;
+  rewardLabel: string;
+  bossId: CharacterId;
+  bossLabel: string;
+  phases: StageConfig[];
+}
+
+export interface CampaignProgress {
+  /** Índice (0-3) do módulo escolhido na seleção */
+  selected: number;
+  /** Fases já vencidas (0-10) em cada módulo */
+  phases: [number, number, number, number];
 }
 
 export type HordeUpgradeId = 'power_surge' | 'swift_flow' | 'vital_heart';

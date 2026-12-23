@@ -10,6 +10,7 @@ import type {
   SaveDataV2,
 } from '../types/game';
 import { CHARACTERS_DB, PLAYABLE_CHARACTERS } from '../data/charactersDb';
+import { CAMPAIGN_MODULES } from '../modes/stageManager';
 import { EXPANSION_PACKS, PALETTE_OPTIONS, getPaletteSpec } from '../data/expansionPacks';
 import { FIGHTER_MEDIA, getFighterActionIcons, shouldMirrorFighterMedia } from '../data/fighterMedia';
 import { inputManager } from '../engine/inputManager';
@@ -143,6 +144,7 @@ interface RosterDiamondSlot {
   packTitle: string;
   packAccent: string;
   visualDna: string;
+  upcomingName?: string;
 }
 
 /**
@@ -175,8 +177,11 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
   onStart,
 }) => {
   const [saveData, setSaveData] = useState<SaveDataV2>(() => saveManager.getSave());
-  const [p1, setP1] = useState<CharacterId>(() => ensurePlayable(initialP1, 'soul_reaper'));
-  const [p2, setP2] = useState<CharacterId>(() => ensurePlayable(initialP2, 'curupira'));
+  const [p1, setP1] = useState<CharacterId>(() => {
+    const id = ensurePlayable(initialP1, 'curupira');
+    return saveManager.isCharacterUnlocked(id) ? id : 'curupira';
+  });
+  const [p2, setP2] = useState<CharacterId>(() => ensurePlayable(initialP2, 'cuca'));
   const [p1Palette, setP1Palette] = useState<PaletteId>(() =>
     saveManager.isPaletteUnlocked(initialP1Palette) ? initialP1Palette : 'original'
   );
@@ -232,7 +237,34 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
     ? arenaEntry.bgPreview
     : (FIGHTER_STAGE_BACKGROUNDS[focusCharId] ?? './backgrounds/gothic_castle.jpg');
 
+  const moduleIdx = saveData.campaign.selected;
+  const activeModule = CAMPAIGN_MODULES[moduleIdx];
+  const moduleCleared = saveData.campaign.phases[moduleIdx];
+
+  // O jogador só usa lutadores liberados; o adversário do 1x1 pode ser qualquer um
+  const pickPool = PLAYABLE_CHARACTERS.filter(
+    (c) => focusIsP2 || saveManager.isCharacterUnlocked(c.id)
+  );
+
+  const handleCycleModule = () => {
+    soundEngine.playUiClick();
+    let next = (moduleIdx + 1) % CAMPAIGN_MODULES.length;
+    if (!saveManager.isModuleOpen(next)) next = 0;
+    if (next === moduleIdx) {
+      setStatusNotice(`Vença a Fase 10 para abrir o Módulo ${moduleIdx + 2}`);
+      return;
+    }
+    saveManager.selectModule(next);
+    setStatusNotice(null);
+  };
+
   const handlePickCharacter = (charId: CharacterId, packTitle: string) => {
+    if (!pickPool.some((c) => c.id === charId)) {
+      soundEngine.playUiClick();
+      const mod = CAMPAIGN_MODULES[saveManager.getUnlockModule(charId)];
+      setStatusNotice(`${CHARACTERS_DB[charId].shortCode} · vença o Módulo ${mod.id} da Horda`);
+      return;
+    }
     soundEngine.playModeSwitch();
     const picked = CHARACTERS_DB[charId];
     if (mode === 'fight' && activeSlotCursor === 'p2') {
@@ -245,10 +277,10 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
   };
 
   const handleRandomPick = () => {
-    if (PLAYABLE_CHARACTERS.length === 0) return;
+    if (pickPool.length === 0) return;
     soundEngine.playModeSwitch();
-    const choices = PLAYABLE_CHARACTERS.filter((c) => c.id !== focusCharId);
-    const pool = choices.length > 0 ? choices : PLAYABLE_CHARACTERS;
+    const choices = pickPool.filter((c) => c.id !== focusCharId);
+    const pool = choices.length > 0 ? choices : pickPool;
     const picked = pool[Math.floor(Math.random() * pool.length)];
     if (focusIsP2) {
       setP2(picked.id);
@@ -259,18 +291,24 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
     }
   };
 
-  const handleLockedSlotClick = (packCode: string, packTitle: string, visualDna: string) => {
+  const handleLockedSlotClick = (
+    packCode: string,
+    packTitle: string,
+    visualDna: string,
+    upcomingName?: string
+  ) => {
     soundEngine.playUiClick();
-    setStatusNotice(`${packCode} · ${packTitle} — ${visualDna}`);
+    setStatusNotice(
+      upcomingName
+        ? `${upcomingName} · EM BREVE — ${packTitle}`
+        : `${packCode} · ${packTitle} — ${visualDna}`
+    );
   };
 
   useEffect(() => {
     const stepFighter = (delta: number) => {
-      const idx = PLAYABLE_CHARACTERS.findIndex((c) => c.id === focusCharId);
-      const next =
-        PLAYABLE_CHARACTERS[
-          (idx + delta + PLAYABLE_CHARACTERS.length) % PLAYABLE_CHARACTERS.length
-        ];
+      const idx = pickPool.findIndex((c) => c.id === focusCharId);
+      const next = pickPool[(idx + delta + pickPool.length) % pickPool.length];
       if (next) {
         soundEngine.playModeSwitch();
         if (focusIsP2) setP2(next.id);
@@ -370,6 +408,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
     focusCharId,
     focusIsP2,
     activePackTab,
+    pickPool.length,
     onBack,
     onStart,
   ]);
@@ -426,13 +465,21 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
       }
     }
     // Completa a fileira inferior com as prévias bloqueadas dos lotes futuros (até 7 na vista compacta ou 18 conforme cresce)
-    const targetSlots = Math.max(7, visibleSlots.length + EXPANSION_PACKS.length);
+    const targetSlots = Math.max(
+      7,
+      visibleSlots.length +
+        EXPANSION_PACKS.reduce((sum, pack) => sum + (pack.upcoming?.length ?? 1), 0)
+    );
     const cappedTarget = Math.min(18, targetSlots);
+    const lockQueue = EXPANSION_PACKS.flatMap((pack) =>
+      (pack.upcoming ?? [undefined]).map((upcomingName) => ({ pack, upcomingName }))
+    );
     let lockIdx = 0;
     while (visibleSlots.length < cappedTarget) {
-      const pack = EXPANSION_PACKS[lockIdx % EXPANSION_PACKS.length];
+      const { pack, upcomingName } = lockQueue[lockIdx % lockQueue.length];
       visibleSlots.push({
         key: `all-lock-${lockIdx}`,
+        upcomingName,
         packCode: pack.code,
         packShortNum: formatPackShortCode(pack.code),
         packTitle: pack.title,
@@ -449,6 +496,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
       const charId = selectedPack.characterIds[i];
       visibleSlots.push({
         key: `${selectedPack.id}-slot-${i}`,
+        upcomingName: selectedPack.upcoming?.[i - selectedPack.characterIds.length],
         charId,
         packCode: selectedPack.code,
         packShortNum: formatPackShortCode(selectedPack.code),
@@ -464,7 +512,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
 
   const modeHeaderLabel =
     mode === 'horde'
-      ? 'MODO HORDA · 7 BIOMAS'
+      ? `MÓDULO ${activeModule.id} · ${activeModule.name}`
       : mode === 'arcade'
         ? 'MODO ARCADE · 5 LUTAS'
         : mode === 'boss_rush'
@@ -770,10 +818,15 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                           key={slot.key}
                           type="button"
                           className="gm-sel-diamond is-locked"
-                          aria-label={`Bloqueado, ${slot.packCode}`}
+                          aria-label={`Bloqueado, ${slot.upcomingName ?? slot.packCode}`}
                           title={`${slot.packCode} · ${slot.packTitle} — ${slot.visualDna}`}
                           onClick={() =>
-                            handleLockedSlotClick(slot.packCode, slot.packTitle, slot.visualDna)
+                            handleLockedSlotClick(
+                              slot.packCode,
+                              slot.packTitle,
+                              slot.visualDna,
+                              slot.upcomingName
+                            )
                           }
                         >
                           <span className="gm-sel-diamond-inner">
@@ -784,6 +837,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                     }
 
                     const charSpec = CHARACTERS_DB[slot.charId];
+                    const isOpen = pickPool.some((c) => c.id === slot.charId);
                     const isP1Selected = p1 === slot.charId;
                     const isP2Selected = mode === 'fight' && p2 === slot.charId;
                     const isFocusSelected = focusCharId === slot.charId;
@@ -801,11 +855,13 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                         type="button"
                         role="option"
                         aria-selected={isFocusSelected}
-                        aria-label={`${charSpec.name}${isFocusSelected ? ', selecionado' : ''}`}
+                        aria-label={`${charSpec.name}${isFocusSelected ? ', selecionado' : ''}${
+                          isOpen ? '' : ', bloqueado'
+                        }`}
                         title={charSpec.name}
                         className={`gm-sel-diamond is-open ${
                           isFocusSelected ? 'is-selected' : ''
-                        } ${isP1Selected ? 'is-p1' : ''} ${isP2Selected ? 'is-p2' : ''}`}
+                        } ${isOpen ? '' : 'is-sealed'} ${isP1Selected ? 'is-p1' : ''} ${isP2Selected ? 'is-p2' : ''}`}
                         style={{ '--fighter-accent': charSpec.primaryColor } as React.CSSProperties}
                         onClick={() => handlePickCharacter(slot.charId!, slot.packTitle)}
                       >
@@ -823,6 +879,11 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                             </span>
                           )}
                         </span>
+                        {!isOpen && (
+                          <span className="gm-sel-diamond-seal" aria-hidden="true">
+                            M{CAMPAIGN_MODULES[saveManager.getUnlockModule(slot.charId)].id}
+                          </span>
+                        )}
                         {mode === 'fight' && (isP1Selected || isP2Selected) && (
                           <span className="gm-sel-diamond-badge">
                             {isP1Selected && isP2Selected
@@ -850,6 +911,10 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                 {saveData.lote03Unlocked
                   ? 'Lote 03 desbloqueado · Paletas astrais liberadas'
                   : `Lote 03 · ${Math.min(3, saveData.totalFightWins)}/3 vitórias 1x1 ou Horda`}
+              </span>
+            ) : mode === 'horde' ? (
+              <span>
+                Chefe {activeModule.bossLabel} · libera {activeModule.rewardLabel}
               </span>
             ) : (
               <span>
@@ -936,6 +1001,21 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
             >
               DIFICULDADE · {diffLabel}
             </button>
+
+            {mode === 'horde' && (
+              <button
+                type="button"
+                className="gm-sel-subtle-btn is-gold"
+                onClick={handleCycleModule}
+                title="Trocar módulo da campanha"
+              >
+                MÓDULO {activeModule.id} ·{' '}
+                {moduleCleared >= activeModule.phases.length
+                  ? 'CONCLUÍDO'
+                  : `FASE ${moduleCleared + 1}/${activeModule.phases.length}`}{' '}
+                ↻
+              </button>
+            )}
 
             {canPickArena && (
               <button

@@ -36,7 +36,7 @@ import {
 import { PixelVfxSystem, type VfxHitPayload } from './vfxSystem';
 import { inputManager } from './inputManager';
 import { saveManager } from './saveManager';
-import { BOSS_RUSH_STAGES, HORDE_UPGRADES, STAGES, StageManager } from '../modes/stageManager';
+import { BOSS_RUSH_STAGES, CAMPAIGN_MODULES, HORDE_UPGRADES, StageManager } from '../modes/stageManager';
 import { FIGHT_BALANCE_RULES, FightBalancer } from '../modes/fightBalancer';
 import { evaluateModularAI } from '../modes/aiProfiles';
 import { soundEngine } from '../audio/soundEngine';
@@ -45,6 +45,18 @@ export const FIXED_STEP_MS = 1000 / 60;
 const FIXED_DT = 1 / 60;
 const MAX_DELTA_MS = 100;
 const GRAVITY = 820;
+/** Altura de voo dos inimigos aéreos: acima do soco do chão, ao alcance do ataque no pulo */
+const FLY_HEIGHT = -84;
+/** Módulo do jogo ao qual cada cenário pertence (define a cor dos inimigos) */
+const MODULE_BY_THEME: Record<ArenaTheme, 1 | 2 | 3 | 4> = {
+  enchanted_igapo: 1,
+  gothic_jungle: 1,
+  gothic_oasis: 2,
+  crystal_cavern: 2,
+  crimson_citadel: 3,
+  gothic_castle: 3,
+  sunset_abyss: 4,
+};
 const ARENA_HALF_WIDTH = 440;
 const WALK_TO_RUN_THRESHOLD = 0.22;
 
@@ -154,6 +166,8 @@ export class PixelCombatEngine {
   private arena = new PixelArenaRenderer();
   private vfx = new PixelVfxSystem();
   private stageManager: StageManager;
+  private readonly moduleIndex: number;
+  private moduleFirstClear = false;
 
   private rafId: number | null = null;
   private lastTimestamp = 0;
@@ -262,10 +276,15 @@ export class PixelCombatEngine {
     this.vignetteCanvas = this.buildVignetteCanvas();
 
     this.config = config;
-    this.stageManager = new StageManager(
-      config.mode === 'boss_rush' ? BOSS_RUSH_STAGES : STAGES,
+    // Campanha: continua da primeira fase não vencida (módulo já concluído recomeça da Fase 1)
+    const campaign = saveManager.getSave().campaign;
+    this.moduleIndex = campaign.selected;
+    const cleared = campaign.phases[this.moduleIndex];
+    const modulePhases = CAMPAIGN_MODULES[this.moduleIndex].phases;
+    this.stageManager =
       config.mode === 'boss_rush'
-    );
+        ? new StageManager(BOSS_RUSH_STAGES, true)
+        : new StageManager(modulePhases, false, cleared >= modulePhases.length ? 0 : cleared);
 
     this.p1 = this.createActor(
       'p1',
@@ -297,7 +316,7 @@ export class PixelCombatEngine {
       dummy.dummyRegenTimer = 0;
       this.enemies.push(dummy);
     } else {
-      this.stageManager.loadStage(0, 0);
+      this.stageManager.loadStage(this.stageManager.stageIndex, 0);
     }
 
     this.setupStageHazards(this.getActiveTheme());
@@ -360,6 +379,13 @@ export class PixelCombatEngine {
       allowedHordeSpecials: [...spec.allowedHordeSpecials],
       aiProfile: spec.aiProfile ?? (isBoss || spec.isBoss ? 'boss_multiphase' : 'rushdown'),
       bossPhase: 1,
+      aiGuardTimer: 0,
+      telegraphHeld: 0,
+      drawScale: 1,
+      tintFilter:
+        team === 'p2' && this.isWaveMode()
+          ? spec.moduleTints?.[MODULE_BY_THEME[this.getActiveTheme()]]
+          : undefined,
       x,
       y: 0,
       vx: 0,
@@ -392,8 +418,8 @@ export class PixelCombatEngine {
       parryCounterFrames: 0,
       blockCooldown: 0,
       consecutiveBlockTime: 0,
-      guardGauge: GUARD_MAX,
-      guardMax: GUARD_MAX,
+      guardGauge: spec.aiGuard && team === 'p2' ? spec.aiGuard.guardMax : GUARD_MAX,
+      guardMax: spec.aiGuard && team === 'p2' ? spec.aiGuard.guardMax : GUARD_MAX,
       guardCrushFrames: 0,
       guardRegenDelay: 0,
       throwStartupFrames: 0,
@@ -688,6 +714,7 @@ export class PixelCombatEngine {
     actor.frameIndex = 0;
     actor.frameTimer = 0;
     actor.stateTriggerFired = false;
+    actor.telegraphHeld = 0;
   }
 
   private applyStatus(
@@ -1208,7 +1235,7 @@ export class PixelCombatEngine {
         this.vfx.spawnBurst(boss.x, boss.y - 36, '#FF3D00', '#FFD166', 24);
         this.bossIntroTimer = 1.1;
         this.bossIntroTitle =
-          newPhase === 2 ? '⚠ FASE 2 · FÚRIA VULCÂNICA!' : '⚠ FASE 3 · COLAPSO OBSIDIANA!';
+          newPhase === 2 ? '⚠ FÚRIA DO CHEFE!' : '⚠ ÚLTIMO FÔLEGO!';
         soundEngine.playBossPhase();
       },
     });
@@ -1296,11 +1323,14 @@ export class PixelCombatEngine {
     }
 
     // 2. AGARRÃO CONECTADO! Ignora e quebra a Defesa Ativa + dano fixo moderado + Knockdown!
+    const armorGrabbed = grabbed.isBlocking && Boolean(CHARACTERS_DB[grabbed.characterId].aiGuard);
     grabbed.isBlocking = false;
     grabbed.parryWindowFrames = 0;
     grabbed.consecutiveBlockTime = 0;
 
-    const throwDmg = this.isDuelMode() ? 95 : Math.round(115 * this.p1DamageBonus);
+    const throwDmg = this.isDuelMode()
+      ? 95
+      : Math.round(115 * this.p1DamageBonus * (armorGrabbed ? 1.35 : 1));
     const dir = attacker.facing;
     grabbed.hp = grabbed.isTrainingDummy
       ? Math.max(1, grabbed.hp - throwDmg)
@@ -1317,8 +1347,8 @@ export class PixelCombatEngine {
     grabbed.chargeMaxNotified = false;
     grabbed.vx = dir * 185;
     grabbed.vy = -148;
-    grabbed.hitstunFrames = 18;
-    grabbed.airTechReady = true;
+    grabbed.hitstunFrames = armorGrabbed ? GUARD_CRUSH_STUN_FRAMES : 18;
+    grabbed.airTechReady = !armorGrabbed;
     this.setActorState(grabbed, 'hit', true);
 
     attacker.energy = Math.min(attacker.maxEnergy, attacker.energy + 16);
@@ -2197,7 +2227,11 @@ export class PixelCombatEngine {
       }
 
       const hitWall = Math.abs(actor.x + actor.facing * 26) >= ARENA_HALF_WIDTH;
-      if (rush.remaining <= 0 || hitWall || actor.state === 'hit') {
+      const rushEnded = rush.remaining <= 0 || hitWall || actor.state === 'hit';
+      if (rushEnded && rush.finalExplosionRadius <= 0) {
+        actor.activeDashRush = null;
+        actor.vx *= 0.28;
+      } else if (rushEnded) {
         const boomX = Math.max(
           -ARENA_HALF_WIDTH + 30,
           Math.min(ARENA_HALF_WIDTH - 30, Math.round(actor.x + actor.facing * 36))
@@ -2264,7 +2298,22 @@ export class PixelCombatEngine {
       CHARACTERS_DB[actor.characterId].sheets[actor.state].triggerFrame ??
       2;
 
-    actor.frameTimer += dt;
+    // AVISO DO GOLPE: inimigo segura o quadro de preparação para dar tempo de Parry / Dash / Agarrão
+    const telegraph =
+      actor.team === 'p2' && this.isWaveMode()
+        ? CHARACTERS_DB[actor.characterId].sheets[actor.state].telegraph
+        : undefined;
+    if (
+      telegraph &&
+      actor.frameIndex === telegraph.frameIndex &&
+      actor.telegraphHeld < telegraph.holdMs / 1000
+    ) {
+      actor.telegraphHeld += dt;
+      actor.frameTimer = 0;
+      actor.vx *= 0.8;
+    } else {
+      actor.frameTimer += dt;
+    }
     const stepSec = 1 / Math.max(1, fps);
     while (actor.frameTimer >= stepSec) {
       actor.frameTimer -= stepSec;
@@ -2318,7 +2367,9 @@ export class PixelCombatEngine {
         (pl) => Math.abs(actor.y - pl.y) <= 2 && Math.abs(actor.x - pl.x) <= pl.width * 0.5 + 14
       );
 
-    if (actor.y < 0 || actor.vy < 0 || (!standingOnPlatform && actor.y < 0)) {
+    if (CHARACTERS_DB[actor.characterId].isFlying) {
+      this.updateFlight(actor, dt);
+    } else if (actor.y < 0 || actor.vy < 0 || (!standingOnPlatform && actor.y < 0)) {
       if (!standingOnPlatform || actor.vy < 0) {
         actor.vy += GRAVITY * dt;
         actor.y += actor.vy * dt;
@@ -2358,6 +2409,31 @@ export class PixelCombatEngine {
       }
     }
     actor.x = Math.max(-ARENA_HALF_WIDTH, Math.min(ARENA_HALF_WIDTH, actor.x));
+  }
+
+  /** Voo: paira acima do soco, mergulha durante o golpe e fica baixo (punível) ao recuperar ou apanhar. */
+  private updateFlight(actor: FighterActor, dt: number): void {
+    actor.vy = 0;
+    actor.airTechReady = false;
+    if (actor.state === 'death') {
+      actor.vx *= 0.92;
+      return;
+    }
+    let targetY = FLY_HEIGHT + Math.sin(this.matchSeconds * 3.4 + actor.x * 0.01) * 5;
+    let rate = 3.2;
+    if (actor.state === 'attack' && actor.frameIndex >= 3) {
+      if (actor.frameIndex <= 4) {
+        actor.vx = actor.facing * 330;
+        rate = 16;
+      } else {
+        actor.vx *= 0.86;
+      }
+      if (actor.frameIndex <= 6) targetY = -12;
+    } else if (actor.state === 'hit') {
+      targetY = -30;
+      rate = 5;
+    }
+    actor.y = Math.min(0, actor.y + (targetY - actor.y) * Math.min(1, rate * dt));
   }
 
   private executeMeleeAttack(attacker: FighterActor): void {
@@ -2478,6 +2554,8 @@ export class PixelCombatEngine {
       moveClass,
     });
 
+    let guardShattered = false;
+
     // 2. BLOQUEIO COMUM + BARRA DE GUARDA & GUARD CRUSH (45 frames de atordoamento ao zerar!)
     if (target.isBlocking && !armorBreak) {
       const chip = Math.max(4, Math.round(resolved.damage * 0.25));
@@ -2493,7 +2571,13 @@ export class PixelCombatEngine {
         target.hitstunFrames = GUARD_CRUSH_STUN_FRAMES;
         target.hitFlashFrames = 2;
         target.vx = resolved.knockbackX * 0.52;
-        this.setActorState(target, 'hit', true);
+        if (CHARACTERS_DB[target.characterId].aiGuard) {
+          // Quadros 2-3 da ficha `block` = guarda quebrada
+          this.setActorState(target, 'block', true);
+          target.frameIndex = 2;
+        } else {
+          this.setActorState(target, 'hit', true);
+        }
         this.hitstopFrames = 6;
         this.triggerScreenShake(8, 4);
         const crashDir: 1 | -1 = attacker ? attacker.facing : 1;
@@ -2530,7 +2614,12 @@ export class PixelCombatEngine {
       return;
     } else if (target.isBlocking && armorBreak) {
       target.isBlocking = false;
-      target.guardGauge = Math.max(0, target.guardGauge - 32);
+      if (CHARACTERS_DB[target.characterId].aiGuard) {
+        // GOLPE PESADO estilhaça a guarda do inimigo blindado: atordoa e o próprio golpe entra mais forte
+        guardShattered = true;
+        resolved.damage = Math.round(resolved.damage * 1.35);
+      }
+      target.guardGauge = guardShattered ? 0 : Math.max(0, target.guardGauge - 32);
       target.guardRegenDelay = 1.65;
       this.vfx.spawnDirectionalSparks(target.x, target.y - 34, attacker ? attacker.facing : 1, '#FF3864', '#FFD966', 10);
       this.vfx.spawnDamageNumber(target.x, target.y - 72, 'QUEBRA!', '#FF3864');
@@ -2595,7 +2684,10 @@ export class PixelCombatEngine {
 
     const isHeavy = isFinisher || moveClass !== 'attack';
     const isUltimate = moveClass === 'special3';
-    this.hitstopFrames = isUltimate ? 6 : isHeavy ? 4 : 2;
+    this.hitstopFrames = Math.max(
+      isUltimate ? 6 : isHeavy ? 4 : 2,
+      target.team === 'p2' ? Math.round((CHARACTERS_DB[target.characterId].hitstopMs ?? 0) * 0.06) : 0
+    );
     this.triggerScreenShake(
       isUltimate ? 8 : isHeavy ? 5 : 3,
       isUltimate ? 5 : isHeavy ? 3 : 1
@@ -2669,7 +2761,16 @@ export class PixelCombatEngine {
         }
       }
       target.hitstunFrames = resolved.hitstunFrames;
-      this.setActorState(target, 'hit', true);
+      if (guardShattered) {
+        target.guardCrushFrames = GUARD_CRUSH_STUN_FRAMES;
+        target.hitstunFrames = GUARD_CRUSH_STUN_FRAMES;
+        this.setActorState(target, 'block', true);
+        target.frameIndex = 2;
+        soundEngine.playGuardCrush(this.getSpatialPan(target.x));
+        if (attacker?.team === 'p1') saveManager.recordGuardCrush();
+      } else {
+        this.setActorState(target, 'hit', true);
+      }
     }
   }
 
@@ -2762,6 +2863,20 @@ export class PixelCombatEngine {
         facing,
         nextSpawn.isBoss
       );
+      if (!nextSpawn.isBoss) {
+        mob.maxHp = Math.round(
+          mob.maxHp * (this.stageManager.currentStage.enemyHpMult ?? 1) * (nextSpawn.elite ? 1.5 : 1)
+        );
+        mob.hp = mob.maxHp;
+        mob.trailHp = mob.maxHp;
+        if (nextSpawn.elite) mob.drawScale = 1.2;
+      } else if (this.config.mode === 'horde' && this.moduleIndex === CAMPAIGN_MODULES.length - 1) {
+        // Chefe final da campanha: luta em 3 fases
+        mob.aiProfile = 'boss_multiphase';
+        mob.maxHp = Math.round(mob.maxHp * 1.25);
+        mob.hp = mob.maxHp;
+        mob.trailHp = mob.maxHp;
+      }
       this.enemies.push(mob);
       this.vfx.spawnBurst(
         spawnX,
@@ -2778,7 +2893,8 @@ export class PixelCombatEngine {
       }
     }
 
-    const prog = this.stageManager.checkWaveProgression(alive);
+    // Conta quem acabou de entrar: sem isso, chefe sozinho na onda era dado como vencido no mesmo quadro
+    const prog = this.stageManager.checkWaveProgression(alive + (nextSpawn ? 1 : 0));
     if (prog.advanced) {
       if (prog.healRatio > 0 && this.p1.hp > 0) {
         const heal = Math.round(this.p1.maxHp * prog.healRatio);
@@ -2791,9 +2907,14 @@ export class PixelCombatEngine {
         this.setupStageHazards(nextTheme);
       }
       if (this.config.mode === 'horde') {
+        const clearedPhases =
+          this.stageManager.stageIndex +
+          (prog.completedAll || this.stageManager.pendingStageUpgrade ? 1 : 0);
+        const { firstClear } = saveManager.recordCampaignPhase(this.moduleIndex, clearedPhases);
+        this.moduleFirstClear = this.moduleFirstClear || firstClear;
         saveManager.recordHordeProgress(
           this.p1Score,
-          this.stageManager.stageIndex + 1,
+          this.moduleIndex * 10 + this.stageManager.stageIndex + 1,
           this.stageManager.waveIndex + 1
         );
       }
@@ -2858,7 +2979,7 @@ export class PixelCombatEngine {
         victory: false,
         score: this.p1Score,
         maxCombo: this.p1MaxCombo,
-        stageOneBased: this.stageManager.stageIndex + 1,
+        stageOneBased: this.moduleIndex * 10 + this.stageManager.stageIndex + 1,
         waveOneBased: this.stageManager.waveIndex + 1,
         hordeCleared: false,
       });
@@ -2869,7 +2990,8 @@ export class PixelCombatEngine {
         victory: false,
         headline: this.config.mode === 'boss_rush' ? 'DERROTADO PELO CHEFE' : 'GAME OVER',
         detail:
-          `FASE ${this.stageManager.stageIndex + 1}/${this.stageManager.totalStages} · ONDA ${this.stageManager.waveIndex + 1} · ${this.stageManager.kills} ABATES` +
+          (this.config.mode === 'horde' ? `MÓDULO ${this.moduleIndex + 1} · ` : '') +
+          `FASE ${this.stageManager.stageIndex + 1}/${this.stageManager.totalStages} · ${this.stageManager.kills} ABATES` +
           unlockTag,
         rank: finalRank,
         score: this.p1Score,
@@ -2887,9 +3009,11 @@ export class PixelCombatEngine {
         victory: true,
         score: finalScore,
         maxCombo: this.p1MaxCombo,
-        stageOneBased: this.stageManager.totalStages,
+        stageOneBased: isBossRush
+          ? this.stageManager.totalStages
+          : (this.moduleIndex + 1) * 10,
         waveOneBased: this.stageManager.currentStage.waves.length,
-        hordeCleared: !isBossRush,
+        hordeCleared: !isBossRush && this.moduleIndex === CAMPAIGN_MODULES.length - 1,
         bossRushCleared: isBossRush,
         elapsedSec: this.matchSeconds,
       });
@@ -2902,10 +3026,12 @@ export class PixelCombatEngine {
           : '';
       this.outcome = {
         victory: true,
-        headline: isBossRush ? 'BOSS RUSH DOMINADO!' : 'HORDAS ANIQUILADAS!',
+        headline: isBossRush ? 'BOSS RUSH DOMINADO!' : `MÓDULO ${this.moduleIndex + 1} CONCLUÍDO!`,
         detail: isBossRush
           ? `4 CHEFES VENCIDOS EM ${this.matchSeconds.toFixed(1)}s${unlockTag}`
-          : `TODAS AS ${this.stageManager.totalStages} FASES VENCIDAS · ${this.stageManager.kills} ABATES${unlockTag}`,
+          : this.moduleFirstClear
+            ? `★ LIBERADO: ${CAMPAIGN_MODULES[this.moduleIndex].rewardLabel}`
+            : `${CAMPAIGN_MODULES[this.moduleIndex].name} · ${this.stageManager.kills} ABATES${unlockTag}`,
         rank: finalRank,
         score: finalScore,
       };
@@ -3367,7 +3493,8 @@ export class PixelCombatEngine {
         actor.characterId,
         actor.state,
         actor.frameIndex,
-        actor.palette
+        actor.palette,
+        actor.tintFilter
       ) ?? frame.canvas;
     const isHd = palFrame.width > frame.drawWidth * 1.2;
 
@@ -3408,7 +3535,7 @@ export class PixelCombatEngine {
     ctx.imageSmoothingEnabled = isHd;
     if (isHd) ctx.imageSmoothingQuality = 'high';
     ctx.translate(sx, sy);
-    ctx.scale(actor.facing, 1);
+    ctx.scale(actor.facing * actor.drawScale, actor.drawScale);
 
     // Giro rápido de Air Tech no ar com clarão branco!
     if (actor.airTechSpinFrames > 0) {
@@ -3455,6 +3582,26 @@ export class PixelCombatEngine {
         groundContact,
         this.lowFxMode
       );
+    }
+
+    // Brilho pulsante do AVISO DE GOLPE
+    if (actor.telegraphHeld > 0 && actor.hitFlashFrames === 0 && !this.paused) {
+      const tg = CHARACTERS_DB[actor.characterId].sheets[actor.state].telegraph;
+      if (tg && actor.frameIndex === tg.frameIndex) {
+        const glow = spriteNormalizer.getTintedAfterimage(
+          actor.characterId,
+          actor.state,
+          actor.frameIndex,
+          tg.flashColor
+        );
+        if (glow) {
+          ctx.save();
+          ctx.globalAlpha = 0.1 + 0.22 * Math.abs(Math.sin(actor.telegraphHeld * 16));
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.drawImage(glow, -frame.anchorOffsetX, -frame.anchorOffsetY, frame.drawWidth, frame.drawHeight);
+          ctx.restore();
+        }
+      }
     }
 
     // Pisca em Carmesim/Âmbar durante atordoamento de GUARD CRUSH!

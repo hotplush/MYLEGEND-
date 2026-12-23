@@ -124,5 +124,5 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
 };
 
 export function getArcadeRoute(charId: CharacterId): ArcadeRoute {
-  return ARCADE_ROUTES[charId] ?? ARCADE_ROUTES.soul_reaper;
+  return ARCADE_ROUTES[charId] ?? ARCADE_ROUTES.curupira;
 }

@@ -47,7 +47,7 @@ const ROOT_ENTRIES: TitleMenuEntry[] = [
 ];
 
 const CAMPAIGN_ENTRIES: TitleMenuEntry[] = [
-  { id: 'horde', label: 'MODO HORDA', tag: '7 biomas · sobrevivência' },
+  { id: 'horde', label: 'MODO HORDA', tag: '4 módulos · 40 fases' },
   { id: 'arcade', label: 'MODO ARCADE', tag: '5 lutas · história' },
 ];
 

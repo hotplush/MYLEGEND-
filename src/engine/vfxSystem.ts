@@ -355,7 +355,7 @@ export class PixelVfxSystem {
     // Cores das ondas de poder seguem a PALETA escolhida do lutador
     const primary = tintForPalette(spec.primaryColor, caster.palette);
     const secondary = tintForPalette(spec.secondaryColor, caster.palette);
-    const paletteFilter = paletteCanvasFilter(caster.palette);
+    const paletteFilter = paletteCanvasFilter(caster.palette) ?? caster.tintFilter;
 
     const projMod = spec.modules?.find((m) => m.kind === 'projectile');
     const beamMod = spec.modules?.find((m) => m.kind === 'beam');
@@ -499,6 +499,7 @@ export class PixelVfxSystem {
               maxLife: spec.vfxKind === 'crescent_wave' ? 0.92 : 1.05,
               piercing:
                 projMod && projMod.kind === 'projectile' ? Boolean(projMod.piercing) : true,
+              reflectable: Boolean(projMod && projMod.kind === 'projectile' && projMod.reflectable),
               hitUids: new Set(),
               paletteFilter,
             });
@@ -746,6 +747,7 @@ export class PixelVfxSystem {
           Math.abs(t.x - p.x) <= p.width * 0.5 + 18 &&
           Math.abs(t.y - 32 - p.y) <= p.height * 0.5 + 32
         ) {
+          const reflected = Boolean(p.reflectable) && t.parryWindowFrames > 0;
           p.hitUids.add(t.uid);
           hitTriggered = true;
           const dir = p.vx >= 0 ? 1 : -1;
@@ -760,6 +762,17 @@ export class PixelVfxSystem {
             armorBreak: p.armorBreak,
             onHitStatus: p.onHitStatus,
           });
+          if (reflected) {
+            // PARRY devolve o tiro mais rápido e mais forte
+            p.team = t.team;
+            p.ownerUid = t.uid;
+            p.vx *= -1.3;
+            p.damage = Math.round(p.damage * 2);
+            p.life = p.maxLife;
+            p.hitUids.clear();
+            p.reflectable = false;
+            break;
+          }
           if (!p.piercing) {
             remove = true;
             break;

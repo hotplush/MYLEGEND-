@@ -39,8 +39,8 @@ export const App: React.FC = () => {
   const [opponentType, setOpponentType] = useState<FightOpponentType>('cpu');
   const [difficulty, setDifficulty] = useState<DifficultyLevel>('normal');
   const [fightTheme, setFightTheme] = useState<ArenaTheme>('gothic_castle');
-  const [p1Id, setP1Id] = useState<CharacterId>('soul_reaper');
-  const [p2Id, setP2Id] = useState<CharacterId>('curupira');
+  const [p1Id, setP1Id] = useState<CharacterId>('curupira');
+  const [p2Id, setP2Id] = useState<CharacterId>('cuca');
   const [p1Palette, setP1Palette] = useState<PaletteId>('original');
   const [p2Palette, setP2Palette] = useState<PaletteId>('original');
   const [arcadeStageIdx, setArcadeStageIdx] = useState<number>(0);
@@ -69,8 +69,9 @@ export const App: React.FC = () => {
   const effectiveUiScale = computeEffectiveUiScale(prefs.uiScale, viewport.w, viewport.h);
 
   const cycleTrainingFighter = () => {
-    const idx = PLAYABLE_CHARACTERS.findIndex((c) => c.id === p1Id);
-    const next = PLAYABLE_CHARACTERS[(idx + 1) % PLAYABLE_CHARACTERS.length];
+    const roster = PLAYABLE_CHARACTERS.filter((c) => saveManager.isCharacterUnlocked(c.id));
+    const idx = roster.findIndex((c) => c.id === p1Id);
+    const next = roster[(idx + 1) % roster.length];
     if (next) setP1Id(next.id);
   };
 

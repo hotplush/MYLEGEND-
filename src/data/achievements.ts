@@ -48,8 +48,8 @@ export const ACHIEVEMENTS: AchievementSpec[] = [
   },
   {
     id: 'horde_conqueror',
-    title: 'SENHOR DOS 7 BIOMAS',
-    description: 'Sobreviva às 7 fases da Horda e derrote o Titã de Obsidiana.',
+    title: 'SENHOR DOS 4 MÓDULOS',
+    description: 'Vença os 4 módulos da Horda e derrote o Ceifador.',
     rarity: 'gold',
     glyph: '♛',
   },
