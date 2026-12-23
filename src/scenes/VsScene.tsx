@@ -3,6 +3,7 @@ import type { ArenaTheme, CharacterId, FightOpponentType, GameMode, PaletteId } 
 import { CHARACTERS_DB } from '../data/charactersDb';
 import { getPaletteSpec } from '../data/expansionPacks';
 import { HORDE_BIOMES } from '../data/hordeConfig';
+import { getBattleCast } from '../data/battleCast';
 import { saveManager } from '../engine/saveManager';
 import { FIGHTER_MEDIA, shouldMirrorFighterMedia } from '../data/fighterMedia';
 import { spriteNormalizer } from '../engine/spriteNormalizer';
@@ -67,25 +68,44 @@ export const VsScene: React.FC<VsSceneProps> = ({
   const p1Filter = getPaletteSpec(p1Palette).filterCss;
   const p2Filter = getPaletteSpec(p2Palette).filterCss;
 
+  // A luta só começa com o elenco pronto; o tempo mínimo ou um toque pede para seguir
+  const [progress, setProgress] = useState(0);
+  const [ready, setReady] = useState(false);
+  const [wantsStart, setWantsStart] = useState(false);
+
   useEffect(() => {
-    void spriteNormalizer.preloadAll();
+    let alive = true;
+    const finish = () => alive && setReady(true);
+    const cast = getBattleCast(mode, p1Id, p2Id, saveManager.getSave().campaign.selected);
+    void spriteNormalizer.prepare(cast, (r) => alive && setProgress(r)).then(finish);
+    // Nunca prende o jogador nesta tela se um arquivo falhar
+    const limit = window.setTimeout(finish, 25000);
+    return () => {
+      alive = false;
+      window.clearTimeout(limit);
+    };
+  }, [mode, p1Id, p2Id]);
+
+  useEffect(() => {
+    if (ready && wantsStart) onComplete();
+  }, [ready, wantsStart, onComplete]);
+
+  useEffect(() => {
     soundEngine.playCharacterVoice(p1Id, 'intro');
-    const timer = window.setTimeout(() => {
-      onComplete();
-    }, 2600);
+    const timer = window.setTimeout(() => setWantsStart(true), 2600);
 
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape') {
         e.preventDefault();
         soundEngine.playUiConfirm();
-        onComplete();
+        setWantsStart(true);
       }
     };
     window.addEventListener('keydown', onKey);
     const unsubPad = inputManager.subscribeMenuGamepad((act) => {
       if (act === 'confirm' || act === 'pause' || act === 'back') {
         soundEngine.playUiConfirm();
-        onComplete();
+        setWantsStart(true);
       }
     });
     return () => {
@@ -93,7 +113,7 @@ export const VsScene: React.FC<VsSceneProps> = ({
       window.removeEventListener('keydown', onKey);
       unsubPad();
     };
-  }, [onComplete, p1Id]);
+  }, [p1Id]);
 
   const mapTitleMap: Record<ArenaTheme, string> = {
     gothic_castle: 'ARENA · CASTELO ARCANO',
@@ -153,7 +173,7 @@ export const VsScene: React.FC<VsSceneProps> = ({
       className="gm-ed-vs-screen"
       onClick={() => {
         soundEngine.playUiConfirm();
-        onComplete();
+        setWantsStart(true);
       }}
       role="button"
       tabIndex={0}
@@ -261,7 +281,9 @@ export const VsScene: React.FC<VsSceneProps> = ({
             <div className="gm-ed-vs-role">{formatTitleCase(specP1.title)}</div>
           </div>
 
-          <div className="gm-ed-vs-skip">CARREGANDO ARENA · TOQUE PARA PULAR</div>
+          <div className="gm-ed-vs-skip">{ready
+              ? 'TOQUE PARA LUTAR'
+              : `PREPARANDO A LUTA · ${Math.round(progress * 100)}%`}</div>
 
           <div
             className="gm-ed-vs-plate is-p2"

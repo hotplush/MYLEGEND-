@@ -39,6 +39,7 @@ import { PixelVfxSystem, type VfxHitPayload } from './vfxSystem';
 import { inputManager } from './inputManager';
 import { saveManager } from './saveManager';
 import { BOSS_RUSH_STAGES, HORDE_UPGRADES, StageManager, biomeToStage } from '../modes/stageManager';
+import { getBattleCast } from '../data/battleCast';
 import { HORDE_BIOMES, HORDE_LEVELS, HORDE_RULES, getLevelInfo } from '../data/hordeConfig';
 import { FIGHT_BALANCE_RULES, FightBalancer } from '../modes/fightBalancer';
 import { evaluateModularAI } from '../modes/aiProfiles';
@@ -175,6 +176,9 @@ export class PixelCombatEngine {
   private comboGoalShown = false;
   private hordeStartXp = 0;
   private hordeKillXp = 0;
+  /** Elenco da luta: a simulação espera os sprites, no máximo `castWaitSec` */
+  private cast: CharacterId[] = [];
+  private castWaitSec = 12;
 
   private rafId: number | null = null;
   private lastTimestamp = 0;
@@ -332,7 +336,8 @@ export class PixelCombatEngine {
     }
 
     this.setupStageHazards(this.getActiveTheme());
-    void spriteNormalizer.preloadAll();
+    this.cast = getBattleCast(config.mode, config.p1Id, config.p2Id, this.biomeIndex);
+    void spriteNormalizer.prepare(this.cast);
     this.emitSnapshot();
   }
 
@@ -520,7 +525,11 @@ export class PixelCombatEngine {
       this.accumulatorMs += deltaMs;
 
       while (this.accumulatorMs >= FIXED_STEP_MS) {
-        this.fixedUpdate(FIXED_DT);
+        if (this.castWaitSec > 0 && !spriteNormalizer.isReady(this.cast)) {
+          this.castWaitSec -= FIXED_DT;
+        } else {
+          this.fixedUpdate(FIXED_DT);
+        }
         this.accumulatorMs -= FIXED_STEP_MS;
       }
 
@@ -3148,7 +3157,7 @@ export class PixelCombatEngine {
     const news =
       victory && !before.stars[0]
         ? [
-            biome.unlocks && `${CHARACTERS_DB[biome.unlocks].name} LIBERADO`,
+            biome.unlocks && `LUTADOR NOVO: ${CHARACTERS_DB[biome.unlocks].name}`,
             nextOpen && `${HORDE_BIOMES[next].name} ABERTO`,
           ]
             .filter(Boolean)
@@ -3178,6 +3187,7 @@ export class PixelCombatEngine {
       newBestTime: victory && before.bestTimeSec !== null && timeSec < before.bestTimeSec,
       newBestScore: victory && before.bestScore > 0 && score > before.bestScore,
       news: news || null,
+      newFighter: victory && !before.stars[0] ? (biome.unlocks ?? null) : null,
       level: this.grantHordeXp(
         victory,
         after.stars.filter((on, i) => on && !before.stars[i]).length

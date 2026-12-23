@@ -487,7 +487,13 @@ function synthesizeSingleAssetFrames(
   return frames;
 }
 
+/** Devolve a vez ao navegador para toques e desenho não travarem durante o preparo. */
+const breathe = () => new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+
 class SpriteNormalizerPipeline {
+  private characterPending = new Map<CharacterId, Promise<NormalizedCharacterSprites>>();
+  /** Um lutador por vez: preparar todos juntos trava celulares */
+  private characterQueue: Promise<unknown> = Promise.resolve();
   private imageCache = new Map<string, Promise<HTMLImageElement>>();
   private normalizedCache = new Map<CharacterId, NormalizedCharacterSprites>();
   private beamVfxCache = new Map<string, HTMLCanvasElement[]>();
@@ -504,7 +510,8 @@ class SpriteNormalizerPipeline {
     const promise = new Promise<HTMLImageElement>((resolve, reject) => {
       const img = new Image();
       img.crossOrigin = 'anonymous';
-      img.onload = () => resolve(img);
+      // decode() abre a imagem fora da linha principal
+      img.onload = () => void img.decode().catch(() => {}).then(() => resolve(img));
       img.onerror = (err) => reject(err);
       img.src = src;
     });
@@ -766,10 +773,16 @@ class SpriteNormalizerPipeline {
     return this.beamVfxCache.get(src) ?? null;
   }
 
-  public async normalizeCharacter(id: CharacterId): Promise<NormalizedCharacterSprites> {
-    const existing = this.normalizedCache.get(id);
-    if (existing && existing.ready) return existing;
+  public normalizeCharacter(id: CharacterId): Promise<NormalizedCharacterSprites> {
+    const pending = this.characterPending.get(id);
+    if (pending) return pending;
+    const task = this.characterQueue.then(() => this.buildCharacter(id));
+    this.characterPending.set(id, task);
+    this.characterQueue = task.catch(() => {});
+    return task;
+  }
 
+  private async buildCharacter(id: CharacterId): Promise<NormalizedCharacterSprites> {
     const spec: CharacterSpec = CHARACTERS_DB[id];
     const uniqueSrcs = new Set<string>(ALL_STATES.map((s) => spec.sheets[s].src));
     const loadedImgs = new Map<string, HTMLImageElement>();
@@ -826,7 +839,10 @@ class SpriteNormalizerPipeline {
         }
       }
     }
-    await Promise.all(vfxJobs.map((j) => this.normalizeBeamVfx(j.src, j.cols, j.rows, j.frames)));
+    for (const j of vfxJobs) {
+      await this.normalizeBeamVfx(j.src, j.cols, j.rows, j.frames);
+      await breathe();
+    }
 
     const effectiveTargetHeight = Math.round(spec.targetHeight * (spec.visualScaleBoost ?? 1));
     const contrastBoost = spec.contrastBoost ?? 1;
@@ -842,7 +858,10 @@ class SpriteNormalizerPipeline {
 
     for (const state of ALL_STATES) {
       const stSpec = spec.sheets[state];
-      const slices = this.sliceSheet(loadedImgs.get(stSpec.src)!, stSpec);
+      await breathe();
+      const slices =
+        state === 'idle' ? idleSlices : this.sliceSheet(loadedImgs.get(stSpec.src)!, stSpec);
+      await breathe();
 
       let scaleMultiplier = idleScale * (stSpec.scaleOverride ?? 1);
       if (state !== 'idle' && state !== 'death') {
@@ -908,19 +927,30 @@ class SpriteNormalizerPipeline {
       portraitCanvas,
     };
     this.normalizedCache.set(id, entry);
+    // As folhas originais já viraram quadros prontos: libera a memória
+    for (const src of uniqueSrcs) this.imageCache.delete(src);
     return entry;
   }
 
-  public async preloadAll(): Promise<void> {
-    const ids = Object.keys(CHARACTERS_DB) as CharacterId[];
-    await Promise.all([
-      this.preloadGlobalVfx(),
-      ...ids.map((id) => this.normalizeCharacter(id)),
+  /** Prepara só o elenco da luta. `onProgress` recebe de 0 a 1. */
+  public async prepare(ids: CharacterId[], onProgress?: (ratio: number) => void): Promise<void> {
+    let done = 0;
+    const step = () => onProgress?.(++done / (ids.length + 1));
+    await Promise.allSettled([
+      this.preloadGlobalVfx().then(step),
+      ...ids.map((id) => this.normalizeCharacter(id).then(step)),
     ]);
   }
 
+  public isReady(ids: CharacterId[]): boolean {
+    return ids.every((id) => this.normalizedCache.has(id));
+  }
+
+  /** Se o lutador ainda não foi preparado, começa agora e devolve null até ficar pronto. */
   public getCharacter(id: CharacterId): NormalizedCharacterSprites | null {
-    return this.normalizedCache.get(id) ?? null;
+    const char = this.normalizedCache.get(id);
+    if (!char) void this.normalizeCharacter(id).catch(() => {});
+    return char ?? null;
   }
 
   private paletteFrameCache = new Map<string, HTMLCanvasElement>();

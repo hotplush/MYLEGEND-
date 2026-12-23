@@ -812,6 +812,8 @@ export interface HordeBiome {
   subtitle: string;
   theme: ArenaTheme;
   /** Lutador liberado (só na Horda) ao concluir o bioma */
+  /** Dica curta do desafio, mostrada no mapa */
+  tip: string;
   unlocks?: CharacterId;
   enemyHpMult: number;
   /** Metas das 3 estrelas; a 1ª é sempre concluir a fase */
@@ -851,6 +853,8 @@ export interface HordeResult {
   /** Novidades da 1ª vitória: lutador liberado e bioma aberto */
   news: string | null;
   nextBiome: number | null;
+  /** Lutador liberado agora */
+  newFighter: CharacterId | null;
   level: {
     before: number;
     after: number;

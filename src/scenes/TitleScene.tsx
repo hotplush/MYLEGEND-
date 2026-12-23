@@ -1,15 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { ArenaTheme, GameMode, InputDeviceType, SaveDataV2 } from '../types/game';
 import { ACHIEVEMENTS } from '../data/achievements';
-import {
-  drawIntegratedFighterFrame,
-  GROUND_Y,
-  LOGICAL_HEIGHT,
-  LOGICAL_WIDTH,
-  PixelArenaRenderer,
-  RENDER_SCALE,
-} from '../renderer/pixelArenaRenderer';
-import { spriteNormalizer } from '../engine/spriteNormalizer';
 import { inputManager } from '../engine/inputManager';
 import { saveManager } from '../engine/saveManager';
 import { soundEngine } from '../audio/soundEngine';
@@ -47,7 +38,7 @@ const ROOT_ENTRIES: TitleMenuEntry[] = [
 ];
 
 const CAMPAIGN_ENTRIES: TitleMenuEntry[] = [
-  { id: 'horde', label: 'MODO HORDA', tag: '7 biomas · sobrevivência' },
+  { id: 'horde', label: 'MODO HORDA', tag: '7 biomas · libere lutadores' },
   { id: 'arcade', label: 'MODO ARCADE', tag: '5 lutas · história' },
 ];
 
@@ -61,7 +52,7 @@ const FIGHT_ENTRIES: TitleMenuEntry[] = [
  * Tela de Título Enxuta — GRIMM MARÃ: The Cursed Bestiary
  * - Menu principal limpo com 3 entradas (Campanha, Fight, Galeria & Troféus)
  * - Submenus integrados no mesmo palco editorial (Campanha: Horda/Arcade; Fight: 1x1/Boss Rush/Treino)
- * - Cenário aleatório real das arenas de batalha ao fundo com lutadores à direita
+ * - Só a arte de fundo, parada: nada de sprites ou canvas aqui, para abrir rápido no celular
  * - Engrenagem de Configurações no canto superior direito
  */
 export const TitleScene: React.FC<TitleSceneProps> = ({
@@ -70,7 +61,6 @@ export const TitleScene: React.FC<TitleSceneProps> = ({
   onOpenSettings,
   settingsOpen = false,
 }) => {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [submenu, setSubmenu] = useState<TitleSubmenu>('root');
   const [focusIdx, setFocusIdx] = useState<number>(0);
   const [lockNotice, setLockNotice] = useState<string | null>(null);
@@ -198,97 +188,16 @@ export const TitleScene: React.FC<TitleSceneProps> = ({
     onOpenSettings,
   ]);
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const renderer = new PixelArenaRenderer();
-    void spriteNormalizer.preloadAll();
-
-    let rafId = 0;
-    let last = performance.now();
-    let elapsed = 0;
-
-    const loop = (now: number) => {
-      const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
-      last = now;
-      elapsed += dt;
-
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.save();
-      ctx.scale(RENDER_SCALE, RENDER_SCALE);
-      ctx.imageSmoothingEnabled = false;
-      const camX = Math.round(Math.sin(elapsed * 0.28) * 34);
-
-      // Posiciona os 4 lutadores V2 no lado direito (livre do menu à esquerda)
-      renderer.renderBackground(ctx, camX, dt, titleArenaTheme, [
-        { x: 64, y: 0, width: 44, accentColor: '#2EE8E8' },
-        { x: 142, y: 0, width: 38, accentColor: '#FF6A1A' },
-        { x: 210, y: 0, width: 40, accentColor: '#48FF78' },
-        { x: 278, y: 0, width: 40, accentColor: '#E6B84C' },
-      ]);
-
-      const reaper = spriteNormalizer.getCharacter('soul_reaper');
-      const curupira = spriteNormalizer.getCharacter('curupira');
-      const musg = spriteNormalizer.getCharacter('musg');
-      const cuca = spriteNormalizer.getCharacter('cuca');
-      const fIdx = Math.floor(elapsed * 7);
-
-      const drawFighter = (
-        char: ReturnType<typeof spriteNormalizer.getCharacter>,
-        worldX: number,
-        facing: 1 | -1
-      ) => {
-        if (!char) return;
-        const fr = char.sheets.idle.frames[fIdx % char.sheets.idle.frames.length];
-        if (!fr) return;
-        ctx.save();
-        const isHd = fr.canvas.width > fr.drawWidth * 1.2;
-        ctx.imageSmoothingEnabled = isHd;
-        if (isHd) {
-          ctx.imageSmoothingQuality = 'high';
-        }
-        ctx.translate(Math.round(worldX - camX + LOGICAL_WIDTH * 0.5), GROUND_Y);
-        if (facing === -1) ctx.scale(-1, 1);
-        drawIntegratedFighterFrame(
-          ctx,
-          fr.canvas,
-          -fr.anchorOffsetX,
-          -fr.anchorOffsetY,
-          fr.drawWidth,
-          fr.drawHeight,
-          titleArenaTheme,
-          1,
-          false
-        );
-        ctx.restore();
-      };
-
-      drawFighter(reaper, 64, -1);
-      drawFighter(curupira, 142, -1);
-      drawFighter(musg, 210, -1);
-      drawFighter(cuca, 278, -1);
-
-      renderer.renderForegroundParallax(ctx, camX, dt);
-      ctx.restore();
-      rafId = requestAnimationFrame(loop);
-    };
-
-    rafId = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(rafId);
-  }, [titleArenaTheme]);
-
   const hints = inputManager.getHints(activeDevice);
 
   return (
     <>
-      <canvas
-        ref={canvasRef}
-        width={LOGICAL_WIDTH * RENDER_SCALE}
-        height={LOGICAL_HEIGHT * RENDER_SCALE}
-        className="pixel-canvas is-cover is-hd"
+      <img
+        className="gm-title-bg"
+        src={`./backgrounds/${titleArenaTheme}.jpg`}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
       />
       <div className="gm-title-scrim" aria-hidden="true" />
 

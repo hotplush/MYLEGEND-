@@ -13,6 +13,7 @@ import type {
   PaletteId,
   SkillModule,
 } from '../types/game';
+import { FIGHTER_MEDIA } from '../data/fighterMedia';
 import { CHARACTERS_DB } from '../data/charactersDb';
 import { COMMON_ACTION_ICONS, getFighterActionIcons } from '../data/fighterMedia';
 import { PixelCombatEngine } from '../engine/combatEngine';
@@ -911,6 +912,13 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
           {snapshot.outcome.horde &&
             (snapshot.outcome.horde.news || snapshot.outcome.horde.level.newMove) && (
               <div className="gm-outcome-news">
+                {snapshot.outcome.horde.newFighter && (
+                  <img
+                    src={FIGHTER_MEDIA[snapshot.outcome.horde.newFighter]?.tileSrc}
+                    alt=""
+                    className="gm-outcome-fighter"
+                  />
+                )}
                 {[
                   snapshot.outcome.horde.level.newMove &&
                     `GOLPE NOVO: ${snapshot.outcome.horde.level.newMove}`,

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CHARACTERS_DB } from '../data/charactersDb';
+import { FIGHTER_MEDIA } from '../data/fighterMedia';
 import { HORDE_BIOMES } from '../data/hordeConfig';
+import { LockIcon } from '../components/pixel-ui/LockIcon';
 import { inputManager } from '../engine/inputManager';
 import { saveManager } from '../engine/saveManager';
 import { soundEngine } from '../audio/soundEngine';
@@ -33,6 +35,10 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
   const record = campaign.records[cursor];
   const isOpen = saveManager.isBiomeOpen(cursor);
   const totalStars = campaign.records.reduce((sum, r) => sum + r.stars.filter(Boolean).length, 0);
+
+  const rewards = HORDE_BIOMES.flatMap((b) => (b.unlocks ? [b.unlocks] : []));
+  const freeCount = 1 + rewards.filter((id) => saveManager.isUnlockedInHorde(id)).length;
+  const reward = biome.unlocks;
 
   const lockText =
     biome.waves.length === 0 ? 'Em breve' : `Conclua ${HORDE_BIOMES[cursor - 1]?.name ?? ''}`;
@@ -102,7 +108,12 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
         <button type="button" className="gm-sel-back-btn" onClick={back}>
           ‹ &nbsp;VOLTAR
         </button>
-        <h1 className="gm-map-title">OS 7 BIOMAS</h1>
+        <div className="gm-map-heading">
+          <h1 className="gm-map-title">OS 7 BIOMAS</h1>
+          <p className="tabular-nums">
+            Vença biomas para liberar lutadores · {freeCount} de {rewards.length + 1}
+          </p>
+        </div>
         <div className="gm-map-total tabular-nums" aria-label={`${totalStars} estrelas`}>
           ★ {totalStars}/{HORDE_BIOMES.length * 3}
         </div>
@@ -133,13 +144,26 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
                 i === cursor ? 'is-selected' : ''
               } ${open && !campaign.cleared[i] ? 'is-next' : ''} ${b.id === 7 ? 'is-boss' : ''}`}
               style={{ left: `${NODE_POS[i].x}%`, top: `${NODE_POS[i].y}%` }}
-              aria-label={`Bioma ${b.id}, ${b.name}${open ? '' : ', bloqueado'}`}
+              aria-label={`Bioma ${b.id}, ${b.name}${open ? '' : ', bloqueado'}${
+                b.unlocks ? `, libera ${CHARACTERS_DB[b.unlocks].name}` : ''
+              }`}
               aria-pressed={i === cursor}
               onClick={() => pick(i)}
             >
               <span className="gm-map-gem">
                 <b>{two(b.id)}</b>
               </span>
+              {b.unlocks && (
+                <span
+                  className={`gm-map-reward ${campaign.cleared[i] ? 'is-free' : ''} ${
+                    NODE_POS[i].x > 80 ? 'is-left' : ''
+                  }`}
+                  aria-hidden="true"
+                >
+                  <img src={FIGHTER_MEDIA[b.unlocks]?.tileSrc} alt="" draggable={false} />
+                  {!campaign.cleared[i] && <LockIcon />}
+                </span>
+              )}
               <span className="gm-map-stars" aria-hidden="true">
                 {stars.map((on, k) => (
                   <i key={k} className={on ? 'is-on' : ''}>
@@ -158,15 +182,18 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
           <strong>
             {two(biome.id)} · {biome.name}
           </strong>
-          <em>{biome.subtitle}</em>
+          {reward ? (
+            <span className={`gm-map-prize ${campaign.cleared[cursor] ? 'is-free' : ''}`}>
+              {campaign.cleared[cursor] ? 'Lutador liberado: ' : 'Vença e libere: '}
+              <b>{CHARACTERS_DB[reward].name}</b>
+            </span>
+          ) : (
+            <em>{biome.subtitle}</em>
+          )}
           <span className="tabular-nums">
             {record.bestTimeSec !== null
               ? `Melhor ${two(Math.floor(record.bestTimeSec / 60))}:${two(Math.floor(record.bestTimeSec % 60))} · ${record.bestScore} pontos`
-              : biome.unlocks && !campaign.cleared[cursor]
-                ? `Libera ${CHARACTERS_DB[biome.unlocks].name}`
-                : biome.waves.length > 0
-                  ? `${biome.waves.length} ondas`
-                  : ''}
+              : biome.tip}
           </span>
         </div>
         <ul className="gm-map-goals">

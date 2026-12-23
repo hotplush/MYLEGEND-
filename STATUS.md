@@ -76,6 +76,10 @@
 - [x] **Textos da luta na fonte Cinzel** (antes Press Start 2P), sem sobrepor frases, em todos os modos.
 - [x] **Aviso de troféu virou faixa fina no rodapé** e só aparece na luta e no resultado, sem cobrir título, pausa ou botões.
 - [x] **Horda etapa 4 — XP e nível por lutador (Claude, 2026-12-23), só na Horda:** números em `HORDE_LEVELS` (`src/data/hordeConfig.ts`), provisórios. Nível máx. 10; SP1 no 1, SP2 no 3, ULT no 5; vida e ataque com ganho decrescente (nível 10: +18% e +14%). XP salvo em `campaign.xp`, entregue no fim da luta (vitória ou derrota). Nível visível no HUD, na seleção e no resultado.
+- [x] **Horda etapa 5 — Biomas 02 a 06 (Claude, 2026-12-23):** um desafio por bioma (02 voadores, 03 fogo cruzado e erupções, 04 escudos, 05 Brutos, 06 todos), líder maior no fim, dica no mapa (`tip`). Números em `src/data/hordeConfig.ts`. Caranguejos fora até o sprite novo. Bioma 07 segue "em breve".
+- [x] **Só o Curupira começa livre na Horda:** Caboclo no 02, Cuca no 05, Ceifador no 07 (que ainda não abre). Retratos com cadeado no mapa e no resultado. Outros modos continuam livres.
+- [x] **Abertura leve no APK:** tela de início só com a arte de fundo (sem canvas nem sprites). Sprites carregados por luta (`src/data/battleCast.ts` + `spriteNormalizer.prepare`) na tela VS. **Não voltar a usar um "preloadAll".** Música: só a faixa em uso. Service worker desligado no app nativo.
+- [ ] **Arte da tela de início em alta (pendente, do dono):** `public/ui/title/title_bg.webp`, 2400×1080, até 500 KB, lado esquerdo escuro e livre para o menu. Os fundos atuais têm só 800×450. Depois: os 7 fundos em 1600×900.
 - [ ] **Legibilidade (adiado pelo dono):** nomes dos golpes na luta (6,5 px), textos da seleção (7–9 px), pausa (39 px) e abas de lote abaixo do ideal de 11 px / 44 px.
 - [x] **Lutador preso por bioma vale só na Horda** (`unlocks` em `hordeConfig.ts`: Caboclo 02, Cuca 05, Ceifador 07). Enquanto o bioma não tiver ondas, o lutador fica livre.
 - [x] **Lote 01 = Lendas do Brasil** (4 lutadores + Caipora e Corpo Seco em breve); Lotes 02 e 03 bloqueados.
@@ -128,7 +132,7 @@
 
 ## 5. Decisões em Aberto / Próximos Passos
 
-- **Horda (plano aprovado pelo dono, uma etapa por vez):** 1) Selva Gótica completa ✔ · 2) estrelas, tempo e recorde ✔ · 3) mapa dos 7 biomas ✔ · 4) XP, nível por lutador e golpes por nível (só na Horda) ✔ · 5) biomas 02–06 · 6) bioma 07 com o Ceifador (3 fases) · 7) equilíbrio, baú e dificuldades. O Titã de Obsidiana do mapa de referência foi trocado pelo Ceifador.
+- **Horda (plano aprovado pelo dono, uma etapa por vez):** 1) Selva Gótica completa ✔ · 2) estrelas, tempo e recorde ✔ · 3) mapa dos 7 biomas ✔ · 4) XP, nível por lutador e golpes por nível (só na Horda) ✔ · 5) biomas 02–06 ✔ · 6) bioma 07 com o Ceifador (3 fases) · 7) equilíbrio, baú e dificuldades. O Titã de Obsidiana do mapa de referência foi trocado pelo Ceifador.
 - **Lançamento Y8:** decidir se o primeiro release da Y8 sai com todos os modos (Fight 1×1, Arcade, Horda, Treino) ou focado primeiro em Fight 1×1 / Arcade sem sistema de fases.
 - **Futuro elenco de inimigos e Chefe Final definitivo:** substituir `reaper_boss` e as variações de Caranguejo quando os novos chefes/mini-inimigos exclusivos forem criados.
 - **Cuca extras:** adicionar vozes em `public/audio/voice/cuca_{intro,win,lose}.mp3` e arte de final `public/endings/ending_cuca.jpg`.

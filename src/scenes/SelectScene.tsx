@@ -15,6 +15,7 @@ import { EXPANSION_PACKS, PALETTE_OPTIONS, getPaletteSpec } from '../data/expans
 import { FIGHTER_MEDIA, getFighterActionIcons, shouldMirrorFighterMedia } from '../data/fighterMedia';
 import { inputManager } from '../engine/inputManager';
 import { saveManager } from '../engine/saveManager';
+import { LockIcon } from '../components/pixel-ui/LockIcon';
 import { soundEngine } from '../audio/soundEngine';
 
 interface SelectSceneProps {
@@ -248,11 +249,14 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
     (c) => mode !== 'horde' || saveManager.isUnlockedInHorde(c.id)
   );
 
+  const nextUnlock =
+    mode === 'horde' ? HORDE_BIOMES.find((b, i) => b.unlocks && !saveData.campaign.cleared[i]) : undefined;
+
   const handlePickCharacter = (charId: CharacterId, packTitle: string) => {
     if (!pickPool.some((c) => c.id === charId)) {
       soundEngine.playUiClick();
       const biome = HORDE_BIOMES[saveManager.getUnlockBiome(charId)];
-      setStatusNotice(`${CHARACTERS_DB[charId].shortCode} · conclua ${biome.name}`);
+      setStatusNotice(`${CHARACTERS_DB[charId].name} · vença o bioma ${String(biome.id).padStart(2, '0')}`);
       return;
     }
     soundEngine.playModeSwitch();
@@ -894,7 +898,8 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                         </span>
                         {!isOpen && (
                           <span className="gm-sel-diamond-seal" aria-hidden="true">
-                            {HORDE_BIOMES[saveManager.getUnlockBiome(slot.charId)].id}
+                            <LockIcon />
+                            {String(HORDE_BIOMES[saveManager.getUnlockBiome(slot.charId)].id).padStart(2, '0')}
                           </span>
                         )}
                         {mode === 'fight' && (isP1Selected || isP2Selected) && (
@@ -931,7 +936,9 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                   {'★'.repeat(biomeStars)}
                   <i>{'★'.repeat(3 - biomeStars)}</i>
                 </span>{' '}
-                {biomeRecord.bestTimeSec === null
+                {nextUnlock?.unlocks
+                  ? `Próximo lutador: ${CHARACTERS_DB[nextUnlock.unlocks].name} · bioma ${String(nextUnlock.id).padStart(2, '0')}`
+                  : biomeRecord.bestTimeSec === null
                   ? `${activeBiome.subtitle} · ${activeBiome.waves.length} ondas`
                   : `melhor tempo ${Math.floor(biomeRecord.bestTimeSec / 60)}min ${String(Math.floor(biomeRecord.bestTimeSec % 60)).padStart(2, '0')}s · score ${biomeRecord.bestScore}`}
               </span>

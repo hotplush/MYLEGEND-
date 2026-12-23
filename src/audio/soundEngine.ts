@@ -52,17 +52,6 @@ const BGM_CLIMAX_LEAD = [
 
 const MAX_ACTIVE_VOICES = 14;
 
-const EXTERNAL_BGM_TRACKS = [
-  'menu',
-  'gothic_castle',
-  'gothic_jungle',
-  'gothic_oasis',
-  'crimson_citadel',
-  'crystal_cavern',
-  'enchanted_igapo',
-  'sunset_abyss',
-  'victory',
-] as const;
 const EXTERNAL_SFX_KEYS = [
   'hit_light',
   'hit_heavy',
@@ -482,16 +471,9 @@ class VisceralSoundEngine {
 
   private async preloadHybridAudioAssets(): Promise<void> {
     // Pré-carrega em segundo plano sem bloquear o frame inicial nem o sintetizador zero-latência
-    const bgmPromises = EXTERNAL_BGM_TRACKS.map(async (track) => {
-      const buf = await this.loadHybridKey('bgm', track);
-      if (!buf) return;
-      if (this.paused || !this.bgmEnabled) return;
-      if (this.bgmPlaying && this.resolveBgmTrackKey(this.bgmBiome) === track) {
-        this.crossfadeToExternalBgm(track, 0.55);
-      } else if (!this.bgmPlaying && this.menuBgmWanted && track === 'menu') {
-        this.crossfadeToExternalBgm('menu', 0.6);
-      }
-    });
+    // Música: só a faixa em uso (cada uma ocupa dezenas de MB depois de aberta)
+    if (this.bgmPlaying) this.requestBgm(this.resolveBgmTrackKey(this.bgmBiome));
+    else if (this.menuBgmWanted) this.requestBgm('menu');
 
     const sfxPromises = EXTERNAL_SFX_KEYS.map((key) => this.loadHybridKey('sfx', key));
     const voicePromises = VOICE_CHARACTERS.flatMap((charId) =>
@@ -499,11 +481,27 @@ class VisceralSoundEngine {
     );
     const announcerPromises = ANNOUNCER_CUES.map((cue) => this.loadAnnouncerClip(cue));
     await Promise.allSettled([
-      ...bgmPromises,
       ...sfxPromises,
       ...voicePromises,
       ...announcerPromises,
     ]);
+  }
+
+  /** Carrega a faixa e entra com ela, se ainda for a desejada quando terminar. */
+  private requestBgm(track: string): void {
+    void this.loadHybridKey('bgm', track).then((buf) => {
+      if (!buf || this.paused || !this.bgmEnabled) return;
+      const wanted = this.bgmPlaying
+        ? this.resolveBgmTrackKey(this.bgmBiome)
+        : this.menuBgmWanted
+          ? 'menu'
+          : null;
+      if (wanted !== track) return;
+      if (!this.crossfadeToExternalBgm(track, 0.55)) return;
+      for (const key of this.bgmBufferCache.keys()) {
+        if (key !== track && key !== 'menu') this.bgmBufferCache.delete(key);
+      }
+    });
   }
 
   private resolveBgmTrackKey(biome: string): string {
@@ -659,7 +657,7 @@ class VisceralSoundEngine {
     } else if (this.bgmPlaying && !this.paused) {
       this.startBgmLoop();
     } else if (this.menuBgmWanted && !this.paused) {
-      this.crossfadeToExternalBgm('menu', 0.45);
+      this.requestBgm('menu');
     }
     return this.bgmEnabled;
   }
@@ -706,6 +704,8 @@ class VisceralSoundEngine {
     this.ensureContext();
     if (this.bgmBufferCache.has('menu')) {
       this.crossfadeToExternalBgm('menu', 0.6);
+    } else {
+      this.requestBgm('menu');
     }
   }
 
@@ -763,6 +763,8 @@ class VisceralSoundEngine {
       const targetKey = this.resolveBgmTrackKey(theme);
       if (this.bgmBufferCache.has(targetKey)) {
         this.crossfadeToExternalBgm(targetKey, 0.65);
+      } else {
+        this.requestBgm(targetKey);
       }
     }
   }
@@ -782,6 +784,7 @@ class VisceralSoundEngine {
     if (this.bgmBufferCache.has(targetTrack) && this.crossfadeToExternalBgm(targetTrack, 0.55)) {
       return;
     }
+    this.requestBgm(targetTrack);
     if (this.bgmTimer !== null || typeof window === 'undefined') return;
     this.bgmTimer = window.setInterval(() => {
       if (!this.bgmEnabled || this.sfxMuted || this.paused || this.activeExternalBgm) return;

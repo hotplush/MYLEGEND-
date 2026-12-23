@@ -8850,7 +8850,7 @@ button:focus:not(:focus-visible) {
   text-shadow: 0 2px 6px #000;
 }
 
-.gm-map-path svg {
+.gm-map-path > svg {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -9142,4 +9142,102 @@ button:focus:not(:focus-visible) {
   .gm-outcome-overlay .gm-star-glyph {
     font-size: 26px;
   }
+}
+
+/* ===== Lutadores que a Horda libera ===== */
+.gm-lock {
+  width: 0.86em;
+  height: 1em;
+  flex-shrink: 0;
+}
+
+.gm-sel-diamond-seal {
+  flex-direction: column;
+  gap: 1px;
+}
+
+.gm-map-heading {
+  text-align: center;
+}
+
+.gm-map-heading p {
+  margin: 0;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-weight: 600;
+  font-size: clamp(14px, 1.7cqw, 18px);
+  line-height: 1.1;
+  color: #7ff0d8;
+  text-shadow: 0 1px 5px #000;
+}
+
+.gm-map-reward {
+  --face: calc(var(--gem) * 1.12);
+  position: absolute;
+  top: calc(var(--gem) * 0.16);
+  left: calc(50% + var(--gem) * 0.86);
+  width: var(--face);
+  height: var(--face);
+  color: #fff0c4;
+  font-size: calc(var(--gem) * 0.42);
+}
+
+.gm-map-reward.is-left {
+  left: auto;
+  right: calc(50% + var(--gem) * 0.86);
+}
+
+.gm-map-reward img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 1px solid #8b7bb5;
+  filter: grayscale(0.7) brightness(0.62);
+}
+
+.gm-map-reward.is-free img {
+  border-color: #7ff0d8;
+  filter: none;
+}
+
+.gm-map-reward .gm-lock {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  filter: drop-shadow(0 0 2px #000) drop-shadow(0 1px 3px #000);
+}
+
+.gm-map-prize {
+  color: #7ff0d8;
+}
+
+.gm-map-prize b {
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 0.92em;
+}
+
+.gm-outcome-news {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+
+.gm-outcome-fighter {
+  width: 30px;
+  height: 30px;
+  margin: -4px 0;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 1px solid #7ff0d8;
+}
+
+/* ===== Tela de início: só a arte de fundo ===== */
+.gm-title-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }

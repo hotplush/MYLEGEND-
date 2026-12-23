@@ -19,14 +19,27 @@ if (typeof screen !== 'undefined' && 'orientation' in screen) {
   orientation.lock?.('landscape').catch(() => {});
 }
 
-if (
-  'serviceWorker' in navigator &&
-  import.meta.env.PROD &&
-  import.meta.env.VITE_BUILD_TARGET !== 'y8'
-) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./service-worker.js').catch(() => {});
-  });
+const isNativeApp = Boolean(
+  (window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
+);
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  if (isNativeApp) {
+    // No APK os arquivos já estão no aparelho: a cópia do navegador só pesava na abertura
+    // e podia mostrar a versão antiga depois de atualizar. Não mexe no progresso salvo.
+    void navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+      .then(() => caches.keys())
+      .then((keys) =>
+        Promise.all(keys.filter((k) => k.startsWith('grimm-mara-pwa')).map((k) => caches.delete(k)))
+      )
+      .catch(() => {});
+  } else if (import.meta.env.VITE_BUILD_TARGET !== 'y8') {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+    });
+  }
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

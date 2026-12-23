@@ -589,9 +589,9 @@ class VersionedSaveManager {
     this.persistAndNotify();
   }
 
-  /** Bioma que libera o lutador na Horda. Enquanto o bioma não for lançado, ninguém fica preso. */
+  /** Bioma que libera o lutador na Horda (-1 = livre desde o início, como o Curupira). */
   public getUnlockBiome(charId: CharacterId): number {
-    return HORDE_BIOMES.findIndex((b) => b.unlocks === charId && b.waves.length > 0);
+    return HORDE_BIOMES.findIndex((b) => b.unlocks === charId);
   }
 
   public isUnlockedInHorde(charId: CharacterId): boolean {

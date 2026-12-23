@@ -92,6 +92,11 @@ const sp = (characterId: CharacterId, count: number, side: Spawn['side'] = 'both
   count,
   side,
 });
+/** Líder: maior e com 50% mais vida. Fecha a última onda. */
+const leader = (characterId: CharacterId, side: Spawn['side'] = 'right'): Spawn => ({
+  ...sp(characterId, 1, side),
+  elite: true,
+});
 
 const soon = (
   id: number,
@@ -99,13 +104,14 @@ const soon = (
   subtitle: string,
   theme: ArenaTheme,
   unlocks?: CharacterId
-): HordeBiome => ({ id, name, subtitle, theme, unlocks, enemyHpMult: 1, stars: DEFAULT_STARS, waves: [] });
+): HordeBiome => ({ id, name, subtitle, theme, tip: 'O chefe final da Horda', unlocks, enemyHpMult: 1, stars: DEFAULT_STARS, waves: [] });
 
 export const HORDE_BIOMES: HordeBiome[] = [
   {
     id: 1,
     name: 'SELVA GÓTICA',
     subtitle: 'Ruínas antigas e cristais ciano',
+    tip: 'Bando, tiros e escudos',
     theme: 'gothic_jungle',
     enemyHpMult: 1.25,
     stars: { minHpRatio: 0.5, minCombo: 20 },
@@ -125,29 +131,96 @@ export const HORDE_BIOMES: HordeBiome[] = [
     ],
   },
   {
-    // PROVISÓRIO: ondas simples para o mapa ter para onde ir. Ajuste fino na etapa 5.
+    // O perigo vem de cima, e o Bruto aparece pela primeira vez
     id: 2,
     name: 'IGAPÓ ASSOMBRADO',
     subtitle: 'Águas negras e névoa',
+    tip: 'Olhe para cima: Urubus mergulham',
     theme: 'enchanted_igapo',
     unlocks: 'musg',
     enemyHpMult: 1.3,
     stars: DEFAULT_STARS,
     waves: [
-      // Onda 1: o Urubu ensina a olhar para cima
       { spawnInterval: 0.9, enemies: [sp('bucha', 4), sp('urubu', 1, 'right'), sp('bucha', 2), sp('urubu', 1, 'left')] },
-      // Onda 2: o Bruto avisa antes de bater
-      { spawnInterval: 0.9, enemies: [sp('bucha', 3), sp('bruto', 1, 'right'), sp('atirador', 1, 'left'), sp('corredor', 2)] },
-      // Onda 3: tudo junto
+      { spawnInterval: 0.9, enemies: [sp('bucha', 3), sp('bruto', 1, 'right'), sp('urubu', 1, 'left'), sp('corredor', 2)] },
       {
         spawnInterval: 0.85,
-        enemies: [sp('corredor', 2), sp('urubu', 1, 'right'), sp('bruto', 1, 'left'), sp('bucha', 3), sp('atirador', 1, 'right')],
+        enemies: [sp('bucha', 2), sp('urubu', 2), sp('corredor', 2), sp('bucha', 2), leader('urubu')],
       },
     ],
   },
-  soon(3, 'OÁSIS CREPUSCULAR', 'Cascatas douradas', 'gothic_oasis'),
-  soon(4, 'CAVERNA DE CRISTAIS', 'Gruta de ametista', 'crystal_cavern'),
-  soon(5, 'CIDADELA CARMESIM', 'Bastião de ferro e sangue', 'crimson_citadel', 'cuca'),
-  soon(6, 'ABISMO CREPUSCULAR', 'O sol que não termina de cair', 'sunset_abyss'),
+  {
+    // Fogo cruzado dos dois lados e erupções no chão: não dá para ficar parado
+    id: 3,
+    name: 'OÁSIS CREPUSCULAR',
+    subtitle: 'Cascatas douradas',
+    tip: 'Fogo cruzado: não fique parado',
+    theme: 'gothic_oasis',
+    enemyHpMult: 1.35,
+    stars: DEFAULT_STARS,
+    waves: [
+      { spawnInterval: 0.85, enemies: [sp('corredor', 3), sp('atirador', 1, 'right'), sp('bucha', 3), sp('atirador', 1, 'left')] },
+      { spawnInterval: 0.8, enemies: [sp('atirador', 2), sp('corredor', 3), sp('urubu', 1), sp('bucha', 2)] },
+      {
+        spawnInterval: 0.8,
+        enemies: [sp('corredor', 2), sp('atirador', 2), sp('bucha', 3), sp('corredor', 1), leader('atirador')],
+      },
+    ],
+  },
+  {
+    // Muralha: escudos na frente e tiros atrás. Agarrão, golpe carregado ou costas
+    id: 4,
+    name: 'CAVERNA DE CRISTAIS',
+    subtitle: 'Gruta de ametista',
+    tip: 'Escudos: use AGAR ou ataque pelas costas',
+    theme: 'crystal_cavern',
+    enemyHpMult: 1.35,
+    stars: { minHpRatio: 0.5, minCombo: 25 },
+    waves: [
+      { spawnInterval: 0.9, enemies: [sp('bucha', 3), sp('guarda_lamina', 1, 'right'), sp('bucha', 3), sp('guarda_lamina', 1, 'left')] },
+      { spawnInterval: 0.9, enemies: [sp('guarda_lamina', 1, 'right'), sp('atirador', 1, 'right'), sp('corredor', 2), sp('guarda_lamina', 1, 'left'), sp('bucha', 3)] },
+      {
+        spawnInterval: 0.85,
+        enemies: [sp('bucha', 3), sp('guarda_lamina', 1, 'left'), sp('atirador', 1, 'left'), sp('bucha', 2), leader('guarda_lamina')],
+      },
+    ],
+  },
+  {
+    // Peso pesado: Brutos avisam antes de bater, a esquiva decide
+    id: 5,
+    name: 'CIDADELA CARMESIM',
+    subtitle: 'Bastião de ferro e sangue',
+    tip: 'Brutos avisam o golpe: esquive e revide',
+    theme: 'crimson_citadel',
+    unlocks: 'cuca',
+    enemyHpMult: 1.4,
+    stars: { minHpRatio: 0.5, minCombo: 25 },
+    waves: [
+      { spawnInterval: 0.9, enemies: [sp('bucha', 3), sp('bruto', 1, 'right'), sp('corredor', 3)] },
+      { spawnInterval: 0.9, enemies: [sp('guarda_lamina', 1, 'left'), sp('bucha', 3), sp('bruto', 1, 'right'), sp('atirador', 1, 'left'), sp('corredor', 1)] },
+      {
+        spawnInterval: 0.9,
+        enemies: [sp('bucha', 3), sp('bruto', 1, 'left'), sp('corredor', 2), sp('bucha', 2), leader('bruto')],
+      },
+    ],
+  },
+  {
+    // Prova final antes do Ceifador: todos os tipos juntos, com erupções
+    id: 6,
+    name: 'ABISMO CREPUSCULAR',
+    subtitle: 'O sol que não termina de cair',
+    tip: 'Todos os inimigos juntos',
+    theme: 'sunset_abyss',
+    enemyHpMult: 1.35,
+    stars: { minHpRatio: 0.5, minCombo: 30 },
+    waves: [
+      { spawnInterval: 0.8, enemies: [sp('corredor', 2), sp('urubu', 1), sp('bucha', 4), sp('atirador', 1)] },
+      { spawnInterval: 0.85, enemies: [sp('guarda_lamina', 1, 'right'), sp('urubu', 1, 'left'), sp('bucha', 3), sp('bruto', 1, 'left'), sp('atirador', 1, 'right'), sp('corredor', 1)] },
+      {
+        spawnInterval: 0.85,
+        enemies: [sp('corredor', 2), sp('urubu', 1, 'left'), sp('bucha', 3), leader('guarda_lamina', 'left'), sp('bucha', 1), leader('bruto')],
+      },
+    ],
+  },
   soon(7, 'CASTELO ARCANO', 'O trono do Ceifador', 'gothic_castle', 'soul_reaper'),
 ];
