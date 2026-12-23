@@ -4,6 +4,7 @@ import { ACHIEVEMENTS } from '../data/achievements';
 import { inputManager } from '../engine/inputManager';
 import { saveManager } from '../engine/saveManager';
 import { soundEngine } from '../audio/soundEngine';
+import { t } from '../i18n';
 
 interface TitleSceneProps {
   onChooseMode: (mode: GameMode) => void;
@@ -32,20 +33,20 @@ const TITLE_ARENA_POOL: ArenaTheme[] = [
 ];
 
 const ROOT_ENTRIES: TitleMenuEntry[] = [
-  { id: 'open_campaign', label: 'CAMPANHA', tag: 'horda · arcade' },
-  { id: 'open_fight', label: 'FIGHT', tag: '1x1 · boss rush · dojo' },
-  { id: 'gallery', label: 'GALERIA & TROFÉUS', tag: 'acervo' },
+  { id: 'open_campaign', label: t('CAMPANHA'), tag: t('horda · arcade') },
+  { id: 'open_fight', label: 'FIGHT', tag: t('1x1 · boss rush · dojo') },
+  { id: 'gallery', label: t('GALERIA & TROFÉUS'), tag: 'acervo' },
 ];
 
 const CAMPAIGN_ENTRIES: TitleMenuEntry[] = [
-  { id: 'horde', label: 'MODO HORDA', tag: '7 biomas · libere lutadores' },
-  { id: 'arcade', label: 'MODO ARCADE', tag: '5 lutas · história' },
+  { id: 'horde', label: t('MODO HORDA'), tag: t('7 biomas · libere lutadores') },
+  { id: 'arcade', label: t('MODO ARCADE'), tag: t('5 lutas · história') },
 ];
 
 const FIGHT_ENTRIES: TitleMenuEntry[] = [
-  { id: 'fight', label: 'FIGHT 1x1', tag: 'versus · cpu ou p2' },
-  { id: 'boss_rush', label: 'BOSS RUSH', tag: '4 chefes · lote 03' },
-  { id: 'training', label: 'TREINO SANDBOX', tag: 'dojo' },
+  { id: 'fight', label: t('FIGHT 1x1'), tag: t('versus · cpu ou p2') },
+  { id: 'boss_rush', label: 'BOSS RUSH', tag: t('4 chefes · lote 03') },
+  { id: 'training', label: t('TREINO SANDBOX'), tag: 'dojo' },
 ];
 
 /**
@@ -115,7 +116,7 @@ export const TitleScene: React.FC<TitleSceneProps> = ({
     if (entry.id === 'boss_rush' && !saveData.lote03Unlocked) {
       soundEngine.playUiClick();
       setLockNotice(
-        'Desbloqueie o Lote 03 (vença a Horda, zere o Arcade ou conquiste 3 vitórias 1x1).'
+        t('Desbloqueie o Lote 03 (vença a Horda, zere o Arcade ou conquiste 3 vitórias 1x1).')
       );
       return;
     }
@@ -205,8 +206,8 @@ export const TitleScene: React.FC<TitleSceneProps> = ({
         <button
           type="button"
           className="gm-gear-btn"
-          aria-label="Configurações"
-          title="Configurações"
+          aria-label={t('Configurações')}
+          title={t('Configurações')}
           onClick={() => {
             soundEngine.playUiClick();
             onOpenSettings();
@@ -238,13 +239,13 @@ export const TitleScene: React.FC<TitleSceneProps> = ({
           {submenu !== 'root' && (
             <div className="gm-title-sub-header">
               <div className="gm-title-sub-kicker">
-                <span>{submenu === 'campaign' ? 'CAMPANHA' : 'FIGHT'}</span>
+                <span>{submenu === 'campaign' ? t('CAMPANHA') : 'FIGHT'}</span>
                 <span className="gm-title-sub-kicker-rule" aria-hidden="true" />
               </div>
               <p className="gm-title-sub-desc">
                 {submenu === 'campaign'
-                  ? 'Escolha sua jornada pelos biomas amaldiçoados de Grimm Marã.'
-                  : 'Duelos diretos, desafios de chefes ou treino livre no dojo.'}
+                  ? t('Escolha sua jornada pelos biomas amaldiçoados de Grimm Marã.')
+                  : t('Duelos diretos, desafios de chefes ou treino livre no dojo.')}
               </p>
             </div>
           )}
@@ -254,10 +255,10 @@ export const TitleScene: React.FC<TitleSceneProps> = ({
             role="menu"
             aria-label={
               submenu === 'campaign'
-                ? 'Modos de Campanha'
+                ? t('Modos de Campanha')
                 : submenu === 'fight'
-                  ? 'Modos de Luta'
-                  : 'Menu Principal'
+                  ? t('Modos de Luta')
+                  : t('Menu Principal')
             }
           >
             {activeEntries.map((entry, idx) => {
@@ -267,7 +268,7 @@ export const TitleScene: React.FC<TitleSceneProps> = ({
                 entry.id === 'gallery'
                   ? `${saveData.unlockedAchievements.length}/${ACHIEVEMENTS.length}`
                   : locked
-                    ? `${entry.tag} · bloqueado`
+                    ? t`${entry.tag} · bloqueado`
                     : entry.tag;
 
               return (
@@ -295,7 +296,7 @@ export const TitleScene: React.FC<TitleSceneProps> = ({
 
           {submenu !== 'root' && (
             <button type="button" className="gm-title-back-btn" onClick={returnToRoot}>
-              ‹ &nbsp;VOLTAR
+              ‹ &nbsp;{t('VOLTAR')}
             </button>
           )}
 

@@ -10,6 +10,7 @@ import type {
 import { inputManager } from '../../engine/inputManager';
 import { saveManager } from '../../engine/saveManager';
 import { soundEngine } from '../../audio/soundEngine';
+import { LANG, setLang, t, type Lang } from '../../i18n';
 
 export const TOUCH_SCALE_STEPS: Array<{ id: TouchScalePreset; label: string; mult: number }> = [
   { id: 'xs', label: '75% · PP', mult: 0.75 },
@@ -31,20 +32,20 @@ const VOLUME_STEPS = [0, 0.25, 0.5, 0.78, 1.0];
 
 const VIS_OPTIONS: Array<{ id: TouchDisplayMode; label: string }> = [
   { id: 'auto', label: 'AUTO' },
-  { id: 'show', label: 'SEMPRE' },
-  { id: 'hide', label: 'OCULTAR' },
+  { id: 'show', label: t('SEMPRE') },
+  { id: 'hide', label: t('OCULTAR') },
 ];
 
 const MOVE_OPTIONS: Array<{ id: MoveControlMode; label: string }> = [
   { id: 'joystick', label: 'JOYSTICK 360°' },
-  { id: 'pill', label: 'PÍLULA CLÁSSICA' },
+  { id: 'pill', label: t('PÍLULA CLÁSSICA') },
 ];
 
 const JUMP_PLACEMENT_OPTIONS: Array<{ id: JumpButtonPlacement; label: string }> = [
-  { id: 'off', label: 'SÓ NO STICK' },
-  { id: 'left', label: 'ESQUERDA' },
-  { id: 'right', label: 'DIREITA' },
-  { id: 'both', label: 'AMBOS' },
+  { id: 'off', label: t('SÓ NO STICK') },
+  { id: 'left', label: t('ESQUERDA') },
+  { id: 'right', label: t('DIREITA') },
+  { id: 'both', label: t('AMBOS') },
 ];
 
 export type SettingsCategory = 'ui' | 'controls' | 'audio';
@@ -54,13 +55,21 @@ interface SettingsPanelsProps {
   onCategoryChange: (cat: SettingsCategory) => void;
   onSyncEngineFlags?: (lowFx: boolean, shake: boolean) => void;
   onLaunchCombatGuide?: () => void;
+  /** Só fora da luta: trocar o idioma recarrega o jogo */
+  showLanguage?: boolean;
 }
+
+const LANGUAGES: Array<{ id: Lang; label: string }> = [
+  { id: 'pt', label: 'PORTUGUÊS' },
+  { id: 'en', label: 'ENGLISH' },
+];
 
 export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
   activeCategory,
   onCategoryChange,
   onSyncEngineFlags,
   onLaunchCombatGuide,
+  showLanguage = false,
 }) => {
   const [prefs, setPrefs] = useState<PlayerPreferences>(() => saveManager.getSave().preferences);
   const [controlSettings, setControlSettings] = useState<ControlSettings>(() =>
@@ -167,7 +176,7 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
 
   return (
     <div className="gm-settings-panels">
-      <div className="gm-settings-tabs" role="tablist" aria-label="Categorias de Configurações">
+      <div className="gm-settings-tabs" role="tablist" aria-label={t('Categorias de Configurações')}>
         <button
           type="button"
           role="tab"
@@ -178,7 +187,7 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
             onCategoryChange('ui');
           }}
         >
-          TELA &amp; UI
+          {t('TELA & UI')}
         </button>
         <button
           type="button"
@@ -190,7 +199,7 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
             onCategoryChange('controls');
           }}
         >
-          CONTROLES
+          {t('CONTROLES')}
         </button>
         <button
           type="button"
@@ -202,25 +211,51 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
             onCategoryChange('audio');
           }}
         >
-          ÁUDIO
+          {t('ÁUDIO')}
         </button>
       </div>
 
       <div className="gm-settings-scroll">
         {activeCategory === 'ui' && (
           <div className="gm-settings-list">
+            {showLanguage && (
+              <div className="gm-setting-row">
+                <div className="gm-setting-copy">
+                  <span className="gm-setting-label">IDIOMA / LANGUAGE</span>
+                  <span className="gm-setting-desc">
+                    {t('O jogo volta ao início; seu progresso fica salvo')}
+                  </span>
+                </div>
+                <div className="gm-stepper-group">
+                  {LANGUAGES.map((lang) => (
+                    <button
+                      key={lang.id}
+                      type="button"
+                      className={`gm-choice-btn ${LANG === lang.id ? 'is-selected' : ''}`}
+                      aria-pressed={LANG === lang.id}
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        if (LANG !== lang.id) setLang(lang.id);
+                      }}
+                    >
+                      {lang.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="gm-setting-row">
               <div className="gm-setting-copy">
-                <span className="gm-setting-label">ESCALA DA INTERFACE</span>
+                <span className="gm-setting-label">{t('ESCALA DA INTERFACE')}</span>
                 <span className="gm-setting-desc">
-                  Ajusta o tamanho de menus e HUD para celular ou tablet
+                  {t('Ajusta o tamanho de menus e HUD para celular ou tablet')}
                 </span>
               </div>
               <div className="gm-stepper-group">
                 <button
                   type="button"
                   className="gm-step-btn"
-                  aria-label="Diminuir interface"
+                  aria-label={t('Diminuir interface')}
                   onClick={() => stepUiScale(-1)}
                 >
                   −
@@ -229,14 +264,14 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
                   type="button"
                   className={`gm-choice-btn tabular-nums ${prefs.uiScale <= 0 ? 'is-selected' : ''}`}
                   onClick={setUiScaleAuto}
-                  title="Voltar para escala automática"
+                  title={t('Voltar para escala automática')}
                 >
                   {uiScaleLabel}
                 </button>
                 <button
                   type="button"
                   className="gm-step-btn"
-                  aria-label="Aumentar interface"
+                  aria-label={t('Aumentar interface')}
                   onClick={() => stepUiScale(1)}
                 >
                   +
@@ -246,8 +281,8 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
 
             <div className="gm-setting-row">
               <div className="gm-setting-copy">
-                <span className="gm-setting-label">FILTRO CRT (SCANLINES)</span>
-                <span className="gm-setting-desc">Linhas retrô sutis sobre o palco</span>
+                <span className="gm-setting-label">{t('FILTRO CRT (SCANLINES)')}</span>
+                <span className="gm-setting-desc">{t('Linhas retrô sutis sobre o palco')}</span>
               </div>
               <button
                 type="button"
@@ -257,15 +292,15 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
                   saveManager.updatePreferences({ crtEnabled: !prefs.crtEnabled });
                 }}
               >
-                {prefs.crtEnabled ? 'LIGADO' : 'DESLIGADO'}
+                {prefs.crtEnabled ? t('LIGADO') : t('DESLIGADO')}
               </button>
             </div>
 
             <div className="gm-setting-row">
               <div className="gm-setting-copy">
-                <span className="gm-setting-label">MODO LEVE (BATERIA)</span>
+                <span className="gm-setting-label">{t('MODO LEVE (BATERIA)')}</span>
                 <span className="gm-setting-desc">
-                  Desliga sombras, brilhos e partículas extras para maior fluidez
+                  {t('Desliga sombras, brilhos e partículas extras para maior fluidez')}
                 </span>
               </div>
               <button
@@ -278,14 +313,14 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
                   onSyncEngineFlags?.(next, prefs.screenShakeEnabled);
                 }}
               >
-                {prefs.lowFxMode ? 'ATIVADO' : 'NORMAL'}
+                {prefs.lowFxMode ? t('ATIVADO') : 'NORMAL'}
               </button>
             </div>
 
             <div className="gm-setting-row">
               <div className="gm-setting-copy">
-                <span className="gm-setting-label">TREMOR DE IMPACTO (SHAKE)</span>
-                <span className="gm-setting-desc">Vibração de câmera em golpes pesados</span>
+                <span className="gm-setting-label">{t('TREMOR DE IMPACTO (SHAKE)')}</span>
+                <span className="gm-setting-desc">{t('Vibração de câmera em golpes pesados')}</span>
               </div>
               <button
                 type="button"
@@ -297,21 +332,21 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
                   onSyncEngineFlags?.(prefs.lowFxMode, next);
                 }}
               >
-                {prefs.screenShakeEnabled ? 'LIGADO' : 'DESLIGADO'}
+                {prefs.screenShakeEnabled ? t('LIGADO') : t('DESLIGADO')}
               </button>
             </div>
 
             <div className="gm-setting-row">
               <div className="gm-setting-copy">
-                <span className="gm-setting-label">TELA CHEIA</span>
-                <span className="gm-setting-desc">Oculta barras do navegador quando suportado</span>
+                <span className="gm-setting-label">{t('TELA CHEIA')}</span>
+                <span className="gm-setting-desc">{t('Oculta barras do navegador quando suportado')}</span>
               </div>
               <button
                 type="button"
                 className={`gm-choice-btn ${fullscreenOn ? 'is-selected' : ''}`}
                 onClick={toggleFullscreen}
               >
-                {fullscreenOn ? 'ATIVADO' : 'DESATIVADO'}
+                {fullscreenOn ? t('ATIVADO') : t('DESATIVADO')}
               </button>
             </div>
           </div>
@@ -321,9 +356,9 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
           <div className="gm-settings-list">
             <div className="gm-setting-row">
               <div className="gm-setting-copy">
-                <span className="gm-setting-label">ESTILO DE MOVIMENTO</span>
+                <span className="gm-setting-label">{t('ESTILO DE MOVIMENTO')}</span>
                 <span className="gm-setting-desc">
-                  Joystick analógico 360° (padrão) ou pílula deslizante clássica
+                  {t('Joystick analógico 360° (padrão) ou pílula deslizante clássica')}
                 </span>
               </div>
               <div className="gm-segmented">
@@ -351,9 +386,9 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
 
             <div className="gm-setting-row">
               <div className="gm-setting-copy">
-                <span className="gm-setting-label">PULO NO JOYSTICK (↑)</span>
+                <span className="gm-setting-label">{t('PULO NO JOYSTICK (↑)')}</span>
                 <span className="gm-setting-desc">
-                  Empurrar o analógico para cima dispara pulo e Air Tech
+                  {t('Empurrar o analógico para cima dispara pulo e Air Tech')}
                 </span>
               </div>
               <button
@@ -369,15 +404,15 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
                   inputManager.updateSettings(patch);
                 }}
               >
-                {controlSettings.joystickUpJump ? 'LIGADO' : 'DESLIGADO'}
+                {controlSettings.joystickUpJump ? t('LIGADO') : t('DESLIGADO')}
               </button>
             </div>
 
             <div className="gm-setting-row is-wrap">
               <div className="gm-setting-copy">
-                <span className="gm-setting-label">BOTÃO DE PULO DEDICADO</span>
+                <span className="gm-setting-label">{t('BOTÃO DE PULO DEDICADO')}</span>
                 <span className="gm-setting-desc">
-                  Escolha onde o botão PULO aparece (esquerda, direita, ambos ou só no stick)
+                  {t('Escolha onde o botão PULO aparece (esquerda, direita, ambos ou só no stick)')}
                 </span>
               </div>
               <div className="gm-segmented">
@@ -406,16 +441,16 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
 
             <div className="gm-setting-row">
               <div className="gm-setting-copy">
-                <span className="gm-setting-label">ESCALA DOS BOTÕES TOUCH</span>
+                <span className="gm-setting-label">{t('ESCALA DOS BOTÕES TOUCH')}</span>
                 <span className="gm-setting-desc">
-                  Aumente ou diminua joystick e golpes (de 75% até 155%)
+                  {t('Aumente ou diminua joystick e golpes (de 75% até 155%)')}
                 </span>
               </div>
               <div className="gm-stepper-group">
                 <button
                   type="button"
                   className="gm-step-btn"
-                  aria-label="Diminuir botões touch"
+                  aria-label={t('Diminuir botões touch')}
                   onClick={() => stepTouchScale(-1)}
                 >
                   −
@@ -424,7 +459,7 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
                 <button
                   type="button"
                   className="gm-step-btn"
-                  aria-label="Aumentar botões touch"
+                  aria-label={t('Aumentar botões touch')}
                   onClick={() => stepTouchScale(1)}
                 >
                   +
@@ -434,8 +469,8 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
 
             <div className="gm-setting-row">
               <div className="gm-setting-copy">
-                <span className="gm-setting-label">OPACIDADE &amp; LADOS</span>
-                <span className="gm-setting-desc">Transparência dos controles e modo canhoto</span>
+                <span className="gm-setting-label">{t('OPACIDADE & LADOS')}</span>
+                <span className="gm-setting-desc">{t('Transparência dos controles e modo canhoto')}</span>
               </div>
               <div className="gm-segmented">
                 <button
@@ -453,15 +488,15 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
                     inputManager.updateSettings({ flipTouchSides: !controlSettings.flipTouchSides });
                   }}
                 >
-                  {controlSettings.flipTouchSides ? 'CANHOTO' : 'DESTRO'}
+                  {controlSettings.flipTouchSides ? t('CANHOTO') : t('DESTRO')}
                 </button>
               </div>
             </div>
 
             <div className="gm-setting-row">
               <div className="gm-setting-copy">
-                <span className="gm-setting-label">EXIBIR TOUCH &amp; DEADZONE</span>
-                <span className="gm-setting-desc">Visibilidade na tela e zona morta do analógico</span>
+                <span className="gm-setting-label">{t('EXIBIR TOUCH & DEADZONE')}</span>
+                <span className="gm-setting-desc">{t('Visibilidade na tela e zona morta do analógico')}</span>
               </div>
               <div className="gm-segmented">
                 {VIS_OPTIONS.map((opt) => (
@@ -492,15 +527,15 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
             {onLaunchCombatGuide && (
               <div className="gm-setting-row">
                 <div className="gm-setting-copy">
-                  <span className="gm-setting-label">GUIA INTERATIVO DE COMBATE</span>
-                  <span className="gm-setting-desc">Rever tutorial de Combo, Parry e Agarrão</span>
+                  <span className="gm-setting-label">{t('GUIA INTERATIVO DE COMBATE')}</span>
+                  <span className="gm-setting-desc">{t('Rever tutorial de Combo, Parry e Agarrão')}</span>
                 </div>
                 <button
                   type="button"
                   className="gm-choice-btn is-selected"
                   onClick={onLaunchCombatGuide}
                 >
-                  ★ ABRIR GUIA
+                  {t('★ ABRIR GUIA')}
                 </button>
               </div>
             )}
@@ -511,8 +546,8 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
           <div className="gm-settings-list">
             <div className="gm-setting-row">
               <div className="gm-setting-copy">
-                <span className="gm-setting-label">MÚSICA (BGM)</span>
-                <span className="gm-setting-desc">Trilha sonora dos menus e arenas</span>
+                <span className="gm-setting-label">{t('MÚSICA (BGM)')}</span>
+                <span className="gm-setting-desc">{t('Trilha sonora dos menus e arenas')}</span>
               </div>
               <div className="gm-segmented">
                 <button
@@ -534,8 +569,8 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
 
             <div className="gm-setting-row">
               <div className="gm-setting-copy">
-                <span className="gm-setting-label">EFEITOS &amp; VOZES (SFX)</span>
-                <span className="gm-setting-desc">Golpes, parry, especiais e narrador</span>
+                <span className="gm-setting-label">{t('EFEITOS & VOZES (SFX)')}</span>
+                <span className="gm-setting-desc">{t('Golpes, parry, especiais e narrador')}</span>
               </div>
               <div className="gm-segmented">
                 <button
@@ -557,15 +592,15 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
 
             <div className="gm-setting-row">
               <div className="gm-setting-copy">
-                <span className="gm-setting-label">VIBRAÇÃO (HÁPTICO)</span>
-                <span className="gm-setting-desc">Resposta tátil em impactos e controles</span>
+                <span className="gm-setting-label">{t('VIBRAÇÃO (HÁPTICO)')}</span>
+                <span className="gm-setting-desc">{t('Resposta tátil em impactos e controles')}</span>
               </div>
               <button
                 type="button"
                 className={`gm-choice-btn ${hapticsOn ? 'is-selected' : ''}`}
                 onClick={() => setHapticsOn(soundEngine.toggleHaptics())}
               >
-                {hapticsOn ? 'LIGADO' : 'DESLIGADO'}
+                {hapticsOn ? t('LIGADO') : t('DESLIGADO')}
               </button>
             </div>
           </div>
@@ -628,7 +663,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       className="gm-settings-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Configurações do Jogo"
+      aria-label={t('Configurações do Jogo')}
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) {
           soundEngine.playUiClick();
@@ -639,13 +674,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       <div className="gm-settings-sheet">
         <div className="gm-settings-header">
           <div className="gm-settings-title-block">
-            <h2 className="gm-settings-title">CONFIGURAÇÕES</h2>
+            <h2 className="gm-settings-title">{t('CONFIGURAÇÕES')}</h2>
             <div className="gm-settings-hairline" aria-hidden="true" />
           </div>
           <button
             type="button"
             className="gm-settings-close-btn"
-            aria-label="Fechar configurações"
+            aria-label={t('Fechar configurações')}
             onClick={() => {
               soundEngine.playUiClick();
               onClose();
@@ -655,7 +690,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
         </div>
 
-        <SettingsPanels activeCategory={category} onCategoryChange={setCategory} />
+        <SettingsPanels activeCategory={category} onCategoryChange={setCategory} showLanguage />
 
         <div className="gm-settings-footer">
           <button
@@ -666,7 +701,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               onClose();
             }}
           >
-            CONCLUIR
+            {t('CONCLUIR')}
           </button>
         </div>
       </div>

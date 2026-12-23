@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { AchievementId } from '../../types/game';
 import { ACHIEVEMENT_MAP } from '../../data/achievements';
 import { saveManager } from '../../engine/saveManager';
+import { t } from '../../i18n';
 
 /** Faixa fina no rodapé da luta. Fora dela a fila espera, para não cobrir os menus. */
 export const AchievementToast: React.FC<{ active: boolean }> = ({ active }) => {
@@ -39,7 +40,7 @@ export const AchievementToast: React.FC<{ active: boolean }> = ({ active }) => {
         {`${spec.glyph}\uFE0E`}
       </span>
       <span className={`gm-ed-toast-rarity is-${spec.rarity}`}>
-        TROFÉU
+        {t('TROFÉU')}
       </span>
       <strong className="gm-ed-toast-title">{spec.title}</strong>
     </div>

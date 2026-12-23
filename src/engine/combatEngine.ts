@@ -49,6 +49,7 @@ import {
 } from '../modes/fightBalancer';
 import { AI_SKILLS, evaluateModularAI } from '../modes/aiProfiles';
 import { soundEngine } from '../audio/soundEngine';
+import { t } from '../i18n';
 
 export const FIXED_STEP_MS = 1000 / 60;
 const FIXED_DT = 1 / 60;
@@ -482,7 +483,7 @@ export class PixelCombatEngine {
     } else if (choice === 'swift_flow') {
       this.p1SpeedBonus += 0.15;
       this.p1CooldownBonus *= 0.8;
-      this.vfx.spawnDamageNumber(this.p1.x, -74, 'FLUXO UP!', '#FFBE33');
+      this.vfx.spawnDamageNumber(this.p1.x, -74, t('FLUXO UP!'), '#FFBE33');
     } else {
       this.p1.maxHp += 220;
       this.p1.hp = this.p1.maxHp;
@@ -504,7 +505,7 @@ export class PixelCombatEngine {
     this.p1.hp = this.p1.maxHp;
     this.p1.trailHp = this.p1.maxHp;
     this.trainingComboDamage = 0;
-    this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 72, 'CD ZERADO!', '#54FFE8');
+    this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 72, t('CD ZERADO!'), '#54FFE8');
     soundEngine.playUiConfirm();
     this.emitSnapshot();
   }
@@ -516,7 +517,7 @@ export class PixelCombatEngine {
       this.vfx.spawnDamageNumber(
         this.enemies[0].x,
         this.enemies[0].y - 72,
-        this.trainingDummyAttacking ? 'MODO PARRY!' : 'BONECO LIVRE',
+        this.trainingDummyAttacking ? t('MODO PARRY!') : t('BONECO LIVRE'),
         '#FFD966'
       );
     }
@@ -634,7 +635,7 @@ export class PixelCombatEngine {
     if (player === 'p1' && action.startsWith('special')) {
       const need = this.specialLockLevel(Number(action.slice(-1)) - 1);
       if (need > 0) {
-        this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 94, `LIBERA NO NÍVEL ${need}`, '#CFC6E6');
+        this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 94, t`LIBERA NO NÍVEL ${need}`, '#CFC6E6');
         return;
       }
     }
@@ -716,8 +717,8 @@ export class PixelCombatEngine {
     const isFinal = this.p1RoundWins === 1 && this.p2RoundWins === 1;
     this.fightBannerTitle = isFinal ? 'FINAL ROUND' : `ROUND ${roundNum}`;
     this.fightBannerSubtitle = isFinal
-      ? 'DECISIVO · QUEM VENCER LEVA!'
-      : `MELHOR DE 3 · PLACAR ${this.p1RoundWins} - ${this.p2RoundWins}`;
+      ? t('DECISIVO · QUEM VENCER LEVA!')
+      : t`MELHOR DE 3 · PLACAR ${this.p1RoundWins} - ${this.p2RoundWins}`;
 
     this.p1Combo = 0;
     this.p1ComboTimer = 0;
@@ -921,7 +922,7 @@ export class PixelCombatEngine {
           this.fightGoAnnounced = true;
           const isFinal = this.p1RoundWins === 1 && this.p2RoundWins === 1;
           this.fightBannerTitle = isFinal ? 'FINAL ROUND — FIGHT!' : `ROUND ${this.fightRoundNumber} — FIGHT!`;
-          this.fightBannerSubtitle = 'COMBATE LIBERADO!';
+          this.fightBannerSubtitle = t('COMBATE LIBERADO!');
           soundEngine.playAnnouncer('fight');
           this.emitSnapshot();
         }
@@ -950,7 +951,7 @@ export class PixelCombatEngine {
             const p1Champion = this.p1RoundWins >= 2;
             this.fightRoundPhase = 'match_over';
             this.fightBannerTitle = p1Champion ? 'VICTORY!' : 'DEFEAT';
-            this.fightBannerSubtitle = `PLACAR FINAL · ${this.p1RoundWins} - ${this.p2RoundWins}`;
+            this.fightBannerSubtitle = t`PLACAR FINAL · ${this.p1RoundWins} - ${this.p2RoundWins}`;
             const finalRank = computeComboRank(this.p1MaxCombo);
             const finalScore = this.p1Score + (p1Champion ? 2500 : 0);
             const rec = saveManager.recordMatchOutcome({
@@ -969,17 +970,17 @@ export class PixelCombatEngine {
             }
             soundEngine.playCharacterVoice(this.config.p1Id, p1Champion ? 'win' : 'lose');
             const unlockTag = rec.newlyUnlockedLote03
-              ? ' ★ LOTE 03 & PALETAS ASTRAIS DESBLOQUEADAS!'
+              ? t(' ★ LOTE 03 & PALETAS ASTRAIS DESBLOQUEADAS!')
               : rec.newlyUnlockedPalettes.length > 0
-                ? ' ★ PALETA ESTELAR DESBLOQUEADA!'
+                ? t(' ★ PALETA ESTELAR DESBLOQUEADA!')
                 : '';
             this.outcome = {
               victory: p1Champion,
-              headline: p1Champion ? 'VICTORY · CAMPEÃO!' : 'DERROTA · K.O.',
+              headline: p1Champion ? t('VICTORY · CAMPEÃO!') : t('DERROTA · K.O.'),
               detail:
                 (p1Champion
-                  ? `${CHARACTERS_DB[this.config.p1Id].name} VENCEU POR ${this.p1RoundWins}-${this.p2RoundWins} (${Math.round(this.matchSeconds)}s)`
-                  : `${CHARACTERS_DB[this.config.p2Id].name} VENCEU POR ${this.p2RoundWins}-${this.p1RoundWins}`) +
+                  ? t`${CHARACTERS_DB[this.config.p1Id].name} VENCEU POR ${this.p1RoundWins}-${this.p2RoundWins} (${Math.round(this.matchSeconds)}s)`
+                  : t`${CHARACTERS_DB[this.config.p2Id].name} VENCEU POR ${this.p2RoundWins}-${this.p1RoundWins}`) +
                 unlockTag,
               rank: finalRank,
               score: finalScore,
@@ -1029,7 +1030,7 @@ export class PixelCombatEngine {
       if (!this.comboGoalShown && this.p1MaxCombo >= HORDE_BIOMES[this.biomeIndex].stars.minCombo) {
         // Recompensa na hora: avisa a meta batida no meio da luta
         this.comboGoalShown = true;
-        this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 96, 'META DE COMBO', '#F3D68F');
+        this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 96, t('META DE COMBO'), '#F3D68F');
         this.vfx.spawnBurst(this.p1.x, this.p1.y - 40, '#FFD966', '#FFFFFF', this.lowFxMode ? 6 : 16);
         soundEngine.playLootPickup('star');
       }
@@ -1180,11 +1181,11 @@ export class PixelCombatEngine {
         } else if (drop.kind === 'rage') {
           this.p1.energy = Math.min(this.p1.maxEnergy, this.p1.energy + drop.value);
           this.applyStatus(this.p1, 'superArmor', 2.4);
-          this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, 'FÚRIA!', '#FF5A1F');
+          this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, t('FÚRIA!'), '#FF5A1F');
         } else {
           this.p1.guardGauge = this.p1.guardMax;
           this.applyStatus(this.p1, 'superArmor', 3.0);
-          this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, 'ESCUDO!', '#54FFE8');
+          this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, t('ESCUDO!'), '#54FFE8');
         }
         this.p1Score += 150;
         soundEngine.playLootPickup(drop.kind);
@@ -1234,14 +1235,14 @@ export class PixelCombatEngine {
     soundEngine.playCrystalBreak(this.getSpatialPan(crystal.x));
     if (crystal.reward === 'heal') {
       this.vfx.spawnLootDrop(crystal.x, 'health_heart');
-      this.vfx.spawnDamageNumber(crystal.x, -42, 'CRISTAL CURA!', '#FF4E78');
+      this.vfx.spawnDamageNumber(crystal.x, -42, t('CRISTAL CURA!'), '#FF4E78');
     } else {
       this.p1.dashCooldown *= 0.4;
       for (let i = 0; i < 3; i++) {
         this.p1.specialCooldowns[i] *= 0.5;
       }
       this.p1.energy = Math.min(this.p1.maxEnergy, this.p1.energy + 35);
-      this.vfx.spawnDamageNumber(crystal.x, -42, '-50% RECARGA!', '#54FFE8');
+      this.vfx.spawnDamageNumber(crystal.x, -42, t('-50% RECARGA!'), '#54FFE8');
     }
   }
 
@@ -1301,7 +1302,7 @@ export class PixelCombatEngine {
         this.vfx.spawnBurst(boss.x, boss.y - 36, '#FF3D00', '#FFD166', 24);
         this.bossIntroTimer = 1.1;
         this.bossIntroTitle =
-          newPhase === 2 ? '⚠ FÚRIA DO CHEFE!' : '⚠ ÚLTIMO FÔLEGO!';
+          newPhase === 2 ? t('⚠ FÚRIA DO CHEFE!') : t('⚠ ÚLTIMO FÔLEGO!');
         soundEngine.playBossPhase();
         if (this.config.mode === 'horde' && this.biomeIndex === HORDE_BIOMES.length - 1) {
           this.bossIntroTitle = ''; // cairia atrás do HUD
@@ -1310,7 +1311,7 @@ export class PixelCombatEngine {
           this.vfx.spawnDamageNumber(
             boss.x,
             boss.y - 112,
-            newPhase === 2 ? 'O CEIFADOR CHAMA A HORDA' : 'FÚRIA DA FOICE',
+            newPhase === 2 ? t('O CEIFADOR CHAMA A HORDA') : t('FÚRIA DA FOICE'),
             newPhase === 2 ? '#C99BFF' : '#FF6B86'
           );
           this.stageManager.callReinforcements(HORDE_BOSS.reinforcements[newPhase]);
@@ -1452,7 +1453,7 @@ export class PixelCombatEngine {
     this.vfx.spawnHitspark(grabbed.x, grabbed.y - 32, dir, '#FF3864', '#FFD966', true, 'heavy');
     this.vfx.spawnDirectionalSparks(grabbed.x, grabbed.y - 32, dir, '#FF3864', '#FFD966', 12);
     this.vfx.spawnGroundDecal(grabbed.x, 'crack', 22, '#FF3864');
-    this.vfx.spawnDamageNumber(grabbed.x, grabbed.y - 68, `AGARRÃO! -${throwDmg}`, '#FF70C2');
+    this.vfx.spawnDamageNumber(grabbed.x, grabbed.y - 68, t`AGARRÃO! -${throwDmg}`, '#FF70C2');
     soundEngine.playHit('lava', true, Math.max(2, this.p1Combo), true, this.getSpatialPan(grabbed.x));
     inputManager.rumble('heavy', attacker.team === 'p2' ? 1 : 0);
 
@@ -1645,7 +1646,7 @@ export class PixelCombatEngine {
             '#54FFE8',
             this.lowFxMode ? 5 : 10
           );
-          this.vfx.spawnDamageNumber(actor.x, actor.y - 72, 'CARGA MÁX!', '#FFD966');
+          this.vfx.spawnDamageNumber(actor.x, actor.y - 72, t('CARGA MÁX!'), '#FFD966');
         } else if (actor.chargePulseTimer >= 0.17 && actor.chargeTime < CHARGE_MAX_SEC) {
           actor.chargePulseTimer = 0;
           soundEngine.playChargePulse(ratio, false, this.getSpatialPan(actor.x));
@@ -1758,7 +1759,7 @@ export class PixelCombatEngine {
         this.slowMoTimer = Math.max(this.slowMoTimer, 0.14);
       }
       this.vfx.spawnBurst(Math.round(actor.x), Math.round(actor.y - 32), '#54FFE8', '#FFFFFF', 10);
-      this.vfx.spawnDamageNumber(actor.x, actor.y - 72, 'ESQUIVA PERFEITA!', '#54FFE8');
+      this.vfx.spawnDamageNumber(actor.x, actor.y - 72, t('ESQUIVA PERFEITA!'), '#54FFE8');
       soundEngine.playPerfectDodge(pan);
     } else {
       soundEngine.playDash(pan);
@@ -1801,9 +1802,9 @@ export class PixelCombatEngine {
     this.pushAfterimage(actor);
     if (maxLevel) {
       this.zoomPunch = Math.max(this.zoomPunch, 0.036);
-      this.vfx.spawnDamageNumber(actor.x, actor.y - 74, 'SOCÃO MÁXIMO!', '#FFD966');
+      this.vfx.spawnDamageNumber(actor.x, actor.y - 74, t('SOCÃO MÁXIMO!'), '#FFD966');
     } else {
-      this.vfx.spawnDamageNumber(actor.x, actor.y - 70, 'GOLPE PESADO!', '#FFAE00');
+      this.vfx.spawnDamageNumber(actor.x, actor.y - 70, t('GOLPE PESADO!'), '#FFAE00');
     }
     this.vfx.spawnChargedShockwave(
       actor,
@@ -1836,7 +1837,7 @@ export class PixelCombatEngine {
     rival.aiDecisionTimer = 0.04;
     this.setActorState(rival, 'idle', true);
     this.vfx.spawnBurst(rival.x, rival.y - 34, '#FF6B86', '#FFFFFF', 14);
-    this.vfx.spawnDamageNumber(rival.x, rival.y - 76, 'REAÇÃO!', '#FF6B86');
+    this.vfx.spawnDamageNumber(rival.x, rival.y - 76, t('REAÇÃO!'), '#FF6B86');
     this.triggerScreenShake(6, 3);
     if (!attacker || attacker.y < -8 || attacker.invulnFrames > 0 || Math.abs(attacker.x - rival.x) > 96) return;
     attacker.vx = (attacker.x >= rival.x ? 1 : -1) * 190;
@@ -2007,7 +2008,7 @@ export class PixelCombatEngine {
         summon.hp = 220;
         this.allies.push(summon);
         this.vfx.spawnBurst(sx, -24, tintForPalette(move.primaryColor, actor.palette), '#FFFFFF', 12);
-        this.vfx.spawnDamageNumber(sx, -56, 'INVOCAÇÃO!', '#FF9AE2');
+        this.vfx.spawnDamageNumber(sx, -56, t('INVOCAÇÃO!'), '#FF9AE2');
       } else if (mod.kind === 'screen_smoke') {
         const smokeColor = tintForPalette(mod.color, actor.palette);
         this.screenSmokeTimer = mod.duration;
@@ -2621,7 +2622,7 @@ export class PixelCombatEngine {
       if (dx >= -16 && dx <= reach && dy <= 58) {
         const tired = repeats > 0 && this.isCpuRival(target);
         if (tired && isFinisher) {
-          this.vfx.spawnDamageNumber(attacker.x, attacker.y - 92, 'VARIE O GOLPE', '#CFC6E6');
+          this.vfx.spawnDamageNumber(attacker.x, attacker.y - 92, t('VARIE O GOLPE'), '#CFC6E6');
         }
         this.applyDamageImpact(
           attacker,
@@ -2686,7 +2687,7 @@ export class PixelCombatEngine {
       }
       if (attacker && attacker.state !== 'death') {
         this.applyStatus(attacker, 'stun', 0.65);
-        this.vfx.spawnDamageNumber(attacker.x, attacker.y - 64, 'ABERTO!', '#FFD966');
+        this.vfx.spawnDamageNumber(attacker.x, attacker.y - 64, t('ABERTO!'), '#FFD966');
       }
       return;
     }
@@ -2713,7 +2714,7 @@ export class PixelCombatEngine {
       (attacker.x - target.x) * target.facing < 0
     ) {
       target.isBlocking = false;
-      this.vfx.spawnDamageNumber(target.x, target.y - 72, 'PELAS COSTAS!', '#FFD966');
+      this.vfx.spawnDamageNumber(target.x, target.y - 72, t('PELAS COSTAS!'), '#FFD966');
     }
 
     // 2. BLOQUEIO COMUM + BARRA DE GUARDA & GUARD CRUSH (45 frames de atordoamento ao zerar!)
@@ -2766,7 +2767,7 @@ export class PixelCombatEngine {
       target.vx = resolved.knockbackX * 0.28;
       this.hitstopFrames = 2;
       this.vfx.spawnBurst(target.x, target.y - 32, '#8CE7FF', '#FFFFFF', 6);
-      this.vfx.spawnDamageNumber(target.x, target.y - 62, `DEF -${chip}`, '#8CE7FF');
+      this.vfx.spawnDamageNumber(target.x, target.y - 62, t`DEF -${chip}`, '#8CE7FF');
       soundEngine.playBlock(this.getSpatialPan(target.x));
       if (target.hp <= 0 && !target.isTrainingDummy) {
         this.handleActorDeath(target, resolved.knockbackX * 0.5);
@@ -2782,7 +2783,7 @@ export class PixelCombatEngine {
       target.guardGauge = guardShattered ? 0 : Math.max(0, target.guardGauge - 32);
       target.guardRegenDelay = 1.65;
       this.vfx.spawnDirectionalSparks(target.x, target.y - 34, attacker ? attacker.facing : 1, '#FF3864', '#FFD966', 10);
-      this.vfx.spawnDamageNumber(target.x, target.y - 72, 'QUEBRA!', '#FF3864');
+      this.vfx.spawnDamageNumber(target.x, target.y - 72, t('QUEBRA!'), '#FF3864');
       inputManager.rumble('guardBreak', target.team === 'p2' ? 1 : 0);
     }
 
@@ -2918,7 +2919,7 @@ export class PixelCombatEngine {
     } else if (broke) {
       // já se soltou em breakFree
     } else if (target.superArmorFrames > 0 || this.hasStatus(target, 'superArmor')) {
-      this.vfx.spawnDamageNumber(target.x, target.y - 72, 'ARMADURA!', '#FFD966');
+      this.vfx.spawnDamageNumber(target.x, target.y - 72, t('ARMADURA!'), '#FFD966');
     } else if (resolved.hitstunFrames > 0) {
       target.chargeTime = 0;
       target.chargeMaxNotified = false;
@@ -2956,7 +2957,7 @@ export class PixelCombatEngine {
       target.invulnFrames = Math.round(HORDE_RELICS.reviveInvulnSec * 60);
       this.setActorState(target, 'idle', true);
       this.vfx.spawnBurst(target.x, target.y - 34, '#54E6FF', '#FFFFFF', 26);
-      this.vfx.spawnDamageNumber(target.x, target.y - 84, 'CHAMA DO CEIFADOR', '#54E6FF');
+      this.vfx.spawnDamageNumber(target.x, target.y - 84, t('CHAMA DO CEIFADOR'), '#54E6FF');
       this.triggerScreenShake(10, 4);
       soundEngine.playBossPhase();
       return;
@@ -3089,7 +3090,7 @@ export class PixelCombatEngine {
       );
       if (nextSpawn.isBoss) {
         this.bossIntroTimer = 1.45;
-        this.bossIntroTitle = `⚠ CHEFE · ${CHARACTERS_DB[nextSpawn.characterId].name}`;
+        this.bossIntroTitle = t`⚠ CHEFE · ${CHARACTERS_DB[nextSpawn.characterId].name}`;
         if (this.config.mode === 'horde') {
           this.bossIntroTitle = ''; // o HUD já anuncia o desafio
           soundEngine.playCharacterVoice(nextSpawn.characterId, 'intro');
@@ -3147,7 +3148,7 @@ export class PixelCombatEngine {
         if (this.p1RoundWins < 1) this.p1RoundWins += 1;
         if (this.p2RoundWins < 1) this.p2RoundWins += 1;
         this.fightBannerTitle = 'DOUBLE K.O.!';
-        this.fightBannerSubtitle = `EMPATE NO ROUND ${this.fightRoundNumber}`;
+        this.fightBannerSubtitle = t`EMPATE NO ROUND ${this.fightRoundNumber}`;
       } else if (p2Dead) {
         const isPerfect = this.p1.hp >= this.p1.maxHp;
         this.fightRoundPerfect = isPerfect;
@@ -3156,16 +3157,16 @@ export class PixelCombatEngine {
         if (isPerfect) {
           saveManager.recordPerfectRound();
           this.fightBannerTitle = 'PERFECT!';
-          this.fightBannerSubtitle = `${CHARACTERS_DB[this.config.p1Id].name} INTACTO NO ROUND!`;
+          this.fightBannerSubtitle = t`${CHARACTERS_DB[this.config.p1Id].name} INTACTO NO ROUND!`;
         } else {
           this.fightBannerTitle = 'K.O.!';
-          this.fightBannerSubtitle = `${CHARACTERS_DB[this.config.p1Id].name} VENCEU O ROUND!`;
+          this.fightBannerSubtitle = t`${CHARACTERS_DB[this.config.p1Id].name} VENCEU O ROUND!`;
         }
       } else {
         this.fightRoundPerfect = false;
         this.p2RoundWins += 1;
         this.fightBannerTitle = 'K.O.!';
-        this.fightBannerSubtitle = `${CHARACTERS_DB[this.config.p2Id].name} VENCEU O ROUND!`;
+        this.fightBannerSubtitle = t`${CHARACTERS_DB[this.config.p2Id].name} VENCEU O ROUND!`;
       }
       this.emitSnapshot();
       return;
@@ -3188,15 +3189,15 @@ export class PixelCombatEngine {
       });
       soundEngine.playCharacterVoice(this.config.p1Id, 'lose');
       const unlockTag =
-        rec.newlyUnlockedPalettes.length > 0 ? ' ★ PALETA ESTELAR DESBLOQUEADA!' : '';
+        rec.newlyUnlockedPalettes.length > 0 ? t(' ★ PALETA ESTELAR DESBLOQUEADA!') : '';
       this.outcome = {
         victory: false,
-        headline: this.config.mode === 'boss_rush' ? 'DERROTADO PELO CHEFE' : 'GAME OVER',
+        headline: this.config.mode === 'boss_rush' ? t('DERROTADO PELO CHEFE') : 'GAME OVER',
         detail:
           (this.config.mode === 'horde'
             ? this.stageManager.bannerText
-            : `FASE ${this.stageManager.stageIndex + 1}/${this.stageManager.totalStages}`) +
-          ` · ${this.stageManager.kills} ABATES` +
+            : t`FASE ${this.stageManager.stageIndex + 1}/${this.stageManager.totalStages}`) +
+          t` · ${this.stageManager.kills} ABATES` +
           unlockTag,
         horde: this.hordeOutcomeInfo(false, this.p1Score),
         rank: finalRank,
@@ -3226,16 +3227,16 @@ export class PixelCombatEngine {
       soundEngine.playAnnouncer('you_win');
       soundEngine.playCharacterVoice(this.config.p1Id, 'win');
       const unlockTag = rec.newlyUnlockedLote03
-        ? ' ★ LOTE 03 & PALETAS ASTRAIS DESBLOQUEADAS!'
+        ? t(' ★ LOTE 03 & PALETAS ASTRAIS DESBLOQUEADAS!')
         : rec.newlyUnlockedPalettes.length > 0
-          ? ' ★ NOVAS PALETAS DESBLOQUEADAS!'
+          ? t(' ★ NOVAS PALETAS DESBLOQUEADAS!')
           : '';
       this.outcome = {
         victory: true,
-        headline: isBossRush ? 'BOSS RUSH DOMINADO!' : 'FASE CONCLUÍDA',
+        headline: isBossRush ? t('BOSS RUSH DOMINADO!') : t('FASE CONCLUÍDA'),
         detail: isBossRush
-          ? `4 CHEFES VENCIDOS EM ${this.matchSeconds.toFixed(1)}s${unlockTag}`
-          : `${this.stageManager.currentWaveHasBoss ? 'DESAFIO VENCIDO' : `${this.stageManager.currentStage.waves.length} ONDAS VENCIDAS`}${unlockTag}`,
+          ? t`4 CHEFES VENCIDOS EM ${this.matchSeconds.toFixed(1)}s${unlockTag}`
+          : `${this.stageManager.currentWaveHasBoss ? t('DESAFIO VENCIDO') : t`${this.stageManager.currentStage.waves.length} ONDAS VENCIDAS`}${unlockTag}`,
         horde: this.hordeOutcomeInfo(true, finalScore),
         rank: finalRank,
         score: finalScore,
@@ -3313,8 +3314,8 @@ export class PixelCombatEngine {
     const news =
       victory && !before.stars[0]
         ? [
-            biome.unlocks && `LUTADOR NOVO: ${CHARACTERS_DB[biome.unlocks].name}`,
-            nextOpen && `${HORDE_BIOMES[next].name} ABERTO`,
+            biome.unlocks && t`LUTADOR NOVO: ${CHARACTERS_DB[biome.unlocks].name}`,
+            nextOpen && t`${HORDE_BIOMES[next].name} ABERTO`,
           ]
             .filter(Boolean)
             .join(' · ')
@@ -3324,14 +3325,14 @@ export class PixelCombatEngine {
     const challenger = getChallenger(biome);
     const texts = [
       [
-        challenger ? 'Vencer o desafio' : `Vencer as ${waves} ondas`,
-        `${wavesDone} de ${waves} ondas`,
+        challenger ? t('Vencer o desafio') : t`Vencer as ${waves} ondas`,
+        t`${wavesDone} de ${waves} ondas`,
       ],
-      [`${Math.round(minHpRatio * 100)}% de vida no fim`, victory ? `${Math.floor(hpRatio * 100)}%` : ''],
-      [`Combo de ${minCombo}`, `${this.p1MaxCombo} de ${minCombo}`],
+      [t`${Math.round(minHpRatio * 100)}% de vida no fim`, victory ? `${Math.floor(hpRatio * 100)}%` : ''],
+      [t`Combo de ${minCombo}`, t`${this.p1MaxCombo} de ${minCombo}`],
     ];
     return {
-      biomeLabel: `BIOMA ${String(biome.id).padStart(2, '0')} · ${biome.name}`,
+      biomeLabel: t`BIOMA ${String(biome.id).padStart(2, '0')} · ${biome.name}`,
       timeSec,
       maxCombo: this.p1MaxCombo,
       enemiesLeft:
@@ -3415,7 +3416,7 @@ export class PixelCombatEngine {
         ? {
             characterId: p2Actor.characterId,
             name: p2Actor.isTrainingDummy
-              ? 'BONECO DE TESTES'
+              ? t('BONECO DE TESTES')
               : CHARACTERS_DB[p2Actor.characterId].name,
             hp: Math.ceil(p2Actor.hp),
             trailHp: Math.ceil(p2Actor.trailHp),

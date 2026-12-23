@@ -8,6 +8,7 @@ import { LockIcon } from '../components/pixel-ui/LockIcon';
 import { inputManager } from '../engine/inputManager';
 import { saveManager } from '../engine/saveManager';
 import { soundEngine } from '../audio/soundEngine';
+import { t } from '../i18n';
 
 interface HordeMapSceneProps {
   onBack: () => void;
@@ -42,10 +43,10 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
   const chest = HORDE_CHESTS[campaign.chests];
   const chestReady = saveManager.isChestReady();
   const chestText = !chest
-    ? '3 relíquias'
+    ? t('3 relíquias')
     : chestReady
-      ? 'Abrir baú'
-      : `Baú: ${chest.stars - totalStars === 1 ? 'falta' : 'faltam'} ${chest.stars - totalStars}★`;
+      ? t('Abrir baú')
+      : t`Baú: ${chest.stars - totalStars === 1 ? 'falta' : 'faltam'} ${chest.stars - totalStars}★`;
   const openChest = useCallback(() => {
     const got = saveManager.openChest();
     if (got < 0) {
@@ -64,11 +65,11 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
   const reward = biome.unlocks;
 
   const lockText =
-    biome.waves.length === 0 ? 'Em breve' : `Conclua ${HORDE_BIOMES[cursor - 1]?.name ?? ''}`;
+    biome.waves.length === 0 ? t('Em breve') : t`Conclua ${HORDE_BIOMES[cursor - 1]?.name ?? ''}`;
   const goals = [
-    reward ? 'Vencer o desafio' : `Vencer as ${biome.waves.length} ondas`,
-    `${Math.round(biome.stars.minHpRatio * 100)}% de vida no fim`,
-    `Fazer um combo de ${biome.stars.minCombo}`,
+    reward ? t('Vencer o desafio') : t`Vencer as ${biome.waves.length} ondas`,
+    t`${Math.round(biome.stars.minHpRatio * 100)}% de vida no fim`,
+    t`Fazer um combo de ${biome.stars.minCombo}`,
   ];
 
   const pick = useCallback((i: number) => {
@@ -132,18 +133,18 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
 
       <header className="gm-map-head">
         <button type="button" className="gm-sel-back-btn" onClick={back}>
-          ‹ &nbsp;VOLTAR
+          ‹ &nbsp;{t('VOLTAR')}
         </button>
         <div className="gm-map-heading">
-          <h1 className="gm-map-title">OS 7 BIOMAS</h1>
+          <h1 className="gm-map-title">{t('OS 7 BIOMAS')}</h1>
           <p className="tabular-nums">
-            Derrote os lutadores para liberá-los · {freeCount} de {rewards.length + 1}
+            {t('Derrote os lutadores para liberá-los ·')} {freeCount} {t('de')} {rewards.length + 1}
           </p>
         </div>
         <button
           type="button"
           className={`gm-map-chest tabular-nums ${chestReady ? 'is-ready' : ''}`}
-          aria-label={`${totalStars} estrelas. ${chestText}`}
+          aria-label={t`${totalStars} estrelas. ${chestText}`}
           onClick={openChest}
         >
           <span>
@@ -181,8 +182,8 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
                 i === cursor ? 'is-selected' : ''
               } ${open && !campaign.cleared[i] ? 'is-next' : ''} is-top-${campaign.records[i].topDifficulty ?? 'none'} ${b.id === 7 ? 'is-boss' : ''}`}
               style={{ left: `${NODE_POS[i].x}%`, top: `${NODE_POS[i].y}%` }}
-              aria-label={`Bioma ${b.id}, ${b.name}${open ? '' : ', bloqueado'}${
-                b.unlocks ? `, libera ${CHARACTERS_DB[b.unlocks].name}` : ''
+              aria-label={t`Bioma ${b.id}, ${b.name}${open ? '' : t(', bloqueado')}${
+                b.unlocks ? t`, libera ${CHARACTERS_DB[b.unlocks].name}` : ''
               }`}
               aria-pressed={i === cursor}
               onClick={() => pick(i)}
@@ -221,12 +222,12 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
           </strong>
           {topIdx >= 0 ? (
             <span className="gm-map-prize">
-              Vencido no <b>{HORDE_DIFFICULTIES[topIdx].name}</b>
+              {t('Vencido no')} <b>{HORDE_DIFFICULTIES[topIdx].name}</b>
               {harder && ` · ${harder.name}: +${Math.round((harder.xpMult - 1) * 100)}% XP`}
             </span>
           ) : reward ? (
             <span className="gm-map-prize">
-              Derrote e libere:{' '}
+              {t('Derrote e libere:')}{' '}
               <b>{CHARACTERS_DB[reward].name}</b>
             </span>
           ) : (
@@ -234,7 +235,7 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
           )}
           <span className="tabular-nums">
             {record.bestTimeSec !== null
-              ? `Melhor ${two(Math.floor(record.bestTimeSec / 60))}:${two(Math.floor(record.bestTimeSec % 60))} · ${record.bestScore} pontos`
+              ? t`Melhor ${two(Math.floor(record.bestTimeSec / 60))}:${two(Math.floor(record.bestTimeSec % 60))} · ${record.bestScore} pontos`
               : biome.tip}
           </span>
         </div>
@@ -251,7 +252,7 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
           aria-disabled={!isOpen}
           onClick={play}
         >
-          {isOpen ? 'JOGAR' : lockText}
+          {isOpen ? t('JOGAR') : lockText}
         </button>
       </footer>
 

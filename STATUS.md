@@ -97,6 +97,12 @@
 
 ---
 
+### 2026-12-23 · Inglês e tela de VS da Horda (Claude)
+- [x] **Jogo em inglês e português.** O texto em português fica no código dentro de `t('...')` (ou t`...${valor}`); o inglês fica em `src/i18n/en.ts`. Abre no idioma do aparelho e troca em Configurações › Tela & UI. **Todo texto novo na tela precisa de `t()` e de uma entrada em `en.ts`.** Vozes gravadas não mudam.
+- [x] **Tela de VS da Horda:** biomas sem desafiante (01, 03, 04, 06) mostram os próprios inimigos no cenário, não mais o Ceifador antigo com etiqueta BOSS.
+
+---
+
 ## 4. Pendências de Assets (Em Produção pelo Dono do Projeto)
 
 > Quando qualquer arquivo abaixo for substituído/adicionado no repositório, **atualizar o grid `cols/rows/frames` correspondente em `src/data/charactersDb.ts`** (ou `src/data/fighterMedia.ts`) e marcar `[x]` aqui!

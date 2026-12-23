@@ -26,6 +26,7 @@ import { SettingsModal } from './components/pixel-ui/SettingsModal';
 import { saveManager } from './engine/saveManager';
 import { HORDE_BIOMES } from './data/hordeConfig';
 import { PixelArenaRenderer } from './renderer/pixelArenaRenderer';
+import { t } from './i18n';
 
 function computeEffectiveUiScale(prefUiScale: number, vw: number, vh: number): number {
   if (prefUiScale > 0) return prefUiScale;
@@ -113,8 +114,8 @@ export const App: React.FC = () => {
           <rect x="21" y="8" width="22" height="38" rx="3" />
           <path d="M10 40 A25 25 0 0 0 40 56 M40 56 L34 50 M40 56 L33 60" />
         </svg>
-        <strong>Vire o aparelho</strong>
-        <span>Grimm Marã é jogado na horizontal</span>
+        <strong>{t('Vire o aparelho')}</strong>
+        <span>{t('Grimm Marã é jogado na horizontal')}</span>
       </div>
       <div
         className={`arcade-stage ${prefs.lowFxMode ? 'is-low-fx' : ''} ${
@@ -197,7 +198,7 @@ export const App: React.FC = () => {
             fightTheme={fightTheme}
             arcadeStageLabel={
               mode === 'arcade'
-                ? `LUTA ${arcadeStageIdx + 1}/${arcadeRoute.stages.length}`
+                ? t`LUTA ${arcadeStageIdx + 1}/${arcadeRoute.stages.length}`
                 : undefined
             }
             p1Id={p1Id}

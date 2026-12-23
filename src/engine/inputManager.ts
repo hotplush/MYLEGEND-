@@ -1,6 +1,7 @@
 import type { ControlSettings, InputDeviceType, SavedGamepadMap } from '../types/game';
 import { soundEngine } from '../audio/soundEngine';
 import { saveManager } from './saveManager';
+import { t } from '../i18n';
 
 export type GamepadButtonMap = SavedGamepadMap;
 
@@ -201,7 +202,7 @@ class UnifiedInputManager {
     if (device === 'gamepad') {
       return {
         attack: 'X',
-        charge: 'SEGURE X',
+        charge: t('SEGURE X'),
         dash: 'LB/A',
         block: 'LT',
         throwKey: 'RT',
@@ -211,32 +212,32 @@ class UnifiedInputManager {
         confirm: 'A',
         back: 'B',
         tabSwitch: 'LB/RB',
-        controlsStrip: 'D-PAD/STICK MOVER · LT DEF/PARRY · RT AGARRÃO · LB/A DASH · X ATK · Y/B/RB PODERES',
+        controlsStrip: t('D-PAD/STICK MOVER · LT DEF/PARRY · RT AGARRÃO · LB/A DASH · X ATK · Y/B/RB PODERES'),
       };
     }
     if (device === 'touch') {
       const moveHint =
         this.settings.moveControlMode === 'joystick' && this.settings.joystickUpJump
-          ? 'Joystick para mover e pular'
-          : 'Toque para mover';
+          ? t('Joystick para mover e pular')
+          : t('Toque para mover');
       return {
         attack: 'ATK',
-        charge: 'SEGURE',
+        charge: t('SEGURE'),
         dash: 'DASH',
-        block: 'DEF',
-        throwKey: 'AGAR',
+        block: t('DEF'),
+        throwKey: t('AGAR'),
         sp1: 'SP1',
         sp2: 'SP2',
         sp3: 'ULT',
-        confirm: 'TOQUE',
-        back: 'VOLTAR',
-        tabSwitch: 'ABAS',
-        controlsStrip: `${moveHint} · DEF no tempo = Parry · Frente + ATK ou AGAR = Agarrão · Pulo no ar = Air Tech`,
+        confirm: t('TOQUE'),
+        back: t('VOLTAR'),
+        tabSwitch: t('ABAS'),
+        controlsStrip: t`${moveHint} · DEF no tempo = Parry · Frente + ATK ou AGAR = Agarrão · Pulo no ar = Air Tech`,
       };
     }
     return {
       attack: 'J',
-      charge: 'SEGURE J',
+      charge: t('SEGURE J'),
       dash: 'SHFT',
       block: 'S',
       throwKey: 'H',
@@ -246,7 +247,7 @@ class UnifiedInputManager {
       confirm: 'ENTER',
       back: 'ESC',
       tabSwitch: 'Q/E',
-      controlsStrip: 'A/D MOVER · W PULO/AIR TECH · S DEF/PARRY · H AGARRÃO · SHIFT DASH · J ATK · K/L/U PODERES',
+      controlsStrip: t('A/D MOVER · W PULO/AIR TECH · S DEF/PARRY · H AGARRÃO · SHIFT DASH · J ATK · K/L/U PODERES'),
     };
   }
 

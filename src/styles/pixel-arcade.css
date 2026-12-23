@@ -8041,6 +8041,22 @@ button:focus:not(:focus-visible) {
   justify-content: center;
 }
 
+.gm-ed-vs-mobs {
+  position: absolute;
+  inset: auto 4% 24% 12%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 1;
+}
+
+.gm-ed-vs-mob {
+  flex: 0 1 42%;
+  aspect-ratio: 1;
+  margin: 0 -2%;
+  filter: drop-shadow(0 6px 10px rgba(4, 2, 10, 0.85));
+}
+
 .gm-ed-vs-half-scrim {
   position: absolute;
   inset: 0;

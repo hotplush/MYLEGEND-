@@ -1,4 +1,5 @@
 import type { CharacterId, DifficultyLevel, HordeBiome, StageConfig } from '../types/game';
+import { t } from '../i18n';
 
 /**
  * ============================================================================
@@ -64,8 +65,8 @@ export const HORDE_LEVELS = {
 /** DIFICULDADE: quanto mais difícil, mais XP. A maior já vencida fica marcada em cada bioma. */
 export const HORDE_DIFFICULTIES: Array<{ id: DifficultyLevel; name: string; xpMult: number }> = [
   { id: 'normal', name: 'NORMAL', xpMult: 1 },
-  { id: 'hard', name: 'DIFÍCIL', xpMult: 1.35 },
-  { id: 'insane', name: 'INSANO', xpMult: 1.75 },
+  { id: 'hard', name: t('DIFÍCIL'), xpMult: 1.35 },
+  { id: 'insane', name: t('INSANO'), xpMult: 1.75 },
 ];
 
 /**
@@ -75,20 +76,20 @@ export const HORDE_DIFFICULTIES: Array<{ id: DifficultyLevel; name: string; xpMu
 export const HORDE_CHESTS = [
   {
     stars: 6,
-    relic: 'SEMENTE DA MATA',
-    text: 'Você recupera mais vida entre as ondas.',
+    relic: t('SEMENTE DA MATA'),
+    text: t('Você recupera mais vida entre as ondas.'),
     gem: '#6BE08A',
   },
   {
     stars: 12,
-    relic: 'OLHO DA CUCA',
-    text: 'Seus especiais e o dash recarregam 15% mais rápido.',
+    relic: t('OLHO DA CUCA'),
+    text: t('Seus especiais e o dash recarregam 15% mais rápido.'),
     gem: '#B77BFF',
   },
   {
     stars: 18,
-    relic: 'CHAMA DO CEIFADOR',
-    text: 'Uma vez por fase, você volta da derrota com um terço da vida.',
+    relic: t('CHAMA DO CEIFADOR'),
+    text: t('Uma vez por fase, você volta da derrota com um terço da vida.'),
     gem: '#54E6FF',
   },
 ];
@@ -175,9 +176,9 @@ export function countWaves(waves: StageConfig['waves']): number {
 export const HORDE_BIOMES: HordeBiome[] = [
   {
     id: 1,
-    name: 'SELVA GÓTICA',
-    subtitle: 'Ruínas antigas e cristais ciano',
-    tip: 'Bando, tiros e escudos',
+    name: t('SELVA GÓTICA'),
+    subtitle: t('Ruínas antigas e cristais ciano'),
+    tip: t('Bando, tiros e escudos'),
     theme: 'gothic_jungle',
     enemyHpMult: 1.25,
     stars: { minHpRatio: 0.5, minCombo: 20 },
@@ -199,9 +200,9 @@ export const HORDE_BIOMES: HordeBiome[] = [
   {
     // O perigo vem de cima, e o Bruto aparece pela primeira vez
     id: 2,
-    name: 'IGAPÓ ASSOMBRADO',
-    subtitle: 'Águas negras e névoa',
-    tip: 'Urubus mergulham; no fim, o Caboclo desafia',
+    name: t('IGAPÓ ASSOMBRADO'),
+    subtitle: t('Águas negras e névoa'),
+    tip: t('Urubus mergulham; no fim, o Caboclo desafia'),
     theme: 'enchanted_igapo',
     unlocks: 'musg',
     enemyHpMult: 1.3,
@@ -219,9 +220,9 @@ export const HORDE_BIOMES: HordeBiome[] = [
   {
     // Fogo cruzado dos dois lados e erupções no chão: não dá para ficar parado
     id: 3,
-    name: 'OÁSIS CREPUSCULAR',
-    subtitle: 'Cascatas douradas',
-    tip: 'Fogo cruzado: não fique parado',
+    name: t('OÁSIS CREPUSCULAR'),
+    subtitle: t('Cascatas douradas'),
+    tip: t('Fogo cruzado: não fique parado'),
     theme: 'gothic_oasis',
     enemyHpMult: 1.35,
     stars: DEFAULT_STARS,
@@ -237,9 +238,9 @@ export const HORDE_BIOMES: HordeBiome[] = [
   {
     // Muralha: escudos na frente e tiros atrás. Agarrão, golpe carregado ou costas
     id: 4,
-    name: 'CAVERNA DE CRISTAIS',
-    subtitle: 'Gruta de ametista',
-    tip: 'Escudos: use AGAR ou ataque pelas costas',
+    name: t('CAVERNA DE CRISTAIS'),
+    subtitle: t('Gruta de ametista'),
+    tip: t('Escudos: use AGAR ou ataque pelas costas'),
     theme: 'crystal_cavern',
     enemyHpMult: 1.35,
     stars: { minHpRatio: 0.5, minCombo: 25 },
@@ -255,9 +256,9 @@ export const HORDE_BIOMES: HordeBiome[] = [
   {
     // Peso pesado: Brutos avisam antes de bater, a esquiva decide
     id: 5,
-    name: 'CIDADELA CARMESIM',
-    subtitle: 'Bastião de ferro e sangue',
-    tip: 'Esquive dos Brutos; no fim, a Cuca desafia',
+    name: t('CIDADELA CARMESIM'),
+    subtitle: t('Bastião de ferro e sangue'),
+    tip: t('Esquive dos Brutos; no fim, a Cuca desafia'),
     theme: 'crimson_citadel',
     unlocks: 'cuca',
     enemyHpMult: 1.4,
@@ -275,9 +276,9 @@ export const HORDE_BIOMES: HordeBiome[] = [
   {
     // Prova final antes do Ceifador: todos os tipos juntos, com erupções
     id: 6,
-    name: 'ABISMO CREPUSCULAR',
-    subtitle: 'O sol que não termina de cair',
-    tip: 'Todos os inimigos juntos',
+    name: t('ABISMO CREPUSCULAR'),
+    subtitle: t('O sol que não termina de cair'),
+    tip: t('Todos os inimigos juntos'),
     theme: 'sunset_abyss',
     enemyHpMult: 1.35,
     stars: { minHpRatio: 0.5, minCombo: 30 },
@@ -293,9 +294,9 @@ export const HORDE_BIOMES: HordeBiome[] = [
   {
     // Duas ondas de aquecimento e o Ceifador em 3 fases (ver HORDE_BOSS)
     id: 7,
-    name: 'CASTELO ARCANO',
-    subtitle: 'O trono do Ceifador',
-    tip: 'Chefe final: o Ceifador luta em 3 fases',
+    name: t('CASTELO ARCANO'),
+    subtitle: t('O trono do Ceifador'),
+    tip: t('Chefe final: o Ceifador luta em 3 fases'),
     theme: 'gothic_castle',
     unlocks: 'soul_reaper',
     enemyHpMult: 1.35,

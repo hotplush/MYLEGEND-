@@ -23,6 +23,7 @@ import { RewardReveal, getHordeRewards } from '../components/pixel-ui/RewardReve
 import { ArcadeHud } from '../components/pixel-ui/ArcadeHud';
 import { SettingsPanels, type SettingsCategory } from '../components/pixel-ui/SettingsModal';
 import { soundEngine } from '../audio/soundEngine';
+import { t } from '../i18n';
 
 interface CombatSceneProps {
   mode: GameMode;
@@ -51,50 +52,50 @@ const TUTORIAL_MILESTONES: CombatMilestoneEvent[] = [
 function formatSkillModuleTag(mod: SkillModule): string {
   switch (mod.kind) {
     case 'melee_launcher':
-      return mod.armorBreak ? 'LANÇADOR · QUEBRA GUARDA' : 'LANÇADOR AÉREO';
+      return mod.armorBreak ? t('LANÇADOR · QUEBRA GUARDA') : t('LANÇADOR AÉREO');
     case 'projectile':
-      if (mod.bilateral) return 'ONDAS BILATERAIS (ESQ + DIR)';
-      if (mod.explosiveRadius) return 'PROJÉTIL EXPLOSIVO';
+      if (mod.bilateral) return t('ONDAS BILATERAIS (ESQ + DIR)');
+      if (mod.explosiveRadius) return t('PROJÉTIL EXPLOSIVO');
       return mod.trajectory === 'homing'
-        ? 'PROJÉTIL TELEGUIADO'
+        ? t('PROJÉTIL TELEGUIADO')
         : mod.trajectory === 'arc'
-          ? 'PROJÉTIL EM ARCO'
+          ? t('PROJÉTIL EM ARCO')
           : mod.piercing
-            ? 'PROJÉTIL PERFURANTE'
-            : 'PROJÉTIL';
+            ? t('PROJÉTIL PERFURANTE')
+            : t('PROJÉTIL');
     case 'dash_attack':
-      return 'AVANÇO + EXPLOSÃO FINAL';
+      return t('AVANÇO + EXPLOSÃO FINAL');
     case 'ground_eruptions':
-      return 'ERUPÇÕES NO SOLO';
+      return t('ERUPÇÕES NO SOLO');
     case 'multi_slash':
-      return mod.hits > 1 ? `SEQUÊNCIA ${mod.hits}× GOLPES` : 'IMPACTO COLOSSAL';
+      return mod.hits > 1 ? t`SEQUÊNCIA ${mod.hits}× GOLPES` : t('IMPACTO COLOSSAL');
     case 'beam':
-      return 'FEIXE CONTÍNUO';
+      return t('FEIXE CONTÍNUO');
     case 'ground_hazard':
       return mod.hazardKind === 'lava_pool'
-        ? 'ZONA LAVA'
+        ? t('ZONA LAVA')
         : mod.hazardKind === 'toxic_mist'
-          ? 'NÉVOA TÓXICA'
-          : 'ESPINHOS SOLO';
+          ? t('NÉVOA TÓXICA')
+          : t('ESPINHOS SOLO');
     case 'status_effect': {
       const lbl =
         mod.effect === 'burn'
-          ? 'QUEIMADURA'
+          ? t('QUEIMADURA')
           : mod.effect === 'slow'
-            ? 'LENTIDÃO'
+            ? t('LENTIDÃO')
             : mod.effect === 'stun'
-              ? 'ATORDOA'
+              ? t('ATORDOA')
               : mod.effect === 'superArmor'
                 ? 'SUPER ARMOR'
                 : mod.effect === 'lifesteal'
-                  ? 'ROUBO VIDA'
-                  : 'VENENO';
+                  ? t('ROUBO VIDA')
+                  : t('VENENO');
       return mod.target === 'self' ? `BUFF: ${lbl}` : `DEBUFF: ${lbl}`;
     }
     case 'summon':
-      return 'INVOCAÇÃO';
+      return t('INVOCAÇÃO');
     case 'screen_smoke':
-      return 'FUMAÇA DE TELA';
+      return t('FUMAÇA DE TELA');
   }
 }
 
@@ -141,7 +142,7 @@ function makeInitialSnapshot(
       mode === 'fight' || mode === 'arcade' || mode === 'training'
         ? {
             characterId: p2Id,
-            name: mode === 'training' ? 'BONECO DE TESTES' : CHARACTERS_DB[p2Id].name,
+            name: mode === 'training' ? t('BONECO DE TESTES') : CHARACTERS_DB[p2Id].name,
             hp: mode === 'training' ? 9999 : 1000,
             trailHp: mode === 'training' ? 9999 : 1000,
             maxHp: mode === 'training' ? 9999 : 1000,
@@ -162,21 +163,21 @@ function makeInitialSnapshot(
             p2Wins: 0,
             phase: 'intro',
             bannerTitle: 'ROUND 1',
-            bannerSubtitle: 'MELHOR DE 3 · PLACAR 0 - 0',
+            bannerSubtitle: t('MELHOR DE 3 · PLACAR 0 - 0'),
             bannerTimer: 1.68,
             perfectRound: false,
           }
         : undefined,
     horde: {
       stageIndex: 0,
-      stageName: mode === 'boss_rush' ? 'DESAFIO I: GUARDIÕES DA MATA' : 'FASE 1: SELVA GÓTICA',
+      stageName: mode === 'boss_rush' ? t('DESAFIO I: GUARDIÕES DA MATA') : t('FASE 1: SELVA GÓTICA'),
       totalStages: mode === 'boss_rush' ? 4 : 1,
       hurtFlash: 0,
       waveIndex: 0,
       totalWaves: mode === 'boss_rush' ? 1 : 3,
       kills: 0,
       remainingEnemies: mode === 'boss_rush' ? 2 : 3,
-      bannerText: mode === 'boss_rush' ? 'CHEFE! FASE 1 · ONDA 1/1' : 'FASE 1 · ONDA 1/3',
+      bannerText: mode === 'boss_rush' ? t('CHEFE! FASE 1 · ONDA 1/1') : t('FASE 1 · ONDA 1/3'),
       bannerTimer: 2,
       pendingUpgrade: false,
       upgradeChoices: [],
@@ -197,7 +198,7 @@ const LevelRow: React.FC<Pick<HordeResult, 'level' | 'difficulty'>> = ({ level, 
   return (
     <div className={`gm-level-row ${up ? 'is-up' : ''}`}>
       <strong className="tabular-nums">
-        {up ? `NÍVEL ${level.before} › ${level.after}` : `NÍVEL ${level.after}`}
+        {up ? t`NÍVEL ${level.before} › ${level.after}` : t`NÍVEL ${level.after}`}
       </strong>
       <span className="gm-level-bar" aria-hidden="true">
         <span
@@ -215,10 +216,10 @@ const LevelRow: React.FC<Pick<HordeResult, 'level' | 'difficulty'>> = ({ level, 
       </span>
       <span className="gm-level-note tabular-nums">
         {up
-          ? `Vida ${level.hp[0]} › ${level.hp[1]} · Ataque +${level.attackPct[1]}%`
+          ? t`Vida ${level.hp[0]} › ${level.hp[1]} · Ataque +${level.attackPct[1]}%`
           : level.nextMove
-            ? `${level.nextMove.name} no nível ${level.nextMove.level}`
-            : 'Todos os golpes liberados'}
+            ? t`${level.nextMove.name} no nível ${level.nextMove.level}`
+            : t('Todos os golpes liberados')}
       </span>
     </div>
   );
@@ -515,25 +516,25 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       return next !== null
         ? [
             go(
-              'PRÓXIMA FASE',
+              t('PRÓXIMA FASE'),
               () => {
                 saveManager.selectBiome(next);
                 replay();
               },
               true
             ),
-            go('REFAZER', replay),
-            go('MAPA', onExitToMap),
+            go(t('REFAZER'), replay),
+            go(t('MAPA'), onExitToMap),
           ]
-        : [go('JOGAR DE NOVO', replay, true), go('MAPA', onExitToMap), go('TÍTULO', onExitToTitle)];
+        : [go(t('JOGAR DE NOVO'), replay, true), go(t('MAPA'), onExitToMap), go(t('TÍTULO'), onExitToTitle)];
     }
     const advance = mode === 'arcade' && snapshot.outcome?.victory ? onArcadeAdvance : undefined;
     return [
       advance
-        ? go(arcadeIsFinal ? 'VER EPÍLOGO' : 'PRÓXIMA LUTA', advance, true)
-        : go('REVANCHE', replay, true),
-      go('LUTADORES', onExitToSelect),
-      go('TÍTULO', onExitToTitle),
+        ? go(arcadeIsFinal ? t('VER EPÍLOGO') : t('PRÓXIMA LUTA'), advance, true)
+        : go(t('REVANCHE'), replay, true),
+      go(t('LUTADORES'), onExitToSelect),
+      go(t('TÍTULO'), onExitToTitle),
     ];
   }, [snapshot.outcome, mode, arcadeIsFinal, onArcadeAdvance, onExitToMap, onExitToSelect, onExitToTitle]);
 
@@ -731,16 +732,16 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
           className="gm-settings-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="Jogo Pausado"
+          aria-label={t('Jogo Pausado')}
         >
           <div className="gm-settings-sheet gm-pause-sheet">
             <div className="gm-settings-header">
               <div className="gm-settings-title-block">
-                <h2 className="gm-settings-title">JOGO PAUSADO</h2>
+                <h2 className="gm-settings-title">{t('JOGO PAUSADO')}</h2>
                 <div className="gm-settings-hairline" aria-hidden="true" />
               </div>
 
-              <div className="gm-pause-top-tabs" role="tablist" aria-label="Abas do Menu de Pause">
+              <div className="gm-pause-top-tabs" role="tablist" aria-label={t('Abas do Menu de Pause')}>
                 <button
                   type="button"
                   role="tab"
@@ -753,7 +754,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                     setPauseTab('settings');
                   }}
                 >
-                  CONFIGURAÇÕES
+                  {t('CONFIGURAÇÕES')}
                 </button>
                 <button
                   type="button"
@@ -767,7 +768,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                     setPauseTab('movelist');
                   }}
                 >
-                  LISTA DE GOLPES
+                  {t('LISTA DE GOLPES')}
                 </button>
               </div>
             </div>
@@ -783,7 +784,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                 onLaunchCombatGuide={launchCombatGuide}
               />
             ) : (
-              <div className="gm-settings-scroll gm-pause-movelist" aria-label="Lista de Golpes do Lutador">
+              <div className="gm-settings-scroll gm-pause-movelist" aria-label={t('Lista de Golpes do Lutador')}>
                 {(() => {
                   const activeIcons = getFighterActionIcons(activeFighterSpec.id);
                   const activeSpIcons: [string, string, string] = [
@@ -794,32 +795,32 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                   return (
                     <>
                       <div className="gm-movelist-head">
-                        {activeFighterSpec.name} · FUNDAMENTOS ({activeDevice.toUpperCase()})
+                        {activeFighterSpec.name} {t('· FUNDAMENTOS (')}{activeDevice.toUpperCase()})
                       </div>
                       <div className="gm-movelist-basics">
                         <div className="gm-movelist-row">
                           <img src={activeIcons.atk} alt="" aria-hidden="true" className="gm-movelist-icon" />
                           <kbd className="gm-movelist-key">{hints.attack}</kbd>
-                          <span>Combo 3× · Segure para Golpe Carregado (Super Armor)</span>
+                          <span>{t('Combo 3× · Segure para Golpe Carregado (Super Armor)')}</span>
                         </div>
                         <div className="gm-movelist-row">
                           <img src={COMMON_ACTION_ICONS.dash} alt="" aria-hidden="true" className="gm-movelist-icon" />
                           <kbd className="gm-movelist-key">{hints.dash}</kbd>
-                          <span>Dash Cancel &amp; Esquiva Perfeita (+22 Energia)</span>
+                          <span>{t('Dash Cancel & Esquiva Perfeita (+22 Energia)')}</span>
                         </div>
                         <div className="gm-movelist-row">
                           <img src={COMMON_ACTION_ICONS.def} alt="" aria-hidden="true" className="gm-movelist-icon" />
                           <kbd className="gm-movelist-key">{hints.block}</kbd>
-                          <span>Defesa · No impacto = Parry Ciano (+15 Guarda)</span>
+                          <span>{t('Defesa · No impacto = Parry Ciano (+15 Guarda)')}</span>
                         </div>
                         <div className="gm-movelist-row">
                           <img src={COMMON_ACTION_ICONS.grab} alt="" aria-hidden="true" className="gm-movelist-icon" />
                           <kbd className="gm-movelist-key">{hints.throwKey}</kbd>
-                          <span>Agarrão (quebra defesa) · Pulo no ar = Air Tech</span>
+                          <span>{t('Agarrão (quebra defesa) · Pulo no ar = Air Tech')}</span>
                         </div>
                       </div>
 
-                      <div className="gm-movelist-head">ESPECIAIS</div>
+                      <div className="gm-movelist-head">{t('ESPECIAIS')}</div>
                       <div className="gm-movelist-specials">
                         {activeFighterSpec.specials.map((sp, i) => (
                           <div key={sp.id} className="gm-movelist-sp-row">
@@ -874,7 +875,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                   togglePause();
                 }}
               >
-                RETOMAR LUTA
+                {t('RETOMAR LUTA')}
               </button>
               <div className="gm-pause-footer-links">
                 <button
@@ -886,7 +887,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                     onExitToSelect();
                   }}
                 >
-                  LUTADORES
+                  {t('LUTADORES')}
                 </button>
                 <button
                   type="button"
@@ -897,7 +898,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                     onExitToTitle();
                   }}
                 >
-                  TÍTULO
+                  {t('TÍTULO')}
                 </button>
               </div>
             </div>
@@ -916,9 +917,9 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
             {snapshot.outcome.victory
               ? snapshot.outcome.horde
                 ? snapshot.outcome.horde.isFinal
-                  ? 'HORDA CONCLUÍDA'
-                  : 'FASE CONCLUÍDA'
-                : 'VITÓRIA'
+                  ? t('HORDA CONCLUÍDA')
+                  : t('FASE CONCLUÍDA')
+                : t('VITÓRIA')
               : 'GAME OVER'}
           </div>
 
@@ -926,8 +927,8 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
             {snapshot.outcome.horde && `${snapshot.outcome.horde.biomeLabel} — `}
             {snapshot.outcome.horde && !snapshot.outcome.victory
               ? snapshot.horde.isBossWave
-                ? 'o desafiante venceu desta vez'
-                : `Onda ${snapshot.horde.waveIndex + 1}, faltavam ${snapshot.outcome.horde.enemiesLeft}`
+                ? t('o desafiante venceu desta vez')
+                : t`Onda ${snapshot.horde.waveIndex + 1}, faltavam ${snapshot.outcome.horde.enemiesLeft}`
               : snapshot.outcome.detail}
           </div>
           {snapshot.outcome.horde &&
@@ -935,7 +936,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
               <div className="gm-outcome-news">
                 {[
                   snapshot.outcome.horde.level.newMove &&
-                    `GOLPE NOVO: ${snapshot.outcome.horde.level.newMove}`,
+                    t`GOLPE NOVO: ${snapshot.outcome.horde.level.newMove}`,
                   snapshot.outcome.horde.news,
                 ]
                   .filter(Boolean)
@@ -956,7 +957,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                   </span>
                   <span className="gm-star-label">{goal.label}</span>
                   <span className="gm-star-progress tabular-nums">
-                    {goal.isNew ? 'NOVA!' : goal.done || goal.owned ? 'Conquistada' : goal.progress}
+                    {goal.isNew ? t('NOVA!') : goal.done || goal.owned ? t('Conquistada') : goal.progress}
                   </span>
                 </div>
               ))}
@@ -974,7 +975,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
           <div className="gm-outcome-metrics">
             {snapshot.outcome.horde ? (
               <div className="gm-outcome-metric">
-                <span className="gm-outcome-metric-lbl">TEMPO</span>
+                <span className="gm-outcome-metric-lbl">{t('TEMPO')}</span>
                 <span className="gm-outcome-metric-val tabular-nums">
                   {formatClock(snapshot.outcome.horde.timeSec)}
                 </span>
@@ -982,10 +983,10 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                   className={`gm-outcome-best ${snapshot.outcome.horde.newBestTime ? 'is-record' : ''}`}
                 >
                   {snapshot.outcome.horde.newBestTime
-                    ? 'NOVO RECORDE'
+                    ? t('NOVO RECORDE')
                     : snapshot.outcome.horde.record.bestTimeSec !== null
-                      ? `melhor ${formatClock(snapshot.outcome.horde.record.bestTimeSec)}`
-                      : 'sem recorde'}
+                      ? t`melhor ${formatClock(snapshot.outcome.horde.record.bestTimeSec)}`
+                      : t('sem recorde')}
                 </span>
               </div>
             ) : (
@@ -1002,16 +1003,16 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                   className={`gm-outcome-best ${snapshot.outcome.horde.newBestScore ? 'is-record' : ''}`}
                 >
                   {snapshot.outcome.horde.newBestScore
-                    ? 'NOVO RECORDE'
+                    ? t('NOVO RECORDE')
                     : snapshot.outcome.horde.record.bestScore > 0
-                      ? `melhor ${snapshot.outcome.horde.record.bestScore}`
-                      : 'sem recorde'}
+                      ? t`melhor ${snapshot.outcome.horde.record.bestScore}`
+                      : t('sem recorde')}
                 </span>
               )}
             </div>
             {snapshot.mode === 'horde' || snapshot.mode === 'boss_rush' ? (
               <div className="gm-outcome-metric">
-                <span className="gm-outcome-metric-lbl">ABATES</span>
+                <span className="gm-outcome-metric-lbl">{t('ABATES')}</span>
                 <span className="gm-outcome-metric-val tabular-nums">{snapshot.horde.kills}</span>
               </div>
             ) : snapshot.fight ? (
@@ -1024,7 +1025,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
             ) : null}
             {snapshot.outcome.horde && (
               <div className="gm-outcome-metric">
-                <span className="gm-outcome-metric-lbl">COMBO MÁX.</span>
+                <span className="gm-outcome-metric-lbl">{t('COMBO MÁX.')}</span>
                 <span className="gm-outcome-metric-val tabular-nums">
                   {snapshot.outcome.horde.maxCombo}
                 </span>

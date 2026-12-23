@@ -6,6 +6,7 @@ import { HORDE_BIOMES, HORDE_CHESTS } from '../../data/hordeConfig';
 import { ChestIcon } from './ChestIcon';
 import { inputManager } from '../../engine/inputManager';
 import { soundEngine } from '../../audio/soundEngine';
+import { t } from '../../i18n';
 
 export interface Reward {
   kind: 'fighter' | 'move' | 'biome' | 'chest';
@@ -23,7 +24,7 @@ export function getRelicReward(index: number): Reward {
   const chest = HORDE_CHESTS[index];
   return {
     kind: 'chest',
-    kicker: `Relíquia ${index + 1} de ${HORDE_CHESTS.length} · só na Horda`,
+    kicker: t`Relíquia ${index + 1} de ${HORDE_CHESTS.length} · só na Horda`,
     title: chest.relic,
     text: chest.text,
     art: '',
@@ -42,9 +43,9 @@ export function getHordeRewards(result: HordeResult | undefined, p1Id: Character
     const art = media?.bannerSrc ?? media?.tileSrc ?? spec.portraitSrc ?? '';
     rewards.push({
       kind: 'fighter',
-      kicker: 'Novo lutador',
+      kicker: t('Novo lutador'),
       title: spec.name,
-      text: 'Já pode ser escolhido em todos os modos.',
+      text: t('Já pode ser escolhido em todos os modos.'),
       art,
       bg: art,
     });
@@ -54,7 +55,7 @@ export function getHordeRewards(result: HordeResult | undefined, p1Id: Character
   for (const slot of result.level.newMoveSlots) {
     rewards.push({
       kind: 'move',
-      kicker: `Golpe novo · ${p1.name}`,
+      kicker: t`Golpe novo · ${p1.name}`,
       title: p1.specials[slot].name,
       text: p1.specials[slot].description,
       art: [icons.special1, icons.special2, icons.special3][slot],
@@ -66,7 +67,7 @@ export function getHordeRewards(result: HordeResult | undefined, p1Id: Character
     const art = `./backgrounds/${biome.theme}.jpg`;
     rewards.push({
       kind: 'biome',
-      kicker: `Novo bioma · ${String(biome.id).padStart(2, '0')}`,
+      kicker: t`Novo bioma · ${String(biome.id).padStart(2, '0')}`,
       title: biome.name,
       text: biome.tip,
       art,
@@ -76,9 +77,9 @@ export function getHordeRewards(result: HordeResult | undefined, p1Id: Character
   if (result.chestReady) {
     rewards.push({
       kind: 'chest',
-      kicker: 'Estrelas suficientes',
-      title: 'Baú pronto',
-      text: 'Volte ao mapa e toque no baú para abrir.',
+      kicker: t('Estrelas suficientes'),
+      title: t('Baú pronto'),
+      text: t('Volte ao mapa e toque no baú para abrir.'),
       art: '',
       bg: './backgrounds/gothic_castle.jpg',
     });
@@ -139,7 +140,7 @@ export const RewardReveal: React.FC<{ rewards: Reward[]; onDone: () => void }> =
           <strong>{reward.title}</strong>
           <span className="gm-reveal-text">{reward.text}</span>
           <span className="gm-reveal-next tabular-nums">
-            Toque para continuar{rewards.length > 1 ? ` · ${index + 1} de ${rewards.length}` : ''}
+            {t('Toque para continuar')}{rewards.length > 1 ? t` · ${index + 1} de ${rewards.length}` : ''}
           </span>
         </span>
       </span>

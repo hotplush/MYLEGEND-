@@ -10,6 +10,7 @@ import { spriteNormalizer } from '../engine/spriteNormalizer';
 import { PixelPortrait } from '../components/pixel-ui/PixelPortrait';
 import { inputManager } from '../engine/inputManager';
 import { soundEngine } from '../audio/soundEngine';
+import { t } from '../i18n';
 
 interface VsSceneProps {
   mode: GameMode;
@@ -48,7 +49,13 @@ export const VsScene: React.FC<VsSceneProps> = ({
   const isWave = mode === 'horde' || mode === 'boss_rush';
   const biome = HORDE_BIOMES[saveManager.getSave().campaign.selected];
   const finalBoss = mode === 'horde' ? getChallenger(biome) : undefined;
-  const effectiveP2: CharacterId = finalBoss ?? (isWave ? 'reaper_boss' : p2Id);
+  // Bioma sem desafiante: o lado direito mostra os inimigos dele, nunca um chefe que não aparece
+  const mobs =
+    mode === 'horde' && !finalBoss
+      ? [...new Set(biome.waves.flatMap((w) => w.enemies.map((e) => e.characterId)))].slice(-3)
+      : [];
+  const effectiveP2: CharacterId =
+    finalBoss ?? mobs[0] ?? (mode === 'boss_rush' ? 'reaper_boss' : p2Id);
   const specP1 = CHARACTERS_DB[p1Id];
   const specP2 = CHARACTERS_DB[effectiveP2];
 
@@ -117,22 +124,22 @@ export const VsScene: React.FC<VsSceneProps> = ({
   }, [p1Id]);
 
   const mapTitleMap: Record<ArenaTheme, string> = {
-    gothic_castle: 'ARENA · CASTELO ARCANO',
-    gothic_jungle: 'ARENA · SELVA GÓTICA',
-    enchanted_igapo: 'ARENA · IGAPÓ ASSOMBRADO',
-    gothic_oasis: 'ARENA · OÁSIS CREPUSCULAR',
-    crimson_citadel: 'ARENA · CIDADELA CARMESIM',
-    crystal_cavern: 'ARENA · CAVERNA DE CRISTAIS',
-    sunset_abyss: 'ARENA · ABISMO CREPUSCULAR',
+    gothic_castle: t('ARENA · CASTELO ARCANO'),
+    gothic_jungle: t('ARENA · SELVA GÓTICA'),
+    enchanted_igapo: t('ARENA · IGAPÓ ASSOMBRADO'),
+    gothic_oasis: t('ARENA · OÁSIS CREPUSCULAR'),
+    crimson_citadel: t('ARENA · CIDADELA CARMESIM'),
+    crystal_cavern: t('ARENA · CAVERNA DE CRISTAIS'),
+    sunset_abyss: t('ARENA · ABISMO CREPUSCULAR'),
   };
 
   const arenaLabel =
     mode === 'horde'
-      ? `BIOMA ${String(biome.id).padStart(2, '0')} · ${biome.name}`
+      ? t`BIOMA ${String(biome.id).padStart(2, '0')} · ${biome.name}`
       : mode === 'boss_rush'
-        ? 'BOSS RUSH · 4 CHEFES CONSECUTIVOS'
+        ? t('BOSS RUSH · 4 CHEFES CONSECUTIVOS')
         : mode === 'arcade'
-          ? `${arcadeStageLabel ?? 'MODO ARCADE'} · ${mapTitleMap[fightTheme]}`
+          ? `${arcadeStageLabel ?? t('MODO ARCADE')} · ${mapTitleMap[fightTheme]}`
           : mode === 'training'
             ? `SANDBOX · ${mapTitleMap[fightTheme]}`
             : mapTitleMap[fightTheme];
@@ -140,30 +147,32 @@ export const VsScene: React.FC<VsSceneProps> = ({
   const matchSubtitle =
     mode === 'horde'
       ? finalBoss
-        ? `${countWaves(biome.waves)} ondas e o desafio`
-        : `${biome.waves.length} ondas`
+        ? t`${countWaves(biome.waves)} ondas e o desafio`
+        : t`${biome.waves.length} ondas`
       : mode === 'boss_rush'
-        ? 'Desafio dos Chefes'
+        ? t('Desafio dos Chefes')
         : mode === 'arcade'
-          ? arcadeStageLabel ?? 'Torre Arcade'
+          ? arcadeStageLabel ?? t('Torre Arcade')
           : mode === 'training'
-            ? 'Treino Livre'
+            ? t('Treino Livre')
             : opponentType === 'p2'
-              ? 'Duelo · 1P vs 2P'
-              : 'Duelo · 1P vs CPU';
+              ? t('Duelo · 1P vs 2P')
+              : t('Duelo · 1P vs CPU');
 
   const p2DisplayName =
     mode === 'horde'
       ? finalBoss
         ? specP2.name
-        : 'HORDA DE GRIMM MARÃ'
+        : t('HORDA DE GRIMM MARÃ')
       : mode === 'boss_rush'
-        ? 'GUARDIÕES & CEIFADOR'
+        ? t('GUARDIÕES & CEIFADOR')
         : mode === 'training'
-          ? `BONECO · ${specP2.shortCode}`
+          ? t`BONECO · ${specP2.shortCode}`
           : specP2.name;
 
-  const p2Tag = isWave
+  const p2Tag = mobs.length > 0
+    ? t('HORDA')
+    : isWave
     ? 'BOSS'
     : mode === 'training'
       ? 'DOJO'
@@ -182,7 +191,7 @@ export const VsScene: React.FC<VsSceneProps> = ({
       }}
       role="button"
       tabIndex={0}
-      aria-label="Tela de Confronto — Toque para iniciar"
+      aria-label={t('Tela de Confronto — Toque para iniciar')}
     >
       <div className="gm-ed-vs-split" aria-hidden="true">
         <div
@@ -221,7 +230,18 @@ export const VsScene: React.FC<VsSceneProps> = ({
           className="gm-ed-vs-half is-right"
           style={{ '--vs-accent': specP2.primaryColor } as React.CSSProperties}
         >
-          {p2Src ? (
+          {mobs.length > 0 ? (
+            <>
+              <img src={`./backgrounds/${biome.theme}.jpg`} alt="" className="gm-ed-vs-art is-hd" />
+              <div className="gm-ed-vs-mobs">
+                {mobs.map((id) => (
+                  <div key={id} className="gm-ed-vs-mob">
+                    <PixelPortrait characterId={id} facing={-1} width={120} height={120} scale={2} showFloor={false} />
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : p2Src ? (
             <img
               src={p2Src}
               alt={specP2.name}
@@ -287,8 +307,8 @@ export const VsScene: React.FC<VsSceneProps> = ({
           </div>
 
           <div className="gm-ed-vs-skip">{ready
-              ? 'TOQUE PARA LUTAR'
-              : `PREPARANDO A LUTA · ${Math.round(progress * 100)}%`}</div>
+              ? t('TOQUE PARA LUTAR')
+              : t`PREPARANDO A LUTA · ${Math.round(progress * 100)}%`}</div>
 
           <div
             className="gm-ed-vs-plate is-p2"
@@ -298,7 +318,9 @@ export const VsScene: React.FC<VsSceneProps> = ({
               <span className="gm-ed-vs-name">{p2DisplayName}</span>
               <span className="gm-ed-vs-tag is-opp">{p2Tag}</span>
             </div>
-            <div className="gm-ed-vs-role">{formatTitleCase(specP2.title)}</div>
+            <div className="gm-ed-vs-role">
+              {mobs.length > 0 ? biome.tip : formatTitleCase(specP2.title)}
+            </div>
           </div>
         </footer>
       </div>

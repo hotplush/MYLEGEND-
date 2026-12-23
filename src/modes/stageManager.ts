@@ -1,5 +1,6 @@
 import type { CharacterId, HordeBiome, HordeUpgradeChoice, StageConfig } from '../types/game';
 import { HORDE_RULES, countWaves } from '../data/hordeConfig';
+import { t } from '../i18n';
 
 /** Transforma um bioma de `data/hordeConfig.ts` na fase que o motor joga. */
 export function biomeToStage(biome: HordeBiome): StageConfig {
@@ -21,8 +22,8 @@ export function biomeToStage(biome: HordeBiome): StageConfig {
 export const BOSS_RUSH_STAGES: StageConfig[] = [
   {
     id: 1,
-    name: 'DESAFIO I: GUARDIÕES DA MATA',
-    subtitle: 'IGAPÓ ASSOMBRADO · DUPLA FOLCLÓRICA',
+    name: t('DESAFIO I: GUARDIÕES DA MATA'),
+    subtitle: t('IGAPÓ ASSOMBRADO · DUPLA FOLCLÓRICA'),
     arenaTheme: 'enchanted_igapo',
     clearHealRatio: 0.25,
     waves: [
@@ -37,8 +38,8 @@ export const BOSS_RUSH_STAGES: StageConfig[] = [
   },
   {
     id: 2,
-    name: 'DESAFIO II: ENXAME ABISSAL',
-    subtitle: 'CAVERNA DE CRISTAIS · CARANGUEJO NEON',
+    name: t('DESAFIO II: ENXAME ABISSAL'),
+    subtitle: t('CAVERNA DE CRISTAIS · CARANGUEJO NEON'),
     arenaTheme: 'crystal_cavern',
     clearHealRatio: 0.25,
     waves: [
@@ -54,8 +55,8 @@ export const BOSS_RUSH_STAGES: StageConfig[] = [
   },
   {
     id: 3,
-    name: 'DESAFIO III: ARCANO DA MORTE',
-    subtitle: 'CIDADELA CARMESIM · CEIFADOR ESPECTRAL',
+    name: t('DESAFIO III: ARCANO DA MORTE'),
+    subtitle: t('CIDADELA CARMESIM · CEIFADOR ESPECTRAL'),
     arenaTheme: 'crimson_citadel',
     clearHealRatio: 0.25,
     waves: [
@@ -67,8 +68,8 @@ export const BOSS_RUSH_STAGES: StageConfig[] = [
   },
   {
     id: 4,
-    name: 'DESAFIO FINAL: CEIFADOR ANTIGO',
-    subtitle: 'CASTELO ARCANO · APOCALIPSE ESPECTRAL',
+    name: t('DESAFIO FINAL: CEIFADOR ANTIGO'),
+    subtitle: t('CASTELO ARCANO · APOCALIPSE ESPECTRAL'),
     arenaTheme: 'gothic_castle',
     clearHealRatio: 0.25,
     waves: [
@@ -83,20 +84,20 @@ export const BOSS_RUSH_STAGES: StageConfig[] = [
 export const HORDE_UPGRADES: HordeUpgradeChoice[] = [
   {
     id: 'power_surge',
-    title: 'FÚRIA RUBI',
-    subtitle: '+25% DANO EM GOLPES E ESPECIAIS',
+    title: t('FÚRIA RUBI'),
+    subtitle: t('+25% DANO EM GOLPES E ESPECIAIS'),
     accent: '#FF4E78',
   },
   {
     id: 'swift_flow',
-    title: 'FLUXO ARCANO',
-    subtitle: '-20% RECARGA · +15% VELOCIDADE',
+    title: t('FLUXO ARCANO'),
+    subtitle: t('-20% RECARGA · +15% VELOCIDADE'),
     accent: '#FFBE33',
   },
   {
     id: 'vital_heart',
-    title: 'CORAÇÃO ANCESTRAL',
-    subtitle: '+220 HP MÁXIMO · CURA TOTAL',
+    title: t('CORAÇÃO ANCESTRAL'),
+    subtitle: t('+220 HP MÁXIMO · CURA TOTAL'),
     accent: '#54FFE8',
   },
 ];
@@ -160,9 +161,9 @@ export class StageManager {
     this.currentWaveHasBoss = hasBoss;
     // Boss Rush conta fases; a Horda joga um bioma por vez e conta ondas
     const step = this.skipUpgrades
-      ? `FASE ${stage.id}/${this.stages.length}`
-      : `ONDA ${waveIdx + 1}/${countWaves(stage.waves)}`;
-    this.bannerText = hasBoss ? (this.skipUpgrades ? `CHEFE! ${step}` : 'DESAFIO') : step;
+      ? t`FASE ${stage.id}/${this.stages.length}`
+      : t`ONDA ${waveIdx + 1}/${countWaves(stage.waves)}`;
+    this.bannerText = hasBoss ? (this.skipUpgrades ? t`CHEFE! ${step}` : t('DESAFIO')) : step;
     this.bannerTimer = 2.4;
   }
 
