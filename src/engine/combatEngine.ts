@@ -41,7 +41,12 @@ import { saveManager } from './saveManager';
 import { BOSS_RUSH_STAGES, HORDE_UPGRADES, StageManager, biomeToStage } from '../modes/stageManager';
 import { getBattleCast } from '../data/battleCast';
 import { HORDE_BIOMES, HORDE_BOSS, HORDE_CHALLENGE, HORDE_DIFFICULTIES, HORDE_LEVELS, HORDE_RELICS, HORDE_RULES, countWaves, getChallenger, getLevelInfo } from '../data/hordeConfig';
-import { FIGHT_BALANCE_RULES, FightBalancer } from '../modes/fightBalancer';
+import {
+  FIGHT_BALANCE_RULES,
+  FINISHER_RECOVERY_SEC,
+  FightBalancer,
+  HIT_WEIGHT,
+} from '../modes/fightBalancer';
 import { AI_SKILLS, evaluateModularAI } from '../modes/aiProfiles';
 import { soundEngine } from '../audio/soundEngine';
 
@@ -426,6 +431,8 @@ export class PixelCombatEngine {
       stateTriggerFired: false,
       moveHoldTime: 0,
       comboStep: 0,
+      repeatedAttacks: 0,
+      throwEscapeTimer: 0,
       comboResetTimer: 0,
       hitstunChainCount: 0,
       hitstunChainResetTimer: 0,
@@ -688,6 +695,8 @@ export class PixelCombatEngine {
     actor.chargePulseTimer = 0;
     actor.chargeMaxNotified = false;
     actor.comboStep = 0;
+    actor.repeatedAttacks = 0;
+    actor.throwEscapeTimer = 0;
     actor.comboResetTimer = 0;
     actor.deathHoldTimer = 0.75;
     actor.statuses = [];
@@ -1324,6 +1333,7 @@ export class PixelCombatEngine {
     ) {
       return;
     }
+    actor.repeatedAttacks = 0;
 
     actor.isBlocking = false;
     actor.chargeTime = 0;
@@ -1364,7 +1374,8 @@ export class PixelCombatEngine {
     }
 
     // 1. THROW TECH (ambos pressionaram Agarrão na janela de 7 frames!)
-    if (grabbed.throwTechWindowFrames > 0 || grabbed.throwStartupFrames > 0) {
+    const escapes = grabbed.throwEscapeTimer > 0 && !grabbed.isBlocking;
+    if (escapes || grabbed.throwTechWindowFrames > 0 || grabbed.throwStartupFrames > 0) {
       attacker.throwTechWindowFrames = 0;
       attacker.throwStartupFrames = 0;
       grabbed.throwTechWindowFrames = 0;
@@ -1396,6 +1407,9 @@ export class PixelCombatEngine {
     grabbed.isBlocking = false;
     grabbed.parryWindowFrames = 0;
     grabbed.consecutiveBlockTime = 0;
+    if (this.isCpuRival(grabbed)) {
+      grabbed.throwEscapeTimer = HIT_WEIGHT[this.config.difficulty].throwEscapeSec;
+    }
 
     const throwDmg = this.isDuelMode()
       ? 95
@@ -1477,6 +1491,7 @@ export class PixelCombatEngine {
     const targets = actor.team === 'p1' ? this.enemies : [this.p1, ...this.allies];
     for (const t of targets) {
       if (t.state === 'death' || Math.abs(t.y) > 20) continue;
+      if (t.throwEscapeTimer > 0 && !t.isBlocking) continue;
       const dx = (t.x - actor.x) * actor.facing;
       if (dx >= -10 && dx <= THROW_RANGE) return true;
     }
@@ -1705,6 +1720,7 @@ export class PixelCombatEngine {
   }
 
   private startDash(actor: FighterActor, dir: 1 | -1): void {
+    actor.repeatedAttacks = 0;
     const spec = CHARACTERS_DB[actor.characterId];
     const cdMult = actor.team === 'p1' ? this.p1CooldownBonus : 1.0;
     actor.chargeTime = 0;
@@ -1756,11 +1772,12 @@ export class PixelCombatEngine {
     const spec = CHARACTERS_DB[actor.characterId];
     actor.chargeReleaseLevel = 0;
     actor.isBlocking = false;
+    actor.repeatedAttacks = actor.comboResetTimer > 0 ? actor.repeatedAttacks + 1 : 1;
     actor.comboStep = actor.comboResetTimer > 0 ? (actor.comboStep + 1) % 3 : 0;
     const isFinisher = actor.comboStep === 2;
-    actor.comboResetTimer = 0.62;
+    actor.comboResetTimer = 0.72;
     actor.attackCooldown =
-      (actor.characterId === 'neon_crab' ? 0.19 : 0.27) + (isFinisher ? 0.08 : 0);
+      (actor.characterId === 'neon_crab' ? 0.19 : 0.27) + (isFinisher ? (this.isCpu(actor) ? 0.08 : FINISHER_RECOVERY_SEC) : 0);
     actor.vx = actor.facing * (isFinisher ? 92 : 52);
     this.setActorState(actor, 'attack', true);
     soundEngine.playSwing(
@@ -1775,6 +1792,7 @@ export class PixelCombatEngine {
     actor.chargeReleaseLevel = maxLevel ? 2 : 1;
     actor.isBlocking = false;
     actor.comboStep = 2;
+    actor.repeatedAttacks = 0;
     actor.comboResetTimer = 0.72;
     actor.attackCooldown = maxLevel ? 0.38 : 0.3;
     actor.superArmorFrames = maxLevel ? 18 : 10;
@@ -1799,6 +1817,36 @@ export class PixelCombatEngine {
     }
   }
 
+  private isCpu(actor: FighterActor): boolean {
+    return actor.team === 'p2' && !(this.config.mode === 'fight' && this.config.opponentType === 'p2');
+  }
+
+  /** Lutador da CPU, chefe ou desafiante; não vale para inimigo comum nem boneco de treino. */
+  private isCpuRival(actor: FighterActor): boolean {
+    return this.isCpu(actor) && !actor.isTrainingDummy && (actor.isBoss || !this.isWaveMode());
+  }
+
+  /** O rival apanhou demais: se solta, empurra quem está batendo e parte para o revide. */
+  private breakFree(rival: FighterActor, attacker: FighterActor | null): void {
+    rival.hitstunChainCount = 0;
+    rival.hitstunFrames = 0;
+    rival.invulnFrames = 16;
+    rival.superArmorFrames = 34;
+    rival.aiCounter = true;
+    rival.aiDecisionTimer = 0.04;
+    this.setActorState(rival, 'idle', true);
+    this.vfx.spawnBurst(rival.x, rival.y - 34, '#FF6B86', '#FFFFFF', 14);
+    this.vfx.spawnDamageNumber(rival.x, rival.y - 76, 'REAÇÃO!', '#FF6B86');
+    this.triggerScreenShake(6, 3);
+    if (!attacker || attacker.y < -8 || attacker.invulnFrames > 0 || Math.abs(attacker.x - rival.x) > 96) return;
+    attacker.vx = (attacker.x >= rival.x ? 1 : -1) * 190;
+    attacker.hitstunFrames = 15;
+    attacker.isBlocking = false;
+    attacker.chargeTime = 0;
+    attacker.attackCooldown = Math.max(attacker.attackCooldown, 0.2);
+    this.setActorState(attacker, 'hit', true);
+  }
+
   /** Só o Ceifador do bioma 07 bate mais forte a cada fase. */
   private finalBossDamage(actor: FighterActor): number {
     return this.config.mode === 'horde' && actor.isBoss && this.biomeIndex === HORDE_BIOMES.length - 1
@@ -1816,6 +1864,7 @@ export class PixelCombatEngine {
   private tryStartSpecial(actor: FighterActor, idx: 0 | 1 | 2): boolean {
     if (actor.team === 'p1' && this.specialLockLevel(idx) > 0) return false;
     if (actor.specialCooldowns[idx] > 0) return false;
+    actor.repeatedAttacks = 0;
     const spec = CHARACTERS_DB[actor.characterId];
     const move = spec.specials[idx];
     if (this.config.mode === 'horde' && actor.team === 'p2' && !actor.isBoss) {
@@ -2169,6 +2218,7 @@ export class PixelCombatEngine {
     }
 
     actor.attackCooldown = Math.max(0, actor.attackCooldown - dt);
+    actor.throwEscapeTimer = Math.max(0, actor.throwEscapeTimer - dt);
     actor.dashCooldown = Math.max(0, actor.dashCooldown - dt);
     actor.blockCooldown = Math.max(0, actor.blockCooldown - dt);
     actor.throwCooldown = Math.max(0, actor.throwCooldown - dt);
@@ -2438,7 +2488,9 @@ export class PixelCombatEngine {
         const dmgMult =
           actor.team === 'p1'
             ? this.p1DamageBonus * (isOd ? 1.28 : 1.0)
-            : DIFFICULTY_TUNING[this.config.difficulty].enemyDmgMult * this.finalBossDamage(actor);
+            : this.isCpu(actor)
+              ? DIFFICULTY_TUNING[this.config.difficulty].enemyDmgMult * this.finalBossDamage(actor)
+              : 1;
         this.executeSkillModules(actor, move, Math.round(move.damage * dmgMult));
         this.triggerScreenShake(idx === 2 ? 10 : 6, idx === 2 ? 4 : 2);
       }
@@ -2545,7 +2597,11 @@ export class PixelCombatEngine {
         ? this.p1DamageBonus
         : this.isWaveMode()
           ? DIFFICULTY_TUNING[this.config.difficulty].enemyDmgMult * this.finalBossDamage(attacker)
-          : 1.0;
+          : this.isCpuRival(attacker)
+            ? HIT_WEIGHT[this.config.difficulty].duelDamage
+            : 1.0;
+    const { repeatScale } = HIT_WEIGHT[this.config.difficulty];
+    const repeats = attacker.team === 'p1' ? Math.floor((attacker.repeatedAttacks - 1) / 3) : 0;
     const rawDamage = Math.round(spec.attackDamage * comboMult * dmgBonus);
     const reach =
       spec.attackRange +
@@ -2563,10 +2619,16 @@ export class PixelCombatEngine {
       const dx = (target.x - attacker.x) * attacker.facing;
       const dy = Math.abs(target.y - attacker.y);
       if (dx >= -16 && dx <= reach && dy <= 58) {
+        const tired = repeats > 0 && this.isCpuRival(target);
+        if (tired && isFinisher) {
+          this.vfx.spawnDamageNumber(attacker.x, attacker.y - 92, 'VARIE O GOLPE', '#CFC6E6');
+        }
         this.applyDamageImpact(
           attacker,
           target,
-          rawDamage,
+          tired
+            ? Math.round(rawDamage * repeatScale[Math.min(repeats, repeatScale.length - 1)])
+            : rawDamage,
           spec.attackKnockback *
             (chargeLvl === 2 ? 1.85 : chargeLvl === 1 ? 1.5 : isFinisher ? 1.45 : 1.0) *
             attacker.facing,
@@ -2751,7 +2813,14 @@ export class PixelCombatEngine {
       attacker.trailHp = Math.max(attacker.trailHp, attacker.hp);
     }
 
-    if (resolved.triggeredBurstEscape && !target.isTrainingDummy) {
+    const broke =
+      target.hp > 0 &&
+      this.isCpuRival(target) &&
+      target.guardCrushFrames <= 0 &&
+      target.hitstunChainCount >= HIT_WEIGHT[this.config.difficulty].breakAfter;
+    if (broke) {
+      this.breakFree(target, moveClass === 'attack' ? attacker : null);
+    } else if (resolved.triggeredBurstEscape && !target.isTrainingDummy) {
       target.invulnFrames = FIGHT_BALANCE_RULES.burstEscapeInvulnFrames;
       target.hitstunChainCount = 0;
       this.vfx.spawnDamageNumber(target.x, target.y - 68, 'BREAK!', '#00FFE5');
@@ -2846,6 +2915,8 @@ export class PixelCombatEngine {
 
     if (target.hp <= 0 && !target.isTrainingDummy) {
       this.handleActorDeath(target, resolved.knockbackX * 0.78);
+    } else if (broke) {
+      // já se soltou em breakFree
     } else if (target.superArmorFrames > 0 || this.hasStatus(target, 'superArmor')) {
       this.vfx.spawnDamageNumber(target.x, target.y - 72, 'ARMADURA!', '#FFD966');
     } else if (resolved.hitstunFrames > 0) {
@@ -3449,7 +3520,7 @@ export class PixelCombatEngine {
     }));
 
     const renderDt = this.paused ? 0 : this.slowMoTimer > 0 ? FIXED_DT * 0.28 : FIXED_DT;
-    this.arena.renderBackground(ctx, camInt, renderDt, theme, shadows, camYInt);
+    this.arena.renderBackground(ctx, camInt, theme, shadows);
 
     // Plataformas elevadas atravessáveis por baixo (STAGE_HAZARDS)
     const platAccent =

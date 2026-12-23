@@ -4,7 +4,6 @@ import { ACHIEVEMENTS } from '../data/achievements';
 import { ARCADE_ROUTES } from '../data/arcadeStory';
 import { CHARACTERS_DB } from '../data/charactersDb';
 import { CLASH_ARTWORK_PAIRS } from '../data/fighterMedia';
-import { PixelArenaRenderer } from '../renderer/pixelArenaRenderer';
 import { saveManager } from '../engine/saveManager';
 import { inputManager } from '../engine/inputManager';
 import { PixelPortrait } from '../components/pixel-ui/PixelPortrait';
@@ -66,22 +65,6 @@ const BIOMES_SHOWCASE: Array<{
     imgSrc: './backgrounds/gothic_castle.jpg',
   },
 ];
-
-const BiomeMiniCanvas: React.FC<{ theme: ArenaTheme }> = ({ theme }) => {
-  const ref = useRef<HTMLCanvasElement | null>(null);
-
-  useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const renderer = new PixelArenaRenderer();
-    ctx.imageSmoothingEnabled = false;
-    renderer.renderBackground(ctx, 0, 0.016, theme, [], 0);
-  }, [theme]);
-
-  return <canvas ref={ref} width={640} height={360} className="gm-biome-canvas" />;
-};
 
 export const GalleryScene: React.FC<GallerySceneProps> = ({ onBack }) => {
   const [tab, setTab] = useState<GalleryTab>('trophies');
@@ -327,11 +310,7 @@ export const GalleryScene: React.FC<GallerySceneProps> = ({ onBack }) => {
               {BIOMES_SHOWCASE.map((b, idx) => (
                 <div key={b.theme} className="gm-ed-biome-card">
                   <div className="gm-biome-thumb">
-                    {b.imgSrc ? (
-                      <img src={b.imgSrc} alt={b.name} className="gm-ed-media-img" />
-                    ) : (
-                      <BiomeMiniCanvas theme={b.theme} />
-                    )}
+                    <img src={b.imgSrc} alt={b.name} className="gm-ed-media-img" />
                     <span className="gm-ed-biome-idx">0{idx + 1}</span>
                   </div>
                   <div className="gm-ed-biome-meta">

@@ -24,6 +24,8 @@ import {
 import { AchievementToast } from './components/pixel-ui/AchievementToast';
 import { SettingsModal } from './components/pixel-ui/SettingsModal';
 import { saveManager } from './engine/saveManager';
+import { HORDE_BIOMES } from './data/hordeConfig';
+import { PixelArenaRenderer } from './renderer/pixelArenaRenderer';
 
 function computeEffectiveUiScale(prefUiScale: number, vw: number, vh: number): number {
   if (prefUiScale > 0) return prefUiScale;
@@ -66,6 +68,14 @@ export const App: React.FC = () => {
       window.removeEventListener('resize', onResize);
     };
   }, []);
+
+  // O cenário da luta carrega durante a tela de VS
+  useEffect(() => {
+    if (scene !== 'vs') return;
+    PixelArenaRenderer.preload(
+      mode === 'horde' ? HORDE_BIOMES[saveManager.getSave().campaign.selected].theme : fightTheme
+    );
+  }, [scene, mode, fightTheme]);
 
   const effectiveUiScale = computeEffectiveUiScale(prefs.uiScale, viewport.w, viewport.h);
 

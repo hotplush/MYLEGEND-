@@ -717,6 +717,10 @@ export interface FighterActor {
   stateTriggerFired: boolean;
   moveHoldTime: number;
   comboStep: number;
+  /** Ataques comuns seguidos, sem variar o golpe */
+  repeatedAttacks: number;
+  /** Rival da CPU que acabou de ser agarrado escapa do próximo agarrão, em segundos */
+  throwEscapeTimer: number;
   comboResetTimer: number;
   hitstunChainCount: number;
   hitstunChainResetTimer: number;

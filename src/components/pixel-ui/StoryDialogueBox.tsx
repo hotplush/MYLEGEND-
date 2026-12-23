@@ -3,7 +3,6 @@ import type { ArenaTheme, CharacterId, PaletteId } from '../../types/game';
 import { CHARACTERS_DB } from '../../data/charactersDb';
 import type { ArcadeDialogueLine } from '../../data/arcadeStory';
 import { getArcadeRoute } from '../../data/arcadeStory';
-import { PixelArenaRenderer } from '../../renderer/pixelArenaRenderer';
 import { PixelPortrait } from './PixelPortrait';
 import { soundEngine } from '../../audio/soundEngine';
 import { inputManager } from '../../engine/inputManager';
@@ -36,32 +35,10 @@ function formatTitleCase(text: string): string {
   return lower.charAt(0).toLocaleUpperCase('pt-BR') + lower.slice(1);
 }
 
-const BiomePreviewCanvas: React.FC<{ theme: ArenaTheme; className?: string }> = ({
+const BiomeBackdrop: React.FC<{ theme: ArenaTheme; className?: string }> = ({
   theme,
   className = '',
-}) => {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const renderer = new PixelArenaRenderer();
-    ctx.imageSmoothingEnabled = false;
-    renderer.renderBackground(ctx, 0, 0.016, theme, [], 0);
-  }, [theme]);
-
-  return (
-    <canvas
-      ref={canvasRef}
-      width={640}
-      height={360}
-      className={className}
-      aria-hidden="true"
-    />
-  );
-};
+}) => <img src={`./backgrounds/${theme}.jpg`} alt="" className={className} aria-hidden="true" />;
 
 export const StoryDialogueBox: React.FC<StoryDialogueBoxProps> = ({
   routeTagline,
@@ -135,7 +112,7 @@ export const StoryDialogueBox: React.FC<StoryDialogueBoxProps> = ({
       {bgUrl ? (
         <img src={bgUrl} alt="" aria-hidden="true" className="gm-ed-story-bg" />
       ) : (
-        <BiomePreviewCanvas theme={theme} className="gm-ed-story-bg" />
+        <BiomeBackdrop theme={theme} className="gm-ed-story-bg" />
       )}
       <div className="gm-ed-story-scrim" aria-hidden="true" />
 
@@ -299,7 +276,7 @@ export const ArcadeEpilogueOverlay: React.FC<ArcadeEpilogueOverlayProps> = ({
       {bgUrl ? (
         <img src={bgUrl} alt="" aria-hidden="true" className="gm-ed-story-bg" />
       ) : (
-        <BiomePreviewCanvas theme={route.epilogue.biome} className="gm-ed-story-bg" />
+        <BiomeBackdrop theme={route.epilogue.biome} className="gm-ed-story-bg" />
       )}
       <div className="gm-ed-story-scrim is-epilogue" aria-hidden="true" />
 
