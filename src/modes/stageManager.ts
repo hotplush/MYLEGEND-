@@ -1,5 +1,5 @@
 import type { CharacterId, HordeBiome, HordeUpgradeChoice, StageConfig } from '../types/game';
-import { HORDE_RULES } from '../data/hordeConfig';
+import { HORDE_RULES, countWaves } from '../data/hordeConfig';
 
 /** Transforma um bioma de `data/hordeConfig.ts` na fase que o motor joga. */
 export function biomeToStage(biome: HordeBiome): StageConfig {
@@ -154,8 +154,21 @@ export class StageManager {
     this.spawnTimer = 0.55;
     this.spawnQueue = [];
 
+    this.enqueue(wave.enemies);
+
+    const hasBoss = this.spawnQueue.some((s) => s.isBoss);
+    this.currentWaveHasBoss = hasBoss;
+    // Boss Rush conta fases; a Horda joga um bioma por vez e conta ondas
+    const step = this.skipUpgrades
+      ? `FASE ${stage.id}/${this.stages.length}`
+      : `ONDA ${waveIdx + 1}/${countWaves(stage.waves)}`;
+    this.bannerText = hasBoss ? (this.skipUpgrades ? `CHEFE! ${step}` : 'DESAFIO') : step;
+    this.bannerTimer = 2.4;
+  }
+
+  private enqueue(groups: StageConfig['waves'][number]['enemies']): void {
     let sideToggle = 0;
-    for (const group of wave.enemies) {
+    for (const group of groups) {
       for (let i = 0; i < group.count; i++) {
         const resolvedSide: 'left' | 'right' =
           group.side === 'both' ? (sideToggle++ % 2 === 0 ? 'right' : 'left') : group.side;
@@ -167,15 +180,15 @@ export class StageManager {
         });
       }
     }
+  }
 
-    const hasBoss = this.spawnQueue.some((s) => s.isBoss);
-    this.currentWaveHasBoss = hasBoss;
-    // Boss Rush conta fases; a Horda joga um bioma por vez e conta ondas
-    const step = this.skipUpgrades
-      ? `FASE ${stage.id}/${this.stages.length}`
-      : `ONDA ${waveIdx + 1}/${stage.waves.length}`;
-    this.bannerText = hasBoss ? `CHEFE! ${step}` : step;
-    this.bannerTimer = 2.4;
+  /** Reforços chamados pelo chefe no meio da onda. */
+  public callReinforcements(groups: StageConfig['waves'][number]['enemies']): void {
+    this.enqueue(groups);
+  }
+
+  public clearQueue(): void {
+    this.spawnQueue = [];
   }
 
   public advanceAfterUpgrade(): void {

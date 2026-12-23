@@ -13,13 +13,13 @@ import type {
   PaletteId,
   SkillModule,
 } from '../types/game';
-import { FIGHTER_MEDIA } from '../data/fighterMedia';
 import { CHARACTERS_DB } from '../data/charactersDb';
 import { COMMON_ACTION_ICONS, getFighterActionIcons } from '../data/fighterMedia';
 import { PixelCombatEngine } from '../engine/combatEngine';
 import { inputManager } from '../engine/inputManager';
 import { saveManager } from '../engine/saveManager';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, RENDER_SCALE } from '../renderer/pixelArenaRenderer';
+import { RewardReveal, getHordeRewards } from '../components/pixel-ui/RewardReveal';
 import { ArcadeHud } from '../components/pixel-ui/ArcadeHud';
 import { SettingsPanels, type SettingsCategory } from '../components/pixel-ui/SettingsModal';
 import { soundEngine } from '../audio/soundEngine';
@@ -252,6 +252,8 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>('controls');
   const [pauseFocusIdx, setPauseFocusIdx] = useState(0);
   const [outcomeFocusIdx, setOutcomeFocusIdx] = useState(0);
+  /** Partida (rematchId) cujos prêmios já foram vistos */
+  const [seenRewards, setSeenRewards] = useState(-1);
   const [tutorialStepIndex, setTutorialStepIndex] = useState<number | null>(() =>
     saveManager.getSave().preferences.tutorialCompleted ? null : 0
   );
@@ -532,10 +534,17 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     ];
   }, [snapshot.outcome, mode, arcadeIsFinal, onArcadeAdvance, onExitToMap, onExitToSelect, onExitToTitle]);
 
+  // Prêmios em tela cheia antes do resultado
+  const rewards = useMemo(
+    () => getHordeRewards(snapshot.outcome?.horde, p1Id),
+    [snapshot.outcome, p1Id]
+  );
+  const revealing = rewards.length > 0 && seenRewards !== rematchId;
+
   // Navegação completa via Teclado e Gamepad nos modais de Pause e Vitória/Derrota
   useEffect(() => {
     const inPause = paused && !snapshot.outcome;
-    const inOutcome = Boolean(snapshot.outcome);
+    const inOutcome = Boolean(snapshot.outcome) && !revealing;
     if (!inPause && !inOutcome) return;
 
     const executePauseAction = (idx: number) => {
@@ -649,6 +658,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
   }, [
     paused,
     snapshot.outcome,
+    revealing,
     outcomeActions,
     pauseFocusIdx,
     outcomeFocusIdx,
@@ -660,7 +670,9 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
 
   // Um toque de som para cada estrela nova, junto com a animação
   const hordeResult = snapshot.outcome?.horde;
-  const newStarKey = hordeResult?.goals.map((g) => (g.isNew ? '1' : '0')).join('') ?? '';
+  const newStarKey = revealing
+    ? ''
+    : (hordeResult?.goals.map((g) => (g.isNew ? '1' : '0')).join('') ?? '');
   useEffect(() => {
     const timers = [...newStarKey].flatMap((flag, i) =>
       flag === '1' ? [window.setTimeout(() => soundEngine.playLootPickup('star'), 450 + i * 350)] : []
@@ -891,14 +903,18 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       )}
 
       {/* GAME OVER / VITÓRIA EDITORIAL */}
-      {snapshot.outcome && (
+      {revealing && <RewardReveal rewards={rewards} onDone={() => setSeenRewards(rematchId)} />}
+
+      {snapshot.outcome && !revealing && (
         <div className="gm-outcome-overlay" role="dialog" aria-modal="true" aria-label={snapshot.outcome.headline}>
           <div
             className={`gm-outcome-title ${snapshot.outcome.victory ? 'is-victory' : 'is-defeat'}`}
           >
             {snapshot.outcome.victory
               ? snapshot.outcome.horde
-                ? 'FASE CONCLUÍDA'
+                ? snapshot.outcome.horde.isFinal
+                  ? 'HORDA CONCLUÍDA'
+                  : 'FASE CONCLUÍDA'
                 : 'VITÓRIA'
               : 'GAME OVER'}
           </div>
@@ -906,19 +922,14 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
           <div className="gm-outcome-sub">
             {snapshot.outcome.horde && `${snapshot.outcome.horde.biomeLabel} — `}
             {snapshot.outcome.horde && !snapshot.outcome.victory
-              ? `Onda ${snapshot.horde.waveIndex + 1}, faltavam ${snapshot.outcome.horde.enemiesLeft}`
+              ? snapshot.horde.isBossWave
+                ? 'o desafiante venceu desta vez'
+                : `Onda ${snapshot.horde.waveIndex + 1}, faltavam ${snapshot.outcome.horde.enemiesLeft}`
               : snapshot.outcome.detail}
           </div>
           {snapshot.outcome.horde &&
             (snapshot.outcome.horde.news || snapshot.outcome.horde.level.newMove) && (
               <div className="gm-outcome-news">
-                {snapshot.outcome.horde.newFighter && (
-                  <img
-                    src={FIGHTER_MEDIA[snapshot.outcome.horde.newFighter]?.tileSrc}
-                    alt=""
-                    className="gm-outcome-fighter"
-                  />
-                )}
                 {[
                   snapshot.outcome.horde.level.newMove &&
                     `GOLPE NOVO: ${snapshot.outcome.horde.level.newMove}`,

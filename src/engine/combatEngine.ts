@@ -40,9 +40,9 @@ import { inputManager } from './inputManager';
 import { saveManager } from './saveManager';
 import { BOSS_RUSH_STAGES, HORDE_UPGRADES, StageManager, biomeToStage } from '../modes/stageManager';
 import { getBattleCast } from '../data/battleCast';
-import { HORDE_BIOMES, HORDE_LEVELS, HORDE_RULES, getLevelInfo } from '../data/hordeConfig';
+import { HORDE_BIOMES, HORDE_BOSS, HORDE_CHALLENGE, HORDE_LEVELS, HORDE_RULES, countWaves, getChallenger, getLevelInfo } from '../data/hordeConfig';
 import { FIGHT_BALANCE_RULES, FightBalancer } from '../modes/fightBalancer';
-import { evaluateModularAI } from '../modes/aiProfiles';
+import { AI_SKILLS, evaluateModularAI } from '../modes/aiProfiles';
 import { soundEngine } from '../audio/soundEngine';
 
 export const FIXED_STEP_MS = 1000 / 60;
@@ -397,6 +397,8 @@ export class PixelCombatEngine {
       aiProfile: spec.aiProfile ?? (isBoss || spec.isBoss ? 'boss_multiphase' : 'rushdown'),
       bossPhase: 1,
       aiGuardTimer: 0,
+      aiReadSwing: false,
+      aiCounter: false,
       telegraphHeld: 0,
       drawScale: 1,
       tintFilter:
@@ -1257,6 +1259,14 @@ export class PixelCombatEngine {
       (target.state.startsWith('special') && Math.abs(target.x - actor.x) < 175);
 
     evaluateModularAI({
+      // Aliado invocado luta sempre no mesmo nível, seja qual for a dificuldade
+      skill: AI_SKILLS[actor.team === 'p1' ? 'hard' : this.config.difficulty],
+      isRival: actor.isBoss || !this.isWaveMode(),
+      onStartBlock: (a, perfect) => {
+        a.isBlocking = true;
+        a.parryWindowFrames = perfect ? PARRY_WINDOW_FRAMES : 0;
+        this.setActorState(a, 'block');
+      },
       actor,
       target,
       dt,
@@ -1279,6 +1289,16 @@ export class PixelCombatEngine {
         this.bossIntroTitle =
           newPhase === 2 ? '⚠ FÚRIA DO CHEFE!' : '⚠ ÚLTIMO FÔLEGO!';
         soundEngine.playBossPhase();
+        if (this.config.mode === 'horde' && this.biomeIndex === HORDE_BIOMES.length - 1) {
+          this.bossIntroTitle = ''; // cairia atrás do HUD
+          this.vfx.spawnDamageNumber(
+            boss.x,
+            boss.y - 112,
+            newPhase === 2 ? 'O CEIFADOR CHAMA A HORDA' : 'FÚRIA DA FOICE',
+            newPhase === 2 ? '#C99BFF' : '#FF6B86'
+          );
+          this.stageManager.callReinforcements(HORDE_BOSS.reinforcements[newPhase]);
+        }
       },
     });
   }
@@ -1710,7 +1730,10 @@ export class PixelCombatEngine {
     if (meleeThreat || projThreat) {
       actor.energy = Math.min(actor.maxEnergy, actor.energy + 22);
       actor.invulnFrames += 8;
-      this.slowMoTimer = Math.max(this.slowMoTimer, 0.14);
+      // A câmera lenta premia só quem joga; a CPU esquivando não freia a luta
+      if (actor.team === 'p1' || this.config.opponentType === 'p2') {
+        this.slowMoTimer = Math.max(this.slowMoTimer, 0.14);
+      }
       this.vfx.spawnBurst(Math.round(actor.x), Math.round(actor.y - 32), '#54FFE8', '#FFFFFF', 10);
       this.vfx.spawnDamageNumber(actor.x, actor.y - 72, 'ESQUIVA PERFEITA!', '#54FFE8');
       soundEngine.playPerfectDodge(pan);
@@ -2880,6 +2903,15 @@ export class PixelCombatEngine {
       } else if (roll < 0.86) {
         this.vfx.spawnLootDrop(target.x, 'shield');
       }
+      // Sem o chefe, a horda que ele chamou cai junto
+      if (target.isBoss && this.config.mode === 'horde') {
+        this.stageManager.clearQueue();
+        for (const mob of this.enemies) {
+          if (mob.state === 'death') continue;
+          mob.hp = 0;
+          this.handleActorDeath(mob, 0);
+        }
+      }
     }
   }
 
@@ -2937,7 +2969,11 @@ export class PixelCombatEngine {
       } else if (this.config.mode === 'horde' && this.biomeIndex === HORDE_BIOMES.length - 1) {
         // Chefe final da Horda: luta em 3 fases
         mob.aiProfile = 'boss_multiphase';
-        mob.maxHp = Math.round(mob.maxHp * 1.25);
+        mob.maxHp = Math.round(mob.maxHp * HORDE_BOSS.hpMult);
+        mob.hp = mob.maxHp;
+        mob.trailHp = mob.maxHp;
+      } else if (this.config.mode === 'horde') {
+        mob.maxHp = Math.round(mob.maxHp * HORDE_CHALLENGE.hpMult);
         mob.hp = mob.maxHp;
         mob.trailHp = mob.maxHp;
       }
@@ -2952,6 +2988,10 @@ export class PixelCombatEngine {
       if (nextSpawn.isBoss) {
         this.bossIntroTimer = 1.45;
         this.bossIntroTitle = `⚠ CHEFE · ${CHARACTERS_DB[nextSpawn.characterId].name}`;
+        if (this.config.mode === 'horde') {
+          this.bossIntroTitle = ''; // o HUD já anuncia o desafio
+          soundEngine.playCharacterVoice(nextSpawn.characterId, 'intro');
+        }
         this.triggerScreenShake(8, 3);
         soundEngine.playBossIntro();
       }
@@ -3051,7 +3091,7 @@ export class PixelCombatEngine {
         headline: this.config.mode === 'boss_rush' ? 'DERROTADO PELO CHEFE' : 'GAME OVER',
         detail:
           (this.config.mode === 'horde'
-            ? `ONDA ${this.stageManager.waveIndex + 1}/${this.stageManager.currentStage.waves.length}`
+            ? this.stageManager.bannerText
             : `FASE ${this.stageManager.stageIndex + 1}/${this.stageManager.totalStages}`) +
           ` · ${this.stageManager.kills} ABATES` +
           unlockTag,
@@ -3092,7 +3132,7 @@ export class PixelCombatEngine {
         headline: isBossRush ? 'BOSS RUSH DOMINADO!' : 'FASE CONCLUÍDA',
         detail: isBossRush
           ? `4 CHEFES VENCIDOS EM ${this.matchSeconds.toFixed(1)}s${unlockTag}`
-          : `${this.stageManager.currentStage.waves.length} ONDAS VENCIDAS${unlockTag}`,
+          : `${this.stageManager.currentWaveHasBoss ? 'DESAFIO VENCIDO' : `${this.stageManager.currentStage.waves.length} ONDAS VENCIDAS`}${unlockTag}`,
         horde: this.hordeOutcomeInfo(true, finalScore),
         rank: finalRank,
         score: finalScore,
@@ -3131,6 +3171,7 @@ export class PixelCombatEngine {
       progressAfter: b.progress,
       hp: [Math.round(baseHp * a.hpMult), Math.round(baseHp * b.hpMult)],
       attackPct: [Math.round((a.attackMult - 1) * 100), Math.round((b.attackMult - 1) * 100)],
+      newMoveSlots: opened.map((m) => specials.indexOf(m)),
       newMove: opened.length > 0 ? opened.map((m) => m.name).join(' e ') : null,
       nextMove: nextIdx < 0 ? null : { name: specials[nextIdx].name, level: levels[nextIdx] },
     };
@@ -3163,10 +3204,14 @@ export class PixelCombatEngine {
             .filter(Boolean)
             .join(' · ')
         : '';
-    const waves = this.stageManager.currentStage.waves.length;
-    const wavesDone = victory ? waves : this.stageManager.waveIndex;
+    const waves = countWaves(biome.waves);
+    const wavesDone = Math.min(waves, victory ? waves : this.stageManager.waveIndex);
+    const challenger = getChallenger(biome);
     const texts = [
-      [`Vencer as ${waves} ondas`, `${wavesDone} de ${waves}`],
+      [
+        challenger ? 'Vencer o desafio' : `Vencer as ${waves} ondas`,
+        `${wavesDone} de ${waves} ondas`,
+      ],
       [`${Math.round(minHpRatio * 100)}% de vida no fim`, victory ? `${Math.floor(hpRatio * 100)}%` : ''],
       [`Combo de ${minCombo}`, `${this.p1MaxCombo} de ${minCombo}`],
     ];
@@ -3187,6 +3232,8 @@ export class PixelCombatEngine {
       newBestTime: victory && before.bestTimeSec !== null && timeSec < before.bestTimeSec,
       newBestScore: victory && before.bestScore > 0 && score > before.bestScore,
       news: news || null,
+      isFinal: next === HORDE_BIOMES.length,
+      openedBiome: nextOpen && !before.stars[0] ? next : null,
       newFighter: victory && !before.stars[0] ? (biome.unlocks ?? null) : null,
       level: this.grantHordeXp(
         victory,
@@ -3204,6 +3251,7 @@ export class PixelCombatEngine {
         : undefined;
     const stage = this.stageManager.currentStage;
     const alive = this.enemies.filter((e) => e.state !== 'death').length;
+    const boss = this.enemies.find((e) => e.isBoss && e.state !== 'death');
 
     this.config.onSnapshot({
       mode: this.config.mode,
@@ -3279,7 +3327,7 @@ export class PixelCombatEngine {
         stageName: stage.name,
         totalStages: this.stageManager.totalStages,
         waveIndex: this.stageManager.waveIndex,
-        totalWaves: stage.waves.length,
+        totalWaves: this.config.mode === 'horde' ? countWaves(stage.waves) : stage.waves.length,
         kills: this.stageManager.kills,
         remainingEnemies: alive + this.stageManager.remainingInQueue,
         bannerText: this.stageManager.bannerText,
@@ -3287,6 +3335,14 @@ export class PixelCombatEngine {
         pendingUpgrade: this.stageManager.pendingStageUpgrade,
         upgradeChoices: HORDE_UPGRADES,
         isBossWave: this.stageManager.currentWaveHasBoss,
+        boss:
+          this.config.mode === 'horde' && boss
+            ? {
+                name: CHARACTERS_DB[boss.characterId].name,
+                hp: Math.max(0, boss.hp / boss.maxHp),
+                phase: this.biomeIndex === HORDE_BIOMES.length - 1 ? boss.bossPhase : null,
+              }
+            : undefined,
         hurtFlash: this.hurtFlashTimer / HORDE_RULES.hurtFlashSec,
       },
       training:

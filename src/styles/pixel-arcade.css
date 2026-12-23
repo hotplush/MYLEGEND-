@@ -9241,3 +9241,160 @@ button:focus:not(:focus-visible) {
   height: 100%;
   object-fit: cover;
 }
+
+/* ===== Prêmio em tela cheia ===== */
+.gm-reveal {
+  position: absolute;
+  inset: 0;
+  z-index: 58;
+  width: 100%;
+  padding: 0 0 34px;
+  border: 0;
+  overflow: hidden;
+  background: #07040f;
+  color: #e6dcfa;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gm-reveal-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.2;
+}
+
+.gm-reveal.is-biome .gm-reveal-bg {
+  opacity: 0.34;
+}
+
+.gm-reveal-body {
+  position: relative;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5cqw;
+  padding: 0 6cqw;
+}
+
+.gm-reveal-art {
+  flex-shrink: 0;
+  height: 76cqh;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  border: 1px solid #e6bd66;
+  box-shadow: 0 0 44px rgba(246, 213, 126, 0.32);
+  animation: gmRevealArt 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+
+.gm-reveal.is-move .gm-reveal-art {
+  height: 46cqh;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+.gm-reveal.is-biome .gm-reveal-art {
+  height: 56cqh;
+  aspect-ratio: 4 / 3;
+}
+
+@keyframes gmRevealArt {
+  from {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+}
+
+.gm-reveal-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1.8cqh;
+  max-width: 46cqw;
+  text-shadow: 0 2px 8px #000;
+  animation: gmMapFade 0.45s 0.2s ease-out both;
+}
+
+.gm-reveal-kicker {
+  font-family: 'Cinzel', Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(15px, 2.3cqw, 26px);
+  color: #7ff0d8;
+}
+
+.gm-reveal-copy strong {
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: clamp(29px, 5cqw, 60px);
+  line-height: 1.05;
+  color: #f1d28a;
+}
+
+.gm-reveal-text {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-weight: 600;
+  font-size: clamp(17px, 2.2cqw, 26px);
+  line-height: 1.22;
+}
+
+.gm-reveal-next {
+  margin-top: 1.5cqh;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-weight: 600;
+  font-size: clamp(15px, 1.8cqw, 21px);
+  color: #b9abd9;
+}
+
+/* ===== Barra do chefe final ===== */
+.gm-boss-bar {
+  position: absolute;
+  top: clamp(60px, 17cqh, 110px);
+  left: 50%;
+  z-index: 12;
+  width: 40cqw;
+  transform: translateX(-50%);
+  pointer-events: none;
+  font-family: 'Cinzel', Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(11px, 1.35cqw, 16px);
+  color: #ffd9e1;
+  text-shadow: 0 1px 5px #000;
+}
+
+.gm-boss-bar > div {
+  display: flex;
+  justify-content: space-between;
+}
+
+.gm-boss-track {
+  position: relative;
+  display: block;
+  height: 7px;
+  margin-top: 2px;
+  background: rgba(10, 4, 14, 0.85);
+  border: 1px solid rgba(230, 189, 102, 0.6);
+}
+
+.gm-boss-track > span {
+  display: block;
+  height: 100%;
+  background: #35d6dc;
+}
+
+.gm-boss-bar.is-phase-2 .gm-boss-track > span {
+  background: #a566f0;
+}
+
+.gm-boss-bar.is-phase-3 .gm-boss-track > span {
+  background: #ec3a5c;
+}
+
+.gm-boss-track i {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 1px;
+  background: #ffe9b4;
+}

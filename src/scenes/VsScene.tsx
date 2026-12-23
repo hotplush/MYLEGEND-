@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { ArenaTheme, CharacterId, FightOpponentType, GameMode, PaletteId } from '../types/game';
 import { CHARACTERS_DB } from '../data/charactersDb';
 import { getPaletteSpec } from '../data/expansionPacks';
-import { HORDE_BIOMES } from '../data/hordeConfig';
+import { HORDE_BIOMES, countWaves, getChallenger } from '../data/hordeConfig';
 import { getBattleCast } from '../data/battleCast';
 import { saveManager } from '../engine/saveManager';
 import { FIGHTER_MEDIA, shouldMirrorFighterMedia } from '../data/fighterMedia';
@@ -47,7 +47,8 @@ export const VsScene: React.FC<VsSceneProps> = ({
 }) => {
   const isWave = mode === 'horde' || mode === 'boss_rush';
   const biome = HORDE_BIOMES[saveManager.getSave().campaign.selected];
-  const effectiveP2: CharacterId = isWave ? 'reaper_boss' : p2Id;
+  const finalBoss = mode === 'horde' ? getChallenger(biome) : undefined;
+  const effectiveP2: CharacterId = finalBoss ?? (isWave ? 'reaper_boss' : p2Id);
   const specP1 = CHARACTERS_DB[p1Id];
   const specP2 = CHARACTERS_DB[effectiveP2];
 
@@ -138,7 +139,9 @@ export const VsScene: React.FC<VsSceneProps> = ({
 
   const matchSubtitle =
     mode === 'horde'
-      ? `${biome.waves.length} ondas`
+      ? finalBoss
+        ? `${countWaves(biome.waves)} ondas e o desafio`
+        : `${biome.waves.length} ondas`
       : mode === 'boss_rush'
         ? 'Desafio dos Chefes'
         : mode === 'arcade'
@@ -151,7 +154,9 @@ export const VsScene: React.FC<VsSceneProps> = ({
 
   const p2DisplayName =
     mode === 'horde'
-      ? 'HORDA DE GRIMM MARÃ'
+      ? finalBoss
+        ? specP2.name
+        : 'HORDA DE GRIMM MARÃ'
       : mode === 'boss_rush'
         ? 'GUARDIÕES & CEIFADOR'
         : mode === 'training'

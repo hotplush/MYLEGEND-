@@ -363,7 +363,8 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
               <div className="gm-hud-score-big tabular-nums">{snapshot.p1.score}</div>
               <div className="gm-hud-score-sub tabular-nums">
                 KO {String(snapshot.horde.kills).padStart(2, '0')} · ONDA{' '}
-                {snapshot.horde.waveIndex + 1}/{snapshot.horde.totalWaves}
+                {Math.min(snapshot.horde.waveIndex + 1, snapshot.horde.totalWaves)}/
+                {snapshot.horde.totalWaves}
               </div>
               {snapshot.mode === 'horde' && (
                 <div className="gm-hud-wave-track" aria-hidden="true">
@@ -587,6 +588,30 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           </div>
         )}
 
+      {/* Barra do desafiante da Horda (o chefe final tem três trechos, um por fase) */}
+      {snapshot.horde.boss && !snapshot.horde.pendingUpgrade && !isPaused && !snapshot.outcome && (
+        <div
+          className={`gm-boss-bar is-phase-${snapshot.horde.boss.phase ?? 1}`}
+          aria-label={`Vida de ${snapshot.horde.boss.name}`}
+        >
+          <div>
+            <strong>{snapshot.horde.boss.name}</strong>
+            <span className="tabular-nums">
+              {snapshot.horde.boss.phase ? `FASE ${snapshot.horde.boss.phase}/3` : 'DESAFIO'}
+            </span>
+          </div>
+          <span className="gm-boss-track">
+            <span style={{ width: `${snapshot.horde.boss.hp * 100}%` }} />
+            {snapshot.horde.boss.phase && (
+              <>
+                <i style={{ left: '30%' }} />
+                <i style={{ left: '60%' }} />
+              </>
+            )}
+          </span>
+        </div>
+      )}
+
       {/* WAVE / CHEFE BANNER LIMPO (Modo Horda & Boss Rush) */}
       {isWave &&
         snapshot.horde.bannerTimer > 0 &&
@@ -594,8 +619,18 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
         !isPaused && (
           <div className="hud-banner-wrap">
             <EditorialCombatBanner
-              title={snapshot.horde.isBossWave ? 'CHEFE · PERIGO' : snapshot.horde.bannerText}
-              subtitle={snapshot.horde.isBossWave ? snapshot.horde.stageName : undefined}
+              title={
+                snapshot.horde.isBossWave && snapshot.mode !== 'horde'
+                  ? 'CHEFE · PERIGO'
+                  : snapshot.horde.bannerText
+              }
+              subtitle={
+                snapshot.horde.isBossWave
+                  ? snapshot.mode === 'horde'
+                    ? snapshot.horde.boss && `${snapshot.horde.boss.name} TE DESAFIA`
+                    : snapshot.horde.stageName
+                  : undefined
+              }
               tone={snapshot.horde.isBossWave ? 'boss' : 'fight'}
               size="header"
             />

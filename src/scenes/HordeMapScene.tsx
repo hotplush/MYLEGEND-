@@ -37,13 +37,13 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
   const totalStars = campaign.records.reduce((sum, r) => sum + r.stars.filter(Boolean).length, 0);
 
   const rewards = HORDE_BIOMES.flatMap((b) => (b.unlocks ? [b.unlocks] : []));
-  const freeCount = 1 + rewards.filter((id) => saveManager.isUnlockedInHorde(id)).length;
+  const freeCount = 1 + rewards.filter((id) => saveManager.isFighterUnlocked(id)).length;
   const reward = biome.unlocks;
 
   const lockText =
     biome.waves.length === 0 ? 'Em breve' : `Conclua ${HORDE_BIOMES[cursor - 1]?.name ?? ''}`;
   const goals = [
-    `Vencer as ${biome.waves.length || 3} ondas`,
+    reward ? 'Vencer o desafio' : `Vencer as ${biome.waves.length} ondas`,
     `${Math.round(biome.stars.minHpRatio * 100)}% de vida no fim`,
     `Fazer um combo de ${biome.stars.minCombo}`,
   ];
@@ -111,7 +111,7 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
         <div className="gm-map-heading">
           <h1 className="gm-map-title">OS 7 BIOMAS</h1>
           <p className="tabular-nums">
-            Vença biomas para liberar lutadores · {freeCount} de {rewards.length + 1}
+            Derrote os lutadores para liberá-los · {freeCount} de {rewards.length + 1}
           </p>
         </div>
         <div className="gm-map-total tabular-nums" aria-label={`${totalStars} estrelas`}>
@@ -184,7 +184,7 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
           </strong>
           {reward ? (
             <span className={`gm-map-prize ${campaign.cleared[cursor] ? 'is-free' : ''}`}>
-              {campaign.cleared[cursor] ? 'Lutador liberado: ' : 'Vença e libere: '}
+              {campaign.cleared[cursor] ? 'Lutador liberado: ' : 'Derrote e libere: '}
               <b>{CHARACTERS_DB[reward].name}</b>
             </span>
           ) : (

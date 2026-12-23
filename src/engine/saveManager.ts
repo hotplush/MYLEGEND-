@@ -589,12 +589,12 @@ class VersionedSaveManager {
     this.persistAndNotify();
   }
 
-  /** Bioma que libera o lutador na Horda (-1 = livre desde o início, como o Curupira). */
+  /** Bioma da Horda que libera o lutador em todos os modos (-1 = livre desde o início, como o Curupira). */
   public getUnlockBiome(charId: CharacterId): number {
     return HORDE_BIOMES.findIndex((b) => b.unlocks === charId);
   }
 
-  public isUnlockedInHorde(charId: CharacterId): boolean {
+  public isFighterUnlocked(charId: CharacterId): boolean {
     const idx = this.getUnlockBiome(charId);
     return idx < 0 || this.data.campaign.cleared[idx];
   }

@@ -1,7 +1,7 @@
 import type { CharacterId, GameMode } from '../types/game';
 import { BOSS_RUSH_STAGES } from '../modes/stageManager';
 import { CHARACTERS_DB } from './charactersDb';
-import { HORDE_BIOMES } from './hordeConfig';
+import { HORDE_BIOMES, HORDE_BOSS } from './hordeConfig';
 
 /** Quem pode aparecer na luta: só esses sprites são carregados. */
 export function getBattleCast(
@@ -19,6 +19,9 @@ export function getBattleCast(
         : null;
   if (waves) {
     for (const wave of waves) for (const group of wave.enemies) cast.add(group.characterId);
+    if (mode === 'horde' && biomeIndex === HORDE_BIOMES.length - 1) {
+      for (const g of Object.values(HORDE_BOSS.reinforcements).flat()) cast.add(g.characterId);
+    }
   } else {
     cast.add(p2);
   }

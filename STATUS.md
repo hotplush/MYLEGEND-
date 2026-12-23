@@ -132,7 +132,14 @@
 
 ## 5. Decisões em Aberto / Próximos Passos
 
-- **Horda (plano aprovado pelo dono, uma etapa por vez):** 1) Selva Gótica completa ✔ · 2) estrelas, tempo e recorde ✔ · 3) mapa dos 7 biomas ✔ · 4) XP, nível por lutador e golpes por nível (só na Horda) ✔ · 5) biomas 02–06 ✔ · 6) bioma 07 com o Ceifador (3 fases) · 7) equilíbrio, baú e dificuldades. O Titã de Obsidiana do mapa de referência foi trocado pelo Ceifador.
+- **2026-12-23 · Claude · Etapa 6, desafios e dificuldade:**
+  - [x] Bioma 07: 2 ondas + Ceifador (`soul_reaper`) em 3 fases (60% e 30% de vida), com reforços (`HORDE_BOSS`) e barra própria no HUD.
+  - [x] **Desafio (sistema temporário):** nos biomas 02, 05 e 07 o lutador a liberar entra depois das ondas; só libera quem o vencer (`HORDE_CHALLENGE`).
+  - [x] Trava de lutador vale em **todos os modos** para quem joga (`isFighterUnlocked`); no 1x1 a CPU pode ser qualquer rival.
+  - [x] Prêmios em tela cheia antes do resultado, um por vez (`RewardReveal.tsx`).
+  - [x] Defesa da CPU por dificuldade (`AI_SKILLS` em `src/modes/aiProfiles.ts`): Normal não esquiva; Difícil esquiva e defende; Insano lê golpes repetidos, faz parry e revida.
+  - [ ] Falta ajustar o equilíbrio jogando de verdade (etapa 7).
+- **Horda (plano aprovado pelo dono, uma etapa por vez):** 1) Selva Gótica completa ✔ · 2) estrelas, tempo e recorde ✔ · 3) mapa dos 7 biomas ✔ · 4) XP, nível por lutador e golpes por nível (só na Horda) ✔ · 5) biomas 02–06 ✔ · 6) bioma 07 com o Ceifador em 3 fases ✔ · 6) bioma 07 com o Ceifador (3 fases) · 7) equilíbrio, baú e dificuldades. O Titã de Obsidiana do mapa de referência foi trocado pelo Ceifador.
 - **Lançamento Y8:** decidir se o primeiro release da Y8 sai com todos os modos (Fight 1×1, Arcade, Horda, Treino) ou focado primeiro em Fight 1×1 / Arcade sem sistema de fases.
 - **Futuro elenco de inimigos e Chefe Final definitivo:** substituir `reaper_boss` e as variações de Caranguejo quando os novos chefes/mini-inimigos exclusivos forem criados.
 - **Cuca extras:** adicionar vozes em `public/audio/voice/cuca_{intro,win,lose}.mp3` e arte de final `public/endings/ending_cuca.jpg`.

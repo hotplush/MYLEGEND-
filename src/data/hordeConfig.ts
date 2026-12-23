@@ -1,4 +1,4 @@
-import type { ArenaTheme, CharacterId, HordeBiome, StageConfig } from '../types/game';
+import type { CharacterId, HordeBiome, StageConfig } from '../types/game';
 
 /**
  * ============================================================================
@@ -98,13 +98,35 @@ const leader = (characterId: CharacterId, side: Spawn['side'] = 'right'): Spawn 
   elite: true,
 });
 
-const soon = (
-  id: number,
-  name: string,
-  subtitle: string,
-  theme: ArenaTheme,
-  unlocks?: CharacterId
-): HordeBiome => ({ id, name, subtitle, theme, tip: 'O chefe final da Horda', unlocks, enemyHpMult: 1, stars: DEFAULT_STARS, waves: [] });
+/** Ceifador, chefe do bioma 07. Muda de fase com 60% e 30% de vida e chama reforços. */
+export const HORDE_BOSS = {
+  hpMult: 1.05,
+  reinforcements: {
+    2: [sp('bucha', 2), sp('corredor', 1)],
+    3: [sp('urubu', 1), sp('corredor', 1)],
+  } as Record<2 | 3, Spawn[]>,
+};
+
+/**
+ * DESAFIO: depois das ondas, o lutador que o bioma libera entra na arena. Só ganha quem vencer.
+ * `hpMult` vale para os desafiantes do 02 e do 05; o Ceifador usa HORDE_BOSS.
+ */
+export const HORDE_CHALLENGE = { hpMult: 0.8 };
+
+const challenge = (characterId: CharacterId): StageConfig['waves'][number] => ({
+  spawnInterval: 0.9,
+  enemies: [{ ...sp(characterId, 1, 'right'), isBoss: true }],
+});
+
+/** Lutador que desafia o jogador no fim do bioma, se houver. */
+export function getChallenger(biome: HordeBiome): CharacterId | undefined {
+  return biome.waves.flatMap((w) => w.enemies).find((e) => e.isBoss)?.characterId;
+}
+
+/** Ondas comuns, sem contar o desafio. */
+export function countWaves(waves: StageConfig['waves']): number {
+  return waves.filter((w) => !w.enemies.some((e) => e.isBoss)).length;
+}
 
 export const HORDE_BIOMES: HordeBiome[] = [
   {
@@ -135,7 +157,7 @@ export const HORDE_BIOMES: HordeBiome[] = [
     id: 2,
     name: 'IGAPÓ ASSOMBRADO',
     subtitle: 'Águas negras e névoa',
-    tip: 'Olhe para cima: Urubus mergulham',
+    tip: 'Urubus mergulham; no fim, o Caboclo desafia',
     theme: 'enchanted_igapo',
     unlocks: 'musg',
     enemyHpMult: 1.3,
@@ -147,6 +169,7 @@ export const HORDE_BIOMES: HordeBiome[] = [
         spawnInterval: 0.85,
         enemies: [sp('bucha', 2), sp('urubu', 2), sp('corredor', 2), sp('bucha', 2), leader('urubu')],
       },
+      challenge('musg'),
     ],
   },
   {
@@ -190,7 +213,7 @@ export const HORDE_BIOMES: HordeBiome[] = [
     id: 5,
     name: 'CIDADELA CARMESIM',
     subtitle: 'Bastião de ferro e sangue',
-    tip: 'Brutos avisam o golpe: esquive e revide',
+    tip: 'Esquive dos Brutos; no fim, a Cuca desafia',
     theme: 'crimson_citadel',
     unlocks: 'cuca',
     enemyHpMult: 1.4,
@@ -202,6 +225,7 @@ export const HORDE_BIOMES: HordeBiome[] = [
         spawnInterval: 0.9,
         enemies: [sp('bucha', 3), sp('bruto', 1, 'left'), sp('corredor', 2), sp('bucha', 2), leader('bruto')],
       },
+      challenge('cuca'),
     ],
   },
   {
@@ -222,5 +246,20 @@ export const HORDE_BIOMES: HordeBiome[] = [
       },
     ],
   },
-  soon(7, 'CASTELO ARCANO', 'O trono do Ceifador', 'gothic_castle', 'soul_reaper'),
+  {
+    // Duas ondas de aquecimento e o Ceifador em 3 fases (ver HORDE_BOSS)
+    id: 7,
+    name: 'CASTELO ARCANO',
+    subtitle: 'O trono do Ceifador',
+    tip: 'Chefe final: o Ceifador luta em 3 fases',
+    theme: 'gothic_castle',
+    unlocks: 'soul_reaper',
+    enemyHpMult: 1.35,
+    stars: { minHpRatio: 0.5, minCombo: 30 },
+    waves: [
+      { spawnInterval: 0.85, enemies: [sp('bucha', 3), sp('corredor', 2), sp('atirador', 1, 'right'), sp('urubu', 1, 'left')] },
+      { spawnInterval: 0.9, enemies: [sp('guarda_lamina', 1, 'right'), sp('bucha', 3), sp('bruto', 1, 'left'), sp('corredor', 2)] },
+      challenge('soul_reaper'),
+    ],
+  },
 ];

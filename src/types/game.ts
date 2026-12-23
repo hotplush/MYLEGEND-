@@ -686,6 +686,10 @@ export interface FighterActor {
   bossPhase: 1 | 2 | 3;
   /** Tempo restante (s) da guarda levantada pela IA */
   aiGuardTimer: number;
+  /** A CPU já decidiu se reage ao golpe em andamento */
+  aiReadSwing: boolean;
+  /** A CPU acabou de se defender e vai revidar */
+  aiCounter: boolean;
   /** Tempo (s) já segurado no quadro de aviso do golpe atual */
   telegraphHeld: number;
   /** Filtro CSS de cor do módulo (inimigos da Horda) */
@@ -853,6 +857,10 @@ export interface HordeResult {
   /** Novidades da 1ª vitória: lutador liberado e bioma aberto */
   news: string | null;
   nextBiome: number | null;
+  /** Último bioma da Horda */
+  isFinal: boolean;
+  /** Bioma aberto agora (só na primeira vitória) */
+  openedBiome: number | null;
   /** Lutador liberado agora */
   newFighter: CharacterId | null;
   level: {
@@ -866,6 +874,8 @@ export interface HordeResult {
     attackPct: [number, number];
     /** Golpe liberado agora */
     newMove: string | null;
+    /** 0 = SP1, 1 = SP2, 2 = ULT */
+    newMoveSlots: number[];
     nextMove: { name: string; level: number } | null;
   };
 }
@@ -950,6 +960,8 @@ export interface CombatSnapshot {
     pendingUpgrade: boolean;
     upgradeChoices: HordeUpgradeChoice[];
     isBossWave?: boolean;
+    /** Desafiante da Horda: vida (0-1) e fase (só o chefe final tem fases) */
+    boss?: { name: string; hp: number; phase: 1 | 2 | 3 | null };
     /** 1 → 0 logo depois de levar dano (borda vermelha) */
     hurtFlash: number;
   };

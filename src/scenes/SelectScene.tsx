@@ -10,7 +10,7 @@ import type {
   SaveDataV2,
 } from '../types/game';
 import { CHARACTERS_DB, PLAYABLE_CHARACTERS } from '../data/charactersDb';
-import { HORDE_BIOMES, HORDE_LEVELS, getLevelInfo } from '../data/hordeConfig';
+import { HORDE_BIOMES, HORDE_LEVELS, countWaves, getLevelInfo } from '../data/hordeConfig';
 import { EXPANSION_PACKS, PALETTE_OPTIONS, getPaletteSpec } from '../data/expansionPacks';
 import { FIGHTER_MEDIA, getFighterActionIcons, shouldMirrorFighterMedia } from '../data/fighterMedia';
 import { inputManager } from '../engine/inputManager';
@@ -98,10 +98,10 @@ const FIGHTER_STAGE_BACKGROUNDS: Partial<Record<CharacterId, string>> = {
   reaper_boss: './backgrounds/gothic_castle.jpg',
 };
 
-const DIFFICULTY_LABELS: Array<{ id: DifficultyLevel; label: string }> = [
-  { id: 'normal', label: 'NORMAL' },
-  { id: 'hard', label: 'DIFÍCIL' },
-  { id: 'insane', label: 'INSANO' },
+const DIFFICULTY_LABELS: Array<{ id: DifficultyLevel; label: string; hint: string }> = [
+  { id: 'normal', label: 'NORMAL', hint: 'não esquiva' },
+  { id: 'hard', label: 'DIFÍCIL', hint: 'esquiva e defende' },
+  { id: 'insane', label: 'INSANO', hint: 'lê seus golpes' },
 ];
 
 function cyclePalette(current: PaletteId, unlocked: PaletteId[]): PaletteId {
@@ -180,9 +180,12 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
   const [saveData, setSaveData] = useState<SaveDataV2>(() => saveManager.getSave());
   const [p1, setP1] = useState<CharacterId>(() => {
     const id = ensurePlayable(initialP1, 'curupira');
-    return mode !== 'horde' || saveManager.isUnlockedInHorde(id) ? id : 'curupira';
+    return saveManager.isFighterUnlocked(id) ? id : 'curupira';
   });
-  const [p2, setP2] = useState<CharacterId>(() => ensurePlayable(initialP2, 'cuca'));
+  const [p2, setP2] = useState<CharacterId>(() => {
+    const id = ensurePlayable(initialP2, 'cuca');
+    return initialOpponentType === 'cpu' || saveManager.isFighterUnlocked(id) ? id : 'curupira';
+  });
   const [p1Palette, setP1Palette] = useState<PaletteId>(() =>
     saveManager.isPaletteUnlocked(initialP1Palette) ? initialP1Palette : 'original'
   );
@@ -229,7 +232,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
   };
 
   const allArenasUnlocked = mode === 'training' || saveData.lote03Unlocked;
-  const diffLabel = DIFFICULTY_LABELS.find((d) => d.id === difficulty)?.label ?? 'NORMAL';
+  const diff = DIFFICULTY_LABELS.find((d) => d.id === difficulty) ?? DIFFICULTY_LABELS[0];
   const arenaEntry = ARENA_LABELS.find((a) => a.id === fightTheme) ?? ARENA_LABELS[0];
   const canPickArena = mode === 'fight' || mode === 'training';
 
@@ -244,9 +247,9 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
   const biomeStars = biomeRecord.stars.filter(Boolean).length;
   const biomeLabel = `BIOMA ${String(activeBiome.id).padStart(2, '0')}`;
 
-  // Lutador preso por bioma vale só para o jogador na Horda; os outros modos ficam livres
+  // Quem joga só usa lutador liberado na Horda; a CPU pode ser qualquer rival
   const pickPool = PLAYABLE_CHARACTERS.filter(
-    (c) => mode !== 'horde' || saveManager.isUnlockedInHorde(c.id)
+    (c) => (focusIsP2 && opponentType === 'cpu') || saveManager.isFighterUnlocked(c.id)
   );
 
   const nextUnlock =
@@ -256,7 +259,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
     if (!pickPool.some((c) => c.id === charId)) {
       soundEngine.playUiClick();
       const biome = HORDE_BIOMES[saveManager.getUnlockBiome(charId)];
-      setStatusNotice(`${CHARACTERS_DB[charId].name} · vença o bioma ${String(biome.id).padStart(2, '0')}`);
+      setStatusNotice(`${CHARACTERS_DB[charId].name} · vença o bioma ${String(biome.id).padStart(2, '0')}${mode === 'horde' ? '' : ' da Horda'}`);
       return;
     }
     soundEngine.playModeSwitch();
@@ -571,6 +574,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                   className="gm-sel-inline-tab"
                   onClick={() => {
                     soundEngine.playUiClick();
+                    if (opponentType === 'cpu' && !saveManager.isFighterUnlocked(p2)) setP2('curupira');
                     setOpponentType((prev) => (prev === 'cpu' ? 'p2' : 'cpu'));
                   }}
                 >
@@ -939,7 +943,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                 {nextUnlock?.unlocks
                   ? `Próximo lutador: ${CHARACTERS_DB[nextUnlock.unlocks].name} · bioma ${String(nextUnlock.id).padStart(2, '0')}`
                   : biomeRecord.bestTimeSec === null
-                  ? `${activeBiome.subtitle} · ${activeBiome.waves.length} ondas`
+                  ? `${activeBiome.subtitle} · ${countWaves(activeBiome.waves)} ondas`
                   : `melhor tempo ${Math.floor(biomeRecord.bestTimeSec / 60)}min ${String(Math.floor(biomeRecord.bestTimeSec % 60)).padStart(2, '0')}s · score ${biomeRecord.bestScore}`}
               </span>
             ) : (
@@ -1018,14 +1022,14 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
           <div className="gm-sel-footer-center">
             <button
               type="button"
-              className="gm-sel-subtle-btn"
+              className="gm-sel-subtle-btn is-gold"
               onClick={() => {
                 soundEngine.playUiClick();
                 setDifficulty((prev) => cycleDifficulty(prev));
               }}
               title="Alterar dificuldade"
             >
-              DIFICULDADE · {diffLabel}
+              {diff.label} · {diff.hint} ↻
             </button>
 
             {mode === 'horde' && (
