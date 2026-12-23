@@ -1,4 +1,4 @@
-const CACHE_NAME = 'grimm-mara-pwa-v15';
+const CACHE_NAME = 'grimm-mara-pwa-v16';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -150,6 +150,8 @@ const PRECACHE_ASSETS = [
   './sprites/v2/cuca/cuca_vfx_sp2.png',
   './sprites/v2/cuca/cuca_vfx_sp3.png',
   './sprites/v2/curupira/curupira_01_idle.png',
+  './sprites/v2/curupira/curupira_02_walk.png',
+  './sprites/v2/curupira/curupira_03_run.png',
   './sprites/v2/curupira/curupira_04_jump.png',
   './sprites/v2/curupira/curupira_05_dash.png',
   './sprites/v2/curupira/curupira_08_special1.png',

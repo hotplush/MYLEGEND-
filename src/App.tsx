@@ -40,7 +40,7 @@ export const App: React.FC = () => {
   const [difficulty, setDifficulty] = useState<DifficultyLevel>('normal');
   const [fightTheme, setFightTheme] = useState<ArenaTheme>('gothic_castle');
   const [p1Id, setP1Id] = useState<CharacterId>('soul_reaper');
-  const [p2Id, setP2Id] = useState<CharacterId>('neon_crab');
+  const [p2Id, setP2Id] = useState<CharacterId>('curupira');
   const [p1Palette, setP1Palette] = useState<PaletteId>('original');
   const [p2Palette, setP2Palette] = useState<PaletteId>('original');
   const [arcadeStageIdx, setArcadeStageIdx] = useState<number>(0);

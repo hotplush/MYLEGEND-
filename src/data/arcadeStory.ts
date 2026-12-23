@@ -54,9 +54,9 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
     tagline: 'TORRE ARCADE · 5 LUTAS',
     stages: [
       { stageNum: 1, opponentId: 'musg', theme: 'enchanted_igapo', title: 'LUTA 1 · IGAPÓ ASSOMBRADO', dialogue: [] },
-      { stageNum: 2, opponentId: 'neon_crab', theme: 'gothic_oasis', title: 'LUTA 2 · OÁSIS CREPUSCULAR', dialogue: [] },
-      { stageNum: 3, opponentId: 'soul_reaper', theme: 'crystal_cavern', title: 'LUTA 3 · CAVERNA DE CRISTAIS', dialogue: [] },
-      { stageNum: 4, opponentId: 'curupira', theme: 'sunset_abyss', title: 'LUTA 4 · ABISMO CREPUSCULAR', dialogue: [] },
+      { stageNum: 2, opponentId: 'cuca', theme: 'gothic_oasis', title: 'LUTA 2 · OÁSIS CREPUSCULAR', dialogue: [] },
+      { stageNum: 3, opponentId: 'soul_reaper', theme: 'crimson_citadel', title: 'LUTA 3 · CIDADELA CARMESIM', dialogue: [] },
+      { stageNum: 4, opponentId: 'neon_crab', theme: 'crystal_cavern', title: 'CHEFE · CAVERNA DE CRISTAIS', dialogue: [] },
       { stageNum: 5, opponentId: 'reaper_boss', theme: 'gothic_castle', title: 'FINAL · CASTELO ARCANO', dialogue: [] },
     ],
     epilogue: {
@@ -71,10 +71,10 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
     fighterId: 'soul_reaper',
     tagline: 'TORRE ARCADE · 5 LUTAS',
     stages: [
-      { stageNum: 1, opponentId: 'neon_crab', theme: 'crystal_cavern', title: 'LUTA 1 · CAVERNA DE CRISTAIS', dialogue: [] },
-      { stageNum: 2, opponentId: 'curupira', theme: 'gothic_jungle', title: 'LUTA 2 · SELVA GÓTICA', dialogue: [] },
-      { stageNum: 3, opponentId: 'musg', theme: 'enchanted_igapo', title: 'LUTA 3 · IGAPÓ ASSOMBRADO', dialogue: [] },
-      { stageNum: 4, opponentId: 'soul_reaper', theme: 'crimson_citadel', title: 'LUTA 4 · CIDADELA CARMESIM', dialogue: [] },
+      { stageNum: 1, opponentId: 'curupira', theme: 'gothic_jungle', title: 'LUTA 1 · SELVA GÓTICA', dialogue: [] },
+      { stageNum: 2, opponentId: 'musg', theme: 'enchanted_igapo', title: 'LUTA 2 · IGAPÓ ASSOMBRADO', dialogue: [] },
+      { stageNum: 3, opponentId: 'cuca', theme: 'sunset_abyss', title: 'LUTA 3 · ABISMO CREPUSCULAR', dialogue: [] },
+      { stageNum: 4, opponentId: 'neon_crab', theme: 'crystal_cavern', title: 'CHEFE · CAVERNA DE CRISTAIS', dialogue: [] },
       { stageNum: 5, opponentId: 'reaper_boss', theme: 'gothic_castle', title: 'FINAL · CASTELO ARCANO', dialogue: [] },
     ],
     epilogue: {
@@ -89,10 +89,10 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
     fighterId: 'musg',
     tagline: 'TORRE ARCADE · 5 LUTAS',
     stages: [
-      { stageNum: 1, opponentId: 'neon_crab', theme: 'gothic_oasis', title: 'LUTA 1 · OÁSIS CREPUSCULAR', dialogue: [] },
-      { stageNum: 2, opponentId: 'curupira', theme: 'gothic_jungle', title: 'LUTA 2 · SELVA GÓTICA', dialogue: [] },
-      { stageNum: 3, opponentId: 'soul_reaper', theme: 'sunset_abyss', title: 'LUTA 3 · ABISMO CREPUSCULAR', dialogue: [] },
-      { stageNum: 4, opponentId: 'musg', theme: 'enchanted_igapo', title: 'LUTA 4 · IGAPÓ ASSOMBRADO', dialogue: [] },
+      { stageNum: 1, opponentId: 'curupira', theme: 'gothic_jungle', title: 'LUTA 1 · SELVA GÓTICA', dialogue: [] },
+      { stageNum: 2, opponentId: 'cuca', theme: 'gothic_oasis', title: 'LUTA 2 · OÁSIS CREPUSCULAR', dialogue: [] },
+      { stageNum: 3, opponentId: 'soul_reaper', theme: 'crimson_citadel', title: 'LUTA 3 · CIDADELA CARMESIM', dialogue: [] },
+      { stageNum: 4, opponentId: 'neon_crab', theme: 'crystal_cavern', title: 'CHEFE · CAVERNA DE CRISTAIS', dialogue: [] },
       { stageNum: 5, opponentId: 'reaper_boss', theme: 'gothic_castle', title: 'FINAL · CASTELO ARCANO', dialogue: [] },
     ],
     epilogue: {
@@ -109,8 +109,8 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
     stages: [
       { stageNum: 1, opponentId: 'curupira', theme: 'gothic_jungle', title: 'LUTA 1 · SELVA GÓTICA', dialogue: [] },
       { stageNum: 2, opponentId: 'musg', theme: 'enchanted_igapo', title: 'LUTA 2 · IGAPÓ ASSOMBRADO', dialogue: [] },
-      { stageNum: 3, opponentId: 'neon_crab', theme: 'crystal_cavern', title: 'LUTA 3 · CAVERNA DE CRISTAIS', dialogue: [] },
-      { stageNum: 4, opponentId: 'soul_reaper', theme: 'crimson_citadel', title: 'LUTA 4 · CIDADELA CARMESIM', dialogue: [] },
+      { stageNum: 3, opponentId: 'soul_reaper', theme: 'crimson_citadel', title: 'LUTA 3 · CIDADELA CARMESIM', dialogue: [] },
+      { stageNum: 4, opponentId: 'neon_crab', theme: 'crystal_cavern', title: 'CHEFE · CAVERNA DE CRISTAIS', dialogue: [] },
       { stageNum: 5, opponentId: 'reaper_boss', theme: 'gothic_castle', title: 'FINAL · CASTELO ARCANO', dialogue: [] },
     ],
     epilogue: {

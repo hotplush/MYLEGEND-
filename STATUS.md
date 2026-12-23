@@ -5,7 +5,7 @@
 
 - **Última atualização:** `2026-12-23`
 - **Branch ativa de desenvolvimento:** `mylegend-v2`
-- **Último agente a editar:** `Antigravity`
+- **Último agente a editar:** `Claude` (branch `claude/focused-hamilton-rrkc2a`, aguardando aprovação para entrar em `mylegend-v2`)
 - **Status das Builds CI (GitHub Actions):**
   - `Build HTML5 Compact (Y8 / Portals)` (`.github/workflows/build-html5-y8.yml`) → **VERDE** · Pacote `grimm-mara-html5-y8.zip`: **15.93 MB**
   - `Android APK Builder (Capacitor)` (`.github/workflows/android-apk.yml`) → **VERDE** · APK: **43.08 MB**
@@ -26,18 +26,18 @@
 
 ## 2. Estado Atual do Elenco, Inimigos & Chefes
 
-### Jogáveis Ativos (5 Lendas — `PLAYABLE_CHARACTERS`)
+### Jogáveis Ativos (4 Lendas — `PLAYABLE_CHARACTERS`)
 | ID (`CharacterId`) | Nome | Pasta de Sprites | Status Atual |
 |---|---|---|---|
 | `soul_reaper` | Ceifador Espectral | `public/sprites/v2/ceifador/` | V2 HD · Escala travada e calibrada (`targetHeight: 94`, `scaleOverride` em `run/dash/attack/heavy`) |
 | `musg` | Caboclo d'Água | `public/sprites/v2/caboclo/` | V2 HD · ID `musg` preservado para compatibilidade de saves |
-| `curupira` | Curupira | `public/sprites/v2/curupira/` | V2 HD · Aguardando `01_idle`, `02_walk`, `03_run` reais (hoje usa workaround estável sem inflar escala) |
-| `cuca` | Cuca | `public/sprites/v2/cuca/` | V2 HD · Completa (aguardando correção de cortes em VFX e vazamentos em alguns sheets) |
-| `neon_crab` | Caranguejo Neon | `public/sprites/crab/` | V1 multi-quadro mantido intencionalmente (funciona bem e serve de base para a Horda) |
+| `curupira` | Curupira | `public/sprites/v2/curupira/` | V2 HD · `01_idle`, `02_walk`, `03_run` e `04_jump` reais integrados (8×1 / 6×1) |
+| `cuca` | Cuca | `public/sprites/v2/cuca/` | V2 HD · Completa (falta corrigir `04_jump` e `07_heavy`) |
 
 ### Inimigos & Chefe Final (Temporários até criação dos inimigos novos)
 | ID (`CharacterId`) | Papel | Altura Lógica | Sprites Usados |
 |---|---|---|---|
+| `neon_crab` | **Chefe intermediário** (Arcade luta 4 · chefe da Horda fase 4 · Boss Rush II) — fora da seleção até o sprite novo (lançamento posterior) | `88px` | `public/sprites/crab/` |
 | `crab_drone` | Micro-inimigo Horda (Pequeno) | `44px` | `public/sprites/crab/` |
 | `crab_medium` | Inimigo Horda (Médio) | `62px` | `public/sprites/crab/` |
 | `crab_giant` | Inimigo Horda / Mini-Chefe (Grande) | `82px` | `public/sprites/crab/` |
@@ -61,6 +61,8 @@
 - [x] **Correção de escala do Ceifador V2 (`spriteNormalizer.ts` + `charactersDb.ts`):** travamento de escala para `preserveUniformScale` + `scaleOverride` por estado.
 - [x] **Mitigação automática de VFX cortados (`featherClippedVfxEdges` em `spriteNormalizer.ts`):** suaviza cortes retos no teto/laterais dos VFX sem alterar quadros limpos + explosão radial de partículas no fim da vassoura da Cuca (`combatEngine.ts`).
 - [x] **Pipeline HTML5 Y8 (`scripts/build_y8.py` + `build-html5-y8.yml`):** gera ZIP otimizado de **15.93 MB** pronto para upload.
+- [x] **Pack de correções dos lutadores (Claude):** 12 fichas/VFX com fundo verde removido, quadros separados sem vazamento e escala igual às fichas existentes + 4 banners 4:5 HD (720×900). ZIP Y8 local: **16.79 MB**.
+- [x] **Caranguejo Neon virou vilão (Claude):** `playable: false`, IA multi-fase, 88px. Para relançar como lutador: `playable: true` em `charactersDb.ts`, devolver o ID em `expansionPacks.ts` e rever `targetHeight` (era 62), `aiProfile` e `isBoss`.
 
 ---
 
@@ -69,33 +71,33 @@
 > Quando qualquer arquivo abaixo for substituído/adicionado no repositório, **atualizar o grid `cols/rows/frames` correspondente em `src/data/charactersDb.ts`** (ou `src/data/fighterMedia.ts`) e marcar `[x]` aqui!
 
 ### A. VFX com Corte (Prioridade Crítica)
-- [ ] `public/sprites/v2/ceifador/ceifador_vfx_sp2.png` — Erupções do Submundo (corrigir corte no teto dos F3–F4; aceitar `6×1` ou `3×2`)
-- [ ] `public/sprites/v2/cuca/cuca_vfx_sp2.png` — Explosão Final da Vassoura (substituir corte esquerdo por explosão radial fechada; `6×1` ou `3×2`)
-- [ ] `public/sprites/v2/cuca/cuca_vfx_sp3.png` — Impacto da Cauda Colossal (corrigir cortes laterais esq/dir nos F5–F11; `6×2` ou `4×3`)
+- [x] `public/sprites/v2/ceifador/ceifador_vfx_sp2.png` — Erupções do Submundo (corrigir corte no teto dos F3–F4; aceitar `6×1` ou `3×2`)
+- [x] `public/sprites/v2/cuca/cuca_vfx_sp2.png` — Explosão Final da Vassoura (substituir corte esquerdo por explosão radial fechada; `6×1` ou `3×2`)
+- [x] `public/sprites/v2/cuca/cuca_vfx_sp3.png` — Impacto da Cauda Colossal (corrigir cortes laterais esq/dir nos F5–F11; `6×2` ou `4×3`)
 
 ### B. Sprites de Personagens — Faltando / Vazamento / Idle
-- [ ] `public/sprites/v2/curupira/curupira_01_idle.png` — **CRÍTICO:** substituir `1×1` estático por `4×2` (8f) animado
-- [ ] `public/sprites/v2/curupira/curupira_03_run.png` — **CRÍTICO:** criar corrida atlética `4×2` (8f) (hoje recicla `05_dash`)
-- [ ] `public/sprites/v2/curupira/curupira_02_walk.png` — **ALTA:** criar caminhada `4×2` (8f) (hoje recicla `05_dash`)
-- [ ] `public/sprites/v2/curupira/curupira_04_jump.png` — remover mão solta vazando no F6 (`3×2` ou `6×1`)
+- [x] `public/sprites/v2/curupira/curupira_01_idle.png` — **CRÍTICO:** substituir `1×1` estático por `4×2` (8f) animado
+- [x] `public/sprites/v2/curupira/curupira_03_run.png` — **CRÍTICO:** criar corrida atlética `4×2` (8f) (hoje recicla `05_dash`)
+- [x] `public/sprites/v2/curupira/curupira_02_walk.png` — **ALTA:** criar caminhada `4×2` (8f) (hoje recicla `05_dash`)
+- [x] `public/sprites/v2/curupira/curupira_04_jump.png` — remover mão solta vazando no F6 (`3×2` ou `6×1`)
 - [ ] `public/sprites/v2/curupira/curupira_10_special3.png` — corrigir corte na borda direita dos F7–F8 (`4×3` ou `6×2`)
 - [ ] `public/sprites/v2/curupira/curupira_06_attack.png` — *(Média)* combo próprio de garras `4×2` (8f)
 - [ ] `public/sprites/v2/curupira/curupira_07_heavy.png` — *(Média)* golpe pesado próprio `4×2` (8f)
-- [ ] `public/sprites/v2/cuca/cuca_09_special2.png` — **CRÍTICO:** corrigir cabo da vassoura vazando entre F4–F6 (`4×2` ou `8×1`)
-- [ ] `public/sprites/v2/cuca/cuca_10_special3.png` — **CRÍTICO:** corrigir corte direito de 100px no F9 (`4×3` ou `6×2`)
+- [x] `public/sprites/v2/cuca/cuca_09_special2.png` — **CRÍTICO:** corrigir cabo da vassoura vazando entre F4–F6 (`4×2` ou `8×1`)
+- [x] `public/sprites/v2/cuca/cuca_10_special3.png` — **CRÍTICO:** corrigir corte direito de 100px no F9 (`4×3` ou `6×2`)
 - [ ] `public/sprites/v2/cuca/cuca_07_heavy.png` — **ALTA:** remover mão/perna vazando entre F4–F6 (`4×2` ou `8×1`)
 - [ ] `public/sprites/v2/cuca/cuca_04_jump.png` — **ALTA:** remover mão solta no F5 (`3×2` ou `6×1`)
-- [ ] `public/sprites/v2/cuca/cuca_01_idle.png` — **ALTA:** refazer sem esticar +21px vertical (`4×2` ou `8×1`)
-- [ ] `public/sprites/v2/ceifador/ceifador_01_idle.png` — **ALTA:** refazer idle com respiração/movimento natural (`4×2`, 8f)
-- [ ] `public/sprites/v2/caboclo/caboclo_01_idle.png` — **ALTA:** refazer sem esticar +30px vertical (`4×2` ou `8×1`)
+- [x] `public/sprites/v2/cuca/cuca_01_idle.png` — **ALTA:** refazer sem esticar +21px vertical (`4×2` ou `8×1`)
+- [x] `public/sprites/v2/ceifador/ceifador_01_idle.png` — **ALTA:** refazer idle com respiração/movimento natural (`4×2`, 8f)
+- [x] `public/sprites/v2/caboclo/caboclo_01_idle.png` — **ALTA:** refazer sem esticar +30px vertical (`4×2` ou `8×1`)
 - [ ] `public/sprites/v2/caboclo/caboclo_07_heavy.png` — *(Média)* limpar respingos vazando entre F4–F6 (`4×2` ou `8×1`)
 - [ ] `public/sprites/v2/caboclo/caboclo_09_special2.png` — *(Opcional)* pose exclusiva do Fogo Fátuo (`4×2`, 8f)
 
 ### C. Banners 4:5 HD (Seleção) & WebP Animado (Modo Versus)
-- [ ] `public/ui/banners_select/ceifador.webp` *(substituir banner provisório atual pela arte 4:5 HD definitiva)*
-- [ ] `public/ui/banners_select/cuca.webp` *(substituir banner provisório)*
-- [ ] `public/ui/banners_select/curupira.webp` *(substituir banner provisório)*
-- [ ] `public/ui/banners_select/caboclo.webp` *(substituir banner provisório)*
+- [x] `public/ui/banners_select/ceifador.webp` *(substituir banner provisório atual pela arte 4:5 HD definitiva)*
+- [x] `public/ui/banners_select/cuca.webp` *(substituir banner provisório)*
+- [x] `public/ui/banners_select/curupira.webp` *(substituir banner provisório)*
+- [x] `public/ui/banners_select/caboclo.webp` *(substituir banner provisório)*
 - [ ] `public/ui/banners_select/neon_crab.webp` *(substituir banner provisório)*
 - [ ] `public/vs/vs_ceifador.webp` *(WebP animado 640×360 → conectar em `FIGHTER_MEDIA.soul_reaper.gifSrc`)*
 - [ ] `public/vs/vs_cuca.webp` *(WebP animado 640×360 → conectar em `FIGHTER_MEDIA.cuca.gifSrc`)*
@@ -106,6 +108,7 @@
 
 ## 5. Decisões em Aberto / Próximos Passos
 
+- **Inimigos novos da Horda (arte recebida, ainda NÃO integrada):** Bucha, Corredor, Guarda Lâmina, Bruto (chão) e depois Atirador (tiro à distância) e Urubu (voo — exige suporte novo no motor).
 - **Lançamento Y8:** decidir se o primeiro release da Y8 sai com todos os modos (Fight 1×1, Arcade, Horda, Treino) ou focado primeiro em Fight 1×1 / Arcade sem sistema de fases.
 - **Futuro elenco de inimigos e Chefe Final definitivo:** substituir `reaper_boss` e as variações de Caranguejo quando os novos chefes/mini-inimigos exclusivos forem criados.
 - **Cuca extras:** adicionar vozes em `public/audio/voice/cuca_{intro,win,lose}.mp3` e arte de final `public/endings/ending_cuca.jpg`.

@@ -120,6 +120,11 @@ function cycleArena(current: ArenaTheme, allowAllSeven: boolean): ArenaTheme {
   return pool[(idx + 1 + pool.length) % pool.length].id;
 }
 
+/** Ao voltar do Arcade o P2 pode ser um chefe: nunca deixa um não-jogável selecionado. */
+function ensurePlayable(id: CharacterId, fallback: CharacterId): CharacterId {
+  return CHARACTERS_DB[id]?.playable ? id : fallback;
+}
+
 function formatPackShortCode(code: string): string {
   const match = code.match(/\d+/);
   return match ? match[0].padStart(2, '0') : code;
@@ -170,8 +175,8 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
   onStart,
 }) => {
   const [saveData, setSaveData] = useState<SaveDataV2>(() => saveManager.getSave());
-  const [p1, setP1] = useState<CharacterId>(initialP1);
-  const [p2, setP2] = useState<CharacterId>(initialP2);
+  const [p1, setP1] = useState<CharacterId>(() => ensurePlayable(initialP1, 'soul_reaper'));
+  const [p2, setP2] = useState<CharacterId>(() => ensurePlayable(initialP2, 'curupira'));
   const [p1Palette, setP1Palette] = useState<PaletteId>(() =>
     saveManager.isPaletteUnlocked(initialP1Palette) ? initialP1Palette : 'original'
   );

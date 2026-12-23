@@ -122,8 +122,8 @@ export const STAGES: StageConfig[] = [
       {
         spawnInterval: 1.0,
         enemies: [
-          { characterId: 'crab_giant', count: 1, side: 'left', isBoss: true },
-          { characterId: 'musg', count: 1, side: 'right', isBoss: true },
+          { characterId: 'crab_medium', count: 2, side: 'left' },
+          { characterId: 'neon_crab', count: 1, side: 'right', isBoss: true },
         ],
       },
     ],
@@ -248,7 +248,7 @@ export const BOSS_RUSH_STAGES: StageConfig[] = [
   {
     id: 2,
     name: 'DESAFIO II: ENXAME ABISSAL',
-    subtitle: 'CAVERNA DE CRISTAIS · COLOSSO CARANGUEJO',
+    subtitle: 'CAVERNA DE CRISTAIS · CARANGUEJO NEON',
     arenaTheme: 'crystal_cavern',
     clearHealRatio: 0.25,
     waves: [
@@ -257,7 +257,7 @@ export const BOSS_RUSH_STAGES: StageConfig[] = [
         enemies: [
           { characterId: 'crab_drone', count: 2, side: 'left' },
           { characterId: 'crab_medium', count: 1, side: 'left' },
-          { characterId: 'crab_giant', count: 1, side: 'right', isBoss: true },
+          { characterId: 'neon_crab', count: 1, side: 'right', isBoss: true },
         ],
       },
     ],

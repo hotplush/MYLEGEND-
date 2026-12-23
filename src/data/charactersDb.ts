@@ -128,17 +128,16 @@ function buildRealCabocloSheets(): Record<AnimationState, SpriteSheetSpec> {
 /**
  * Fichas V2 2x HD do CURUPIRA (`public/sprites/v2/curupira/*.png`)
  * Visual onça/chamas ancestrais 100% consistente + 3 VFX dedicados (pisada de fogo, lança e mordida da onça).
- * Enquanto curupira_02_walk / 03_run não chegam, walk/run usam frames mais eretos sem inflar escala.
  */
 function buildCurupiraSheets(): Record<AnimationState, SpriteSheetSpec> {
   return {
-    idle: { src: './sprites/v2/curupira/curupira_01_idle.png', cols: 1, rows: 1, frames: 4, fps: 7, loop: true },
-    walk: { src: './sprites/v2/curupira/curupira_05_dash.png', cols: 6, rows: 1, startFrame: 1, frames: 2, fps: 8, loop: true, scaleOverride: 0.96 },
-    run: { src: './sprites/v2/curupira/curupira_05_dash.png', cols: 6, rows: 1, startFrame: 1, frames: 3, fps: 12, loop: true, scaleOverride: 0.96 },
+    idle: { src: './sprites/v2/curupira/curupira_01_idle.png', cols: 8, rows: 1, frames: 8, fps: 7, loop: true },
+    walk: { src: './sprites/v2/curupira/curupira_02_walk.png', cols: 8, rows: 1, frames: 8, fps: 10, loop: true },
+    run: { src: './sprites/v2/curupira/curupira_03_run.png', cols: 8, rows: 1, frames: 8, fps: 14, loop: true },
     jump: { src: './sprites/v2/curupira/curupira_04_jump.png', cols: 6, rows: 1, frames: 6, fps: 10, loop: false },
     attack: { src: './sprites/v2/curupira/curupira_10_special3.png', cols: 6, rows: 2, startFrame: 6, frames: 5, fps: 18, loop: false, triggerFrame: 2 },
     heavy: { src: './sprites/v2/curupira/curupira_08_special1.png', cols: 8, rows: 1, frames: 8, fps: 15, loop: false, triggerFrame: 4 },
-    block: { src: './sprites/v2/curupira/curupira_01_idle.png', cols: 1, rows: 1, frames: 2, fps: 10, loop: false },
+    block: { src: './sprites/v2/curupira/curupira_01_idle.png', cols: 8, rows: 1, startFrame: 0, frames: 2, fps: 10, loop: false },
     dash: { src: './sprites/v2/curupira/curupira_05_dash.png', cols: 6, rows: 1, frames: 6, fps: 16, loop: false, scaleOverride: 0.96 },
     special1: { src: './sprites/v2/curupira/curupira_08_special1.png', cols: 8, rows: 1, frames: 8, fps: 15, loop: false, triggerFrame: 4 },
     special2: { src: './sprites/v2/curupira/curupira_09_special2.png', cols: 8, rows: 1, frames: 8, fps: 16, loop: false, triggerFrame: 4 },
@@ -832,7 +831,7 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
   },
 
   /**
-   * CARANGUEJO NEON ROSA — ATUALIZADO COM TODAS AS FICHAS MULTI-QUADRO REAIS + RAIO 3-LINHAS!
+   * CARANGUEJO NEON ROSA — CHEFE DA CAVERNA (Arcade luta 4, Horda fase 4, Boss Rush II)
    */
   neon_crab: {
     id: 'neon_crab',
@@ -840,13 +839,14 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
     shortCode: 'CRAB',
     title: 'BESTA ABISSAL PLASMA-ROSA',
     lore: 'Crustáceo bioluminescente de pressão extrema. Velocidade fulminante, ondas de plasma teleguiadas e enxame de crias.',
-    qualityTag: 'MONSTRO · 8 FICHAS',
-    playable: true,
-    sizeTier: 'hero',
-    targetHeight: 62, // Proporção de caranguejo robusto (largo e compacto a 62px lógicos)
+    qualityTag: 'CHEFE · CAVERNA',
+    // Fora da seleção até o sprite novo ficar pronto (lançamento posterior). Para voltar: playable: true + expansionPacks.
+    playable: false,
+    sizeTier: 'boss',
+    targetHeight: 88, // Maior que o Colosso (82px) para ler como chefe; como lutador usava 62px
     visualScaleBoost: 1.06,
     contrastBoost: 1.1,
-    aiProfile: 'rushdown',
+    aiProfile: 'boss_multiphase',
     primaryColor: '#FF2A9D',
     secondaryColor: '#FF9AE2',
     afterimageColor: '#FF2A9D',
@@ -858,15 +858,15 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
     dashDuration: 0.16,
     dashCooldown: 0.65,
     attackDamage: 56,
-    attackRange: 58,
+    attackRange: 78,
     attackKnockback: 86,
     statsDisplay: { atk: 82, spd: 96, rng: 78, spc: 95 },
     introQuote: 'Sinta a descarga do abismo!',
     winQuote: 'Alta tensão absoluta.',
     loseQuote: 'Circuito sobrecarregado...',
-    isBoss: false,
-    canUseSpecialsInHorde: false,
-    allowedHordeSpecials: [],
+    isBoss: true,
+    canUseSpecialsInHorde: true,
+    allowedHordeSpecials: ['special1', 'special2', 'special3'],
     sheets: buildRealCrabSheets(),
     specials: [
       {
@@ -886,8 +886,8 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
         vfxCols: 4,
         vfxRows: 1,
         vfxFrames: 4,
-        muzzleOffsetX: 24,
-        muzzleOffsetY: -26,
+        muzzleOffsetX: 34,
+        muzzleOffsetY: -37,
         primaryColor: '#FF2A9D',
         secondaryColor: '#FFB8EC',
         lungeSpeed: 120,
@@ -922,8 +922,8 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
         vfxCols: 4,
         vfxRows: 1,
         vfxFrames: 4,
-        muzzleOffsetX: 26,
-        muzzleOffsetY: -8,
+        muzzleOffsetX: 36,
+        muzzleOffsetY: -10,
         primaryColor: '#FF1493',
         secondaryColor: '#FFFFFF',
         armorBreak: true,
@@ -947,8 +947,8 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
         hitstunFrames: 20,
         vfxKind: 'plasma_beam',
         beamVfxSrc: './sprites/crab/crab_beam_vfx.jpg',
-        muzzleOffsetX: 18,
-        muzzleOffsetY: -28,
+        muzzleOffsetX: 26,
+        muzzleOffsetY: -40,
         primaryColor: '#FF1E9B',
         secondaryColor: '#FFF0FA',
         armorBreak: true,

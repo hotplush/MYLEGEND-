@@ -18,7 +18,7 @@ export const EXPANSION_PACKS: ExpansionPackSpec[] = [
     id: 'abyss_forge',
     code: 'LOTE 01',
     title: 'ABISMO NEON',
-    subtitle: 'EXPANSÃO BASE',
+    subtitle: 'EM BREVE',
     visualDna: 'Quitina bioluminescente rosa + plasma elétrico de águas profundas',
     biomeRule: 'Criaturas bioluminescentes de pressão extrema e monstros abissais',
     bannerBg: '#9E1B5E',
@@ -26,7 +26,8 @@ export const EXPANSION_PACKS: ExpansionPackSpec[] = [
     rowTint: 'rgba(255, 42, 157, 0.22)',
     crestSrc: './ui/crests/crest_abyss_forge.png',
     maxSlots: 5,
-    characterIds: ['neon_crab'],
+    // 'neon_crab' volta aqui quando o sprite novo for lançado (hoje é chefe/mini-vilão)
+    characterIds: [],
   },
   {
     id: 'cyber_arcane',

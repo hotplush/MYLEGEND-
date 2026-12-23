@@ -154,7 +154,10 @@ export const GalleryScene: React.FC<GallerySceneProps> = ({ onBack }) => {
   }, [onBack]);
 
   const unlockedSet = new Set(saveData.unlockedAchievements);
-  const epilogueIds: CharacterId[] = Object.keys(ARCADE_ROUTES) as CharacterId[];
+  const epilogueIds: CharacterId[] = (Object.keys(ARCADE_ROUTES) as CharacterId[]).filter(
+    // Epílogo de lutador fora do elenco só aparece para quem já o desbloqueou
+    (id) => CHARACTERS_DB[id].playable || saveData.arcadeClearedCharacters.includes(id)
+  );
 
   return (
     <div className="gm-ed-gallery-screen" onPointerDown={() => soundEngine.startMenuBgm()}>
