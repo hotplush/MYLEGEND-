@@ -11,7 +11,7 @@ import type {
   SaveDataV2,
   SavedGamepadMap,
 } from '../types/game';
-import { CAMPAIGN_MODULES } from '../modes/stageManager';
+import { HORDE_BIOMES } from '../data/hordeConfig';
 import { ACHIEVEMENT_MAP, evaluateUnlockedAchievements } from '../data/achievements';
 
 const SAVE_STORAGE_KEY = 'grimm_mara_save_v2';
@@ -203,22 +203,17 @@ function sanitizeAchievements(raw: unknown): AchievementId[] {
   return Array.from(set);
 }
 
-export const PHASES_PER_MODULE = 10;
-
 function sanitizeCampaign(raw: unknown): CampaignProgress {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Partial<CampaignProgress>;
-  const list: unknown[] = Array.isArray(obj.phases) ? obj.phases : [];
-  const read = (i: number) => {
-    const v = list[i];
-    return typeof v === 'number' && Number.isFinite(v) ? clamp(Math.floor(v), 0, PHASES_PER_MODULE) : 0;
-  };
-  const phases: CampaignProgress['phases'] = [read(0), read(1), read(2), read(3)];
+  const list: unknown[] = Array.isArray(obj.cleared) ? obj.cleared : [];
+  const cleared = HORDE_BIOMES.map((_, i) => list[i] === true);
   const wanted =
     typeof obj.selected === 'number' && Number.isFinite(obj.selected)
-      ? clamp(Math.floor(obj.selected), 0, 3)
+      ? clamp(Math.floor(obj.selected), 0, HORDE_BIOMES.length - 1)
       : 0;
-  const open = wanted === 0 || phases[wanted - 1] >= PHASES_PER_MODULE;
-  return { selected: open ? wanted : 0, phases };
+  const playable =
+    HORDE_BIOMES[wanted].waves.length > 0 && (wanted === 0 || cleared[wanted - 1]);
+  return { selected: playable ? wanted : 0, cleared };
 }
 
 function sanitizeUiScale(raw: unknown, fallback: number): number {
@@ -285,7 +280,7 @@ function makeDefaultSave(): SaveDataV2 {
     characterStats: {},
     unlockedPalettes: [...BASE_PALETTES],
     lote03Unlocked: false,
-    campaign: { selected: 0, phases: [0, 0, 0, 0] },
+    campaign: { selected: 0, cleared: HORDE_BIOMES.map(() => false) },
     preferences: {
       bgmVolume: 0.78,
       sfxVolume: 0.92,
@@ -320,7 +315,6 @@ function reconcileDerivedUnlocks(save: SaveDataV2): SaveDataV2 {
 
   if (
     save.hordeCleared ||
-    save.campaign.phases[1] >= PHASES_PER_MODULE ||
     save.totalFightWins >= 3 ||
     save.arcadeClearedCharacters.length >= 1 ||
     save.bossRushCleared
@@ -517,38 +511,36 @@ class VersionedSaveManager {
     return this.data.unlockedPalettes.includes(palette);
   }
 
-  /** Módulo 1 sempre aberto; os demais abrem ao vencer a Fase 10 do anterior. */
-  public isModuleOpen(index: number): boolean {
-    return index === 0 || this.data.campaign.phases[index - 1] >= PHASES_PER_MODULE;
+  /** O 1º bioma é sempre aberto; os outros abrem ao concluir o anterior, se já tiverem ondas. */
+  public isBiomeOpen(index: number): boolean {
+    const biome = HORDE_BIOMES[index];
+    if (!biome || biome.waves.length === 0) return false;
+    return index === 0 || this.data.campaign.cleared[index - 1];
   }
 
-  public selectModule(index: number): void {
-    if (!CAMPAIGN_MODULES[index] || !this.isModuleOpen(index)) return;
+  public selectBiome(index: number): void {
+    if (!this.isBiomeOpen(index)) return;
     this.data = { ...this.data, campaign: { ...this.data.campaign, selected: index } };
     this.persistAndNotify();
   }
 
-  /** Salva a fase vencida. Ao fechar o módulo pela 1ª vez já deixa o próximo selecionado. */
-  public recordCampaignPhase(index: number, clearedPhases: number): { firstClear: boolean } {
-    const prev = this.data.campaign.phases[index];
-    if (clearedPhases <= prev) return { firstClear: false };
-    const phases = [...this.data.campaign.phases] as CampaignProgress['phases'];
-    phases[index] = Math.min(PHASES_PER_MODULE, clearedPhases);
-    const firstClear = phases[index] >= PHASES_PER_MODULE;
-    const selected = firstClear ? Math.min(index + 1, CAMPAIGN_MODULES.length - 1) : index;
-    this.data = { ...this.data, campaign: { selected, phases } };
+  public recordBiomeClear(index: number): { firstClear: boolean } {
+    if (this.data.campaign.cleared[index]) return { firstClear: false };
+    const cleared = [...this.data.campaign.cleared];
+    cleared[index] = true;
+    this.data = { ...this.data, campaign: { ...this.data.campaign, cleared } };
     this.persistAndNotify();
-    return { firstClear };
+    return { firstClear: true };
   }
 
-  /** Índice do módulo que libera o lutador, ou -1 se ele já nasce liberado. */
-  public getUnlockModule(charId: CharacterId): number {
-    return CAMPAIGN_MODULES.findIndex((m) => m.unlocks === charId);
+  /** Bioma que libera o lutador na Horda. Enquanto o bioma não for lançado, ninguém fica preso. */
+  public getUnlockBiome(charId: CharacterId): number {
+    return HORDE_BIOMES.findIndex((b) => b.unlocks === charId && b.waves.length > 0);
   }
 
-  public isCharacterUnlocked(charId: CharacterId): boolean {
-    const idx = this.getUnlockModule(charId);
-    return idx < 0 || this.data.campaign.phases[idx] >= PHASES_PER_MODULE;
+  public isUnlockedInHorde(charId: CharacterId): boolean {
+    const idx = this.getUnlockBiome(charId);
+    return idx < 0 || this.data.campaign.cleared[idx];
   }
 
   public isLote03Unlocked(): boolean {

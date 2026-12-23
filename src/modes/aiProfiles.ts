@@ -91,7 +91,8 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
   const dx = target.x - actor.x;
   const dist = Math.abs(dx);
   const dir: 1 | -1 = dx >= 0 ? 1 : -1;
-  actor.facing = dir;
+  // Com a guarda erguida não vira: dá para passar com Dash e acertar pelas costas
+  if (!(actor.aiGuardTimer > 0 && actor.isBlocking)) actor.facing = dir;
 
   // Guarda levantada (ex.: Bruto): segura parado até o tempo acabar ou a guarda quebrar
   if (actor.aiGuardTimer > 0) {

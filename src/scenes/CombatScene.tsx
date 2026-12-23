@@ -166,7 +166,8 @@ function makeInitialSnapshot(
     horde: {
       stageIndex: 0,
       stageName: mode === 'boss_rush' ? 'DESAFIO I: GUARDIÕES DA MATA' : 'FASE 1: SELVA GÓTICA',
-      totalStages: mode === 'boss_rush' ? 4 : 7,
+      totalStages: mode === 'boss_rush' ? 4 : 1,
+      hurtFlash: 0,
       waveIndex: 0,
       totalWaves: mode === 'boss_rush' ? 1 : 3,
       kills: 0,
@@ -824,10 +825,17 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
           <div
             className={`gm-outcome-title ${snapshot.outcome.victory ? 'is-victory' : 'is-defeat'}`}
           >
-            {snapshot.outcome.victory ? 'VITÓRIA' : 'GAME OVER'}
+            {snapshot.outcome.victory
+              ? snapshot.outcome.horde
+                ? 'FASE CONCLUÍDA'
+                : 'VITÓRIA'
+              : 'GAME OVER'}
           </div>
 
-          <div className="gm-outcome-sub">{snapshot.outcome.detail}</div>
+          <div className="gm-outcome-sub">
+            {snapshot.outcome.horde && `${snapshot.outcome.horde.biomeLabel} — `}
+            {snapshot.outcome.detail}
+          </div>
 
           <div className="gm-outcome-rule" aria-hidden="true">
             <span />
@@ -836,10 +844,20 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
           </div>
 
           <div className="gm-outcome-metrics">
-            <div className="gm-outcome-metric">
-              <span className="gm-outcome-metric-lbl">RANK</span>
-              <span className="gm-outcome-metric-val">{snapshot.outcome.rank}</span>
-            </div>
+            {snapshot.outcome.horde ? (
+              <div className="gm-outcome-metric">
+                <span className="gm-outcome-metric-lbl">TEMPO</span>
+                <span className="gm-outcome-metric-val tabular-nums">
+                  {String(Math.floor(snapshot.outcome.horde.timeSec / 60)).padStart(2, '0')}:
+                  {String(Math.floor(snapshot.outcome.horde.timeSec % 60)).padStart(2, '0')}
+                </span>
+              </div>
+            ) : (
+              <div className="gm-outcome-metric">
+                <span className="gm-outcome-metric-lbl">RANK</span>
+                <span className="gm-outcome-metric-val">{snapshot.outcome.rank}</span>
+              </div>
+            )}
             <div className="gm-outcome-metric">
               <span className="gm-outcome-metric-lbl">SCORE</span>
               <span className="gm-outcome-metric-val tabular-nums">{snapshot.outcome.score}</span>
@@ -857,6 +875,14 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                 </span>
               </div>
             ) : null}
+            {snapshot.outcome.horde && (
+              <div className="gm-outcome-metric">
+                <span className="gm-outcome-metric-lbl">COMBO MÁX.</span>
+                <span className="gm-outcome-metric-val tabular-nums">
+                  {snapshot.outcome.horde.maxCombo}
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="gm-outcome-actions">
@@ -876,7 +902,9 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                 ? arcadeIsFinal
                   ? 'VER EPÍLOGO'
                   : 'PRÓXIMA LUTA'
-                : 'REVANCHE'}
+                : snapshot.outcome.horde
+                  ? 'JOGAR DE NOVO'
+                  : 'REVANCHE'}
             </button>
             <button
               type="button"

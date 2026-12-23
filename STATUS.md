@@ -42,6 +42,12 @@
 | `crab_medium` | Inimigo Horda (Médio) | `62px` | `public/sprites/crab/` |
 | `crab_giant` | Inimigo Horda / Mini-Chefe (Grande) | `82px` | `public/sprites/crab/` |
 | `reaper_boss` | **Chefe Final** (Arcade / Horda / Boss Rush) | `88px` | `public/sprites/reaper/` (Antigo Ceifador V1 multi-quadro + 3 VFX) |
+| `bucha` | Horda: bando — Fraco, ataca em grupo | `70px` | `public/sprites/v2/inimigos/bucha/` |
+| `corredor` | Horda: investida (Avançador) — Dash com aviso | `66px` | `public/sprites/v2/inimigos/corredor/` |
+| `atirador` | Horda: distância — Tiro devolvível com Parry | `72px` | `public/sprites/v2/inimigos/atirador/` |
+| `guarda_lamina` | Horda: escudeiro — Bloqueia só de frente (falta arte de defesa) | `84px` | `public/sprites/v2/inimigos/guarda_lamina/` |
+| `bruto` | Horda: pesado — Golpe avisado (420 ms) e guarda quebrável | `92px` | `public/sprites/v2/inimigos/bruto/` |
+| `urubu` | Horda: voador — Mergulho | `74px` | `public/sprites/v2/inimigos/urubu/` |
 
 ### Removidos Permanentemente (NÃO reintroduzir)
 - `lava_knight` (Cavaleiro estático) e `public/sprites/lava-knight.png`
@@ -63,6 +69,12 @@
 - [x] **Pipeline HTML5 Y8 (`scripts/build_y8.py` + `build-html5-y8.yml`):** gera ZIP otimizado de **15.93 MB** pronto para upload.
 - [x] **Pack de correções dos lutadores (Claude):** 12 fichas/VFX com fundo verde removido, quadros separados sem vazamento e escala igual às fichas existentes + 4 banners 4:5 HD (720×900). ZIP Y8 local: **16.79 MB**.
 - [x] **Caranguejo Neon virou vilão (Claude):** `playable: false`, IA multi-fase, 88px. Para relançar como lutador: `playable: true` em `charactersDb.ts`, devolver o ID em `expansionPacks.ts` e rever `targetHeight` (era 62), `aiProfile` e `isBoss`.
+
+- [x] **Horda etapa 1 — Selva Gótica (Claude, 2026-12-23):** 3 ondas (24 inimigos), bênção entre ondas, barra de vida nos inimigos, borda vermelha ao levar dano, progresso da onda e resultado com tempo e combo. **Todos os números ficam em `src/data/hordeConfig.ts`.** Biomas 02–07 estão na lista sem ondas ("em breve"). ZIP Y8 local: **18.29 MB**.
+- [x] **Lutador preso por bioma vale só na Horda** (`unlocks` em `hordeConfig.ts`: Caboclo 02, Cuca 05, Ceifador 07). Enquanto o bioma não tiver ondas, o lutador fica livre.
+- [x] **Lote 01 = Lendas do Brasil** (4 lutadores + Caipora e Corpo Seco em breve); Lotes 02 e 03 bloqueados.
+- [x] **Correção no Boss Rush/Horda:** chefe que entrava sozinho na onda era dado como vencido no mesmo quadro.
+- [ ] Testar toque, desempenho e APK no aparelho real.
 
 ---
 
@@ -93,6 +105,8 @@
 - [ ] `public/sprites/v2/caboclo/caboclo_07_heavy.png` — *(Média)* limpar respingos vazando entre F4–F6 (`4×2` ou `8×1`)
 - [ ] `public/sprites/v2/caboclo/caboclo_09_special2.png` — *(Opcional)* pose exclusiva do Fogo Fátuo (`4×2`, 8f)
 
+- [ ] `public/sprites/v2/inimigos/guarda_lamina/` — *(Média)* pose de defesa (hoje: idle + escudo de luz desenhado pelo motor)
+
 ### C. Banners 4:5 HD (Seleção) & WebP Animado (Modo Versus)
 - [x] `public/ui/banners_select/ceifador.webp` *(substituir banner provisório atual pela arte 4:5 HD definitiva)*
 - [x] `public/ui/banners_select/cuca.webp` *(substituir banner provisório)*
@@ -108,7 +122,7 @@
 
 ## 5. Decisões em Aberto / Próximos Passos
 
-- **Inimigos novos da Horda (arte recebida, ainda NÃO integrada):** Bucha, Corredor, Guarda Lâmina, Bruto (chão) e depois Atirador (tiro à distância) e Urubu (voo — exige suporte novo no motor).
+- **Horda (plano aprovado pelo dono, uma etapa por vez):** 1) Selva Gótica completa ✔ · 2) estrelas, tempo e recorde · 3) mapa dos 7 biomas · 4) XP, nível por lutador e golpes por nível (só na Horda) · 5) biomas 02–06 · 6) bioma 07 com o Ceifador (3 fases) · 7) equilíbrio, baú e dificuldades. O Titã de Obsidiana do mapa de referência foi trocado pelo Ceifador.
 - **Lançamento Y8:** decidir se o primeiro release da Y8 sai com todos os modos (Fight 1×1, Arcade, Horda, Treino) ou focado primeiro em Fight 1×1 / Arcade sem sistema de fases.
 - **Futuro elenco de inimigos e Chefe Final definitivo:** substituir `reaper_boss` e as variações de Caranguejo quando os novos chefes/mini-inimigos exclusivos forem criados.
 - **Cuca extras:** adicionar vozes em `public/audio/voice/cuca_{intro,win,lose}.mp3` e arte de final `public/endings/ending_cuca.jpg`.

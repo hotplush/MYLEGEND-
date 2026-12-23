@@ -319,6 +319,15 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
         <div className="hud-critical-vignette" aria-hidden="true" />
       )}
 
+      {/* Horda: borda vermelha a cada golpe recebido */}
+      {snapshot.mode === 'horde' && snapshot.horde.hurtFlash > 0 && !snapshot.outcome && (
+        <div
+          className="hud-hurt-vignette"
+          style={{ opacity: snapshot.horde.hurtFlash }}
+          aria-hidden="true"
+        />
+      )}
+
       {/* TOP BAR EDITORIAL (Sem caixas roxas) */}
       <div className="hud-top gm-hud-top">
         <div className="hud-meter-block">
@@ -355,6 +364,22 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                 KO {String(snapshot.horde.kills).padStart(2, '0')} · ONDA{' '}
                 {snapshot.horde.waveIndex + 1}/{snapshot.horde.totalWaves}
               </div>
+              {snapshot.mode === 'horde' && (
+                <div className="gm-hud-wave-track" aria-hidden="true">
+                  {Array.from({ length: snapshot.horde.totalWaves }, (_, i) => (
+                    <span
+                      key={i}
+                      className={
+                        i < snapshot.horde.waveIndex
+                          ? 'is-done'
+                          : i === snapshot.horde.waveIndex
+                            ? 'is-now'
+                            : ''
+                      }
+                    />
+                  ))}
+                </div>
+              )}
             </>
           ) : snapshot.mode === 'training' ? (
             <>
@@ -580,9 +605,9 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
       {snapshot.mode === 'horde' && snapshot.horde.pendingUpgrade && !isPaused && (
         <div className="gm-outcome-overlay">
           <div className="gm-upgrade-editorial">
-            <div className="gm-upgrade-eyebrow">FASE CONCLUÍDA · ESCOLHA SUA BÊNÇÃO</div>
+            <div className="gm-upgrade-eyebrow">ONDA VENCIDA · ESCOLHA SUA BÊNÇÃO</div>
             <div className="gm-upgrade-sub">
-              Respiro tático antes do próximo bioma de Grimm Marã
+              Vale até o fim desta fase
             </div>
             <div className="gm-outcome-rule" aria-hidden="true">
               <span />

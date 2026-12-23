@@ -48,8 +48,8 @@ export const ACHIEVEMENTS: AchievementSpec[] = [
   },
   {
     id: 'horde_conqueror',
-    title: 'SENHOR DOS 4 MÓDULOS',
-    description: 'Vença os 4 módulos da Horda e derrote o Ceifador.',
+    title: 'SENHOR DOS 7 BIOMAS',
+    description: 'Vença os 7 biomas da Horda e derrote o Ceifador.',
     rarity: 'gold',
     glyph: '♛',
   },

@@ -36,7 +36,8 @@ import {
 import { PixelVfxSystem, type VfxHitPayload } from './vfxSystem';
 import { inputManager } from './inputManager';
 import { saveManager } from './saveManager';
-import { BOSS_RUSH_STAGES, CAMPAIGN_MODULES, HORDE_UPGRADES, StageManager } from '../modes/stageManager';
+import { BOSS_RUSH_STAGES, HORDE_UPGRADES, StageManager, biomeToStage } from '../modes/stageManager';
+import { HORDE_BIOMES, HORDE_RULES } from '../data/hordeConfig';
 import { FIGHT_BALANCE_RULES, FightBalancer } from '../modes/fightBalancer';
 import { evaluateModularAI } from '../modes/aiProfiles';
 import { soundEngine } from '../audio/soundEngine';
@@ -166,8 +167,9 @@ export class PixelCombatEngine {
   private arena = new PixelArenaRenderer();
   private vfx = new PixelVfxSystem();
   private stageManager: StageManager;
-  private readonly moduleIndex: number;
-  private moduleFirstClear = false;
+  private readonly biomeIndex: number;
+  private hurtFlashTimer = 0;
+  private lastP1Hp = 0;
 
   private rafId: number | null = null;
   private lastTimestamp = 0;
@@ -276,15 +278,11 @@ export class PixelCombatEngine {
     this.vignetteCanvas = this.buildVignetteCanvas();
 
     this.config = config;
-    // Campanha: continua da primeira fase não vencida (módulo já concluído recomeça da Fase 1)
-    const campaign = saveManager.getSave().campaign;
-    this.moduleIndex = campaign.selected;
-    const cleared = campaign.phases[this.moduleIndex];
-    const modulePhases = CAMPAIGN_MODULES[this.moduleIndex].phases;
+    this.biomeIndex = saveManager.getSave().campaign.selected;
     this.stageManager =
       config.mode === 'boss_rush'
         ? new StageManager(BOSS_RUSH_STAGES, true)
-        : new StageManager(modulePhases, false, cleared >= modulePhases.length ? 0 : cleared);
+        : new StageManager([biomeToStage(HORDE_BIOMES[this.biomeIndex])]);
 
     this.p1 = this.createActor(
       'p1',
@@ -316,7 +314,7 @@ export class PixelCombatEngine {
       dummy.dummyRegenTimer = 0;
       this.enemies.push(dummy);
     } else {
-      this.stageManager.loadStage(this.stageManager.stageIndex, 0);
+      this.stageManager.loadStage(0, 0);
     }
 
     this.setupStageHazards(this.getActiveTheme());
@@ -976,6 +974,13 @@ export class PixelCombatEngine {
     }
 
     this.matchSeconds += dt;
+    if (this.config.mode === 'horde') {
+      this.hurtFlashTimer =
+        this.p1.hp < this.lastP1Hp
+          ? HORDE_RULES.hurtFlashSec
+          : Math.max(0, this.hurtFlashTimer - rawDt);
+      this.lastP1Hp = this.p1.hp;
+    }
     if (this.shakeFrames > 0) this.shakeFrames -= 1;
     if (this.p1ComboTimer > 0) {
       this.p1ComboTimer -= dt;
@@ -2556,6 +2561,17 @@ export class PixelCombatEngine {
 
     let guardShattered = false;
 
+    // Escudeiro só defende de frente: golpe pelas costas entra limpo
+    if (
+      target.isBlocking &&
+      attacker &&
+      CHARACTERS_DB[target.characterId].aiGuard &&
+      (attacker.x - target.x) * target.facing < 0
+    ) {
+      target.isBlocking = false;
+      this.vfx.spawnDamageNumber(target.x, target.y - 72, 'PELAS COSTAS!', '#FFD966');
+    }
+
     // 2. BLOQUEIO COMUM + BARRA DE GUARDA & GUARD CRUSH (45 frames de atordoamento ao zerar!)
     if (target.isBlocking && !armorBreak) {
       const chip = Math.max(4, Math.round(resolved.damage * 0.25));
@@ -2870,8 +2886,8 @@ export class PixelCombatEngine {
         mob.hp = mob.maxHp;
         mob.trailHp = mob.maxHp;
         if (nextSpawn.elite) mob.drawScale = 1.2;
-      } else if (this.config.mode === 'horde' && this.moduleIndex === CAMPAIGN_MODULES.length - 1) {
-        // Chefe final da campanha: luta em 3 fases
+      } else if (this.config.mode === 'horde' && this.biomeIndex === HORDE_BIOMES.length - 1) {
+        // Chefe final da Horda: luta em 3 fases
         mob.aiProfile = 'boss_multiphase';
         mob.maxHp = Math.round(mob.maxHp * 1.25);
         mob.hp = mob.maxHp;
@@ -2907,14 +2923,10 @@ export class PixelCombatEngine {
         this.setupStageHazards(nextTheme);
       }
       if (this.config.mode === 'horde') {
-        const clearedPhases =
-          this.stageManager.stageIndex +
-          (prog.completedAll || this.stageManager.pendingStageUpgrade ? 1 : 0);
-        const { firstClear } = saveManager.recordCampaignPhase(this.moduleIndex, clearedPhases);
-        this.moduleFirstClear = this.moduleFirstClear || firstClear;
+        if (prog.completedAll) saveManager.recordBiomeClear(this.biomeIndex);
         saveManager.recordHordeProgress(
           this.p1Score,
-          this.moduleIndex * 10 + this.stageManager.stageIndex + 1,
+          this.biomeIndex + 1,
           this.stageManager.waveIndex + 1
         );
       }
@@ -2979,7 +2991,8 @@ export class PixelCombatEngine {
         victory: false,
         score: this.p1Score,
         maxCombo: this.p1MaxCombo,
-        stageOneBased: this.moduleIndex * 10 + this.stageManager.stageIndex + 1,
+        stageOneBased:
+          this.config.mode === 'horde' ? this.biomeIndex + 1 : this.stageManager.stageIndex + 1,
         waveOneBased: this.stageManager.waveIndex + 1,
         hordeCleared: false,
       });
@@ -2990,9 +3003,12 @@ export class PixelCombatEngine {
         victory: false,
         headline: this.config.mode === 'boss_rush' ? 'DERROTADO PELO CHEFE' : 'GAME OVER',
         detail:
-          (this.config.mode === 'horde' ? `MÓDULO ${this.moduleIndex + 1} · ` : '') +
-          `FASE ${this.stageManager.stageIndex + 1}/${this.stageManager.totalStages} · ${this.stageManager.kills} ABATES` +
+          (this.config.mode === 'horde'
+            ? `ONDA ${this.stageManager.waveIndex + 1}/${this.stageManager.currentStage.waves.length}`
+            : `FASE ${this.stageManager.stageIndex + 1}/${this.stageManager.totalStages}`) +
+          ` · ${this.stageManager.kills} ABATES` +
           unlockTag,
+        horde: this.hordeOutcomeInfo(),
         rank: finalRank,
         score: this.p1Score,
       };
@@ -3002,7 +3018,7 @@ export class PixelCombatEngine {
 
     if (this.isWaveMode() && this.stageManager.allStagesCleared) {
       const isBossRush = this.config.mode === 'boss_rush';
-      const finalScore = this.p1Score + (isBossRush ? 7500 : 5000);
+      const finalScore = this.p1Score + (isBossRush ? 7500 : HORDE_RULES.clearScoreBonus);
       const rec = saveManager.recordMatchOutcome({
         mode: this.config.mode,
         charId: this.config.p1Id,
@@ -3011,9 +3027,9 @@ export class PixelCombatEngine {
         maxCombo: this.p1MaxCombo,
         stageOneBased: isBossRush
           ? this.stageManager.totalStages
-          : (this.moduleIndex + 1) * 10,
+          : this.biomeIndex + 1,
         waveOneBased: this.stageManager.currentStage.waves.length,
-        hordeCleared: !isBossRush && this.moduleIndex === CAMPAIGN_MODULES.length - 1,
+        hordeCleared: !isBossRush && this.biomeIndex === HORDE_BIOMES.length - 1,
         bossRushCleared: isBossRush,
         elapsedSec: this.matchSeconds,
       });
@@ -3026,18 +3042,27 @@ export class PixelCombatEngine {
           : '';
       this.outcome = {
         victory: true,
-        headline: isBossRush ? 'BOSS RUSH DOMINADO!' : `MÓDULO ${this.moduleIndex + 1} CONCLUÍDO!`,
+        headline: isBossRush ? 'BOSS RUSH DOMINADO!' : 'FASE CONCLUÍDA',
         detail: isBossRush
           ? `4 CHEFES VENCIDOS EM ${this.matchSeconds.toFixed(1)}s${unlockTag}`
-          : this.moduleFirstClear
-            ? `★ LIBERADO: ${CAMPAIGN_MODULES[this.moduleIndex].rewardLabel}`
-            : `${CAMPAIGN_MODULES[this.moduleIndex].name} · ${this.stageManager.kills} ABATES${unlockTag}`,
+          : `${this.stageManager.currentStage.waves.length} ONDAS VENCIDAS${unlockTag}`,
+        horde: this.hordeOutcomeInfo(),
         rank: finalRank,
         score: finalScore,
       };
       soundEngine.playVictoryBgm();
       this.emitSnapshot();
     }
+  }
+
+  private hordeOutcomeInfo() {
+    if (this.config.mode !== 'horde') return undefined;
+    const biome = HORDE_BIOMES[this.biomeIndex];
+    return {
+      biomeLabel: `BIOMA ${String(biome.id).padStart(2, '0')} · ${biome.name}`,
+      timeSec: this.matchSeconds,
+      maxCombo: this.p1MaxCombo,
+    };
   }
 
   private emitSnapshot(): void {
@@ -3129,6 +3154,7 @@ export class PixelCombatEngine {
         pendingUpgrade: this.stageManager.pendingStageUpgrade,
         upgradeChoices: HORDE_UPGRADES,
         isBossWave: this.stageManager.currentWaveHasBoss,
+        hurtFlash: this.hurtFlashTimer / HORDE_RULES.hurtFlashSec,
       },
       training:
         this.config.mode === 'training'
@@ -3236,6 +3262,9 @@ export class PixelCombatEngine {
     this.drawNormalizedActor(ctx, this.p1, camInt, theme);
 
     this.vfx.render(ctx, camInt);
+    if (this.config.mode === 'horde' && HORDE_RULES.enemyHealthBars) {
+      for (const enemy of this.enemies) this.drawEnemyHealthBar(ctx, enemy, camInt);
+    }
 
     // Camada dedicada de Iluminação Aditiva (`globalCompositeOperation = 'lighter'`) + reflexos no piso
     const extraLights: AdditiveLightSource[] = [];
@@ -3473,6 +3502,22 @@ export class PixelCombatEngine {
     ctx.restore();
   }
 
+  /** Horda: barra fina sobre a cabeça, com o dano recente em claro. */
+  private drawEnemyHealthBar(ctx: CanvasRenderingContext2D, enemy: FighterActor, camInt: number): void {
+    if (enemy.state === 'death') return;
+    const width = enemy.isBoss ? 54 : 30;
+    const height = CHARACTERS_DB[enemy.characterId].targetHeight * enemy.drawScale;
+    const left = Math.round(enemy.x - camInt + LOGICAL_WIDTH * 0.5 - width * 0.5);
+    const top = Math.round(GROUND_Y + enemy.y - height - 9);
+    const fill = (hp: number) => Math.round(width * Math.max(0, Math.min(1, hp / enemy.maxHp)));
+    ctx.fillStyle = 'rgba(8, 4, 16, 0.82)';
+    ctx.fillRect(left - 1, top - 1, width + 2, 5);
+    ctx.fillStyle = '#FFE3B0';
+    ctx.fillRect(left, top, fill(enemy.trailHp), 3);
+    ctx.fillStyle = '#FF4E6E';
+    ctx.fillRect(left, top, fill(enemy.hp), 3);
+  }
+
   private drawNormalizedActor(
     ctx: CanvasRenderingContext2D,
     actor: FighterActor,
@@ -3602,6 +3647,22 @@ export class PixelCombatEngine {
           ctx.restore();
         }
       }
+    }
+
+    // Escudo de luz do lado defendido: mostra que o golpe comum não passa pela frente
+    if (actor.isBlocking && actor.team === 'p2' && CHARACTERS_DB[actor.characterId].aiGuard) {
+      const reach = frame.drawHeight * 0.44;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(reach * 0.12, -frame.drawHeight * 0.5, reach, -1.05, 1.05);
+      ctx.strokeStyle = 'rgba(140, 231, 255, 0.3)';
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.strokeStyle = '#D8F6FF';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Pisca em Carmesim/Âmbar durante atordoamento de GUARD CRUSH!

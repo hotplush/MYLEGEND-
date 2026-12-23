@@ -2046,6 +2046,7 @@ export const CHARACTERS_DB: Record<CharacterId, CharacterSpec> = {
     isBoss: false,
     hitstopMs: 45,
     moduleTints: { 4: 'hue-rotate(-105deg) brightness(0.95)' },
+    aiGuard: { chance: 0.6, duration: 1.2, guardMax: 48 },
     canUseSpecialsInHorde: false,
     allowedHordeSpecials: [],
     sheets: buildGuardaLaminaSheets(),

@@ -69,9 +69,8 @@ export const App: React.FC = () => {
   const effectiveUiScale = computeEffectiveUiScale(prefs.uiScale, viewport.w, viewport.h);
 
   const cycleTrainingFighter = () => {
-    const roster = PLAYABLE_CHARACTERS.filter((c) => saveManager.isCharacterUnlocked(c.id));
-    const idx = roster.findIndex((c) => c.id === p1Id);
-    const next = roster[(idx + 1) % roster.length];
+    const idx = PLAYABLE_CHARACTERS.findIndex((c) => c.id === p1Id);
+    const next = PLAYABLE_CHARACTERS[(idx + 1) % PLAYABLE_CHARACTERS.length];
     if (next) setP1Id(next.id);
   };
 

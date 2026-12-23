@@ -26,7 +26,7 @@ export const EXPANSION_PACKS: ExpansionPackSpec[] = [
     rowTint: 'rgba(98, 200, 90, 0.18)',
     crestSrc: './ui/crests/crest_cyber_arcane.png',
     maxSlots: 6,
-    // Quarteto inicial: Curupira liberado, os outros saem dos módulos da Horda (ver CAMPAIGN_MODULES)
+    // Quem libera quem na Horda: ver `unlocks` em data/hordeConfig.ts
     characterIds: ['curupira', 'musg', 'cuca', 'soul_reaper'],
     upcoming: ['CAIPORA', 'CORPO SECO'],
   },

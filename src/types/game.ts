@@ -802,26 +802,26 @@ export interface StageConfig {
   clearHealRatio: number;
   /** Multiplicador de vida dos inimigos comuns da fase */
   enemyHpMult?: number;
-  /** Abre a escolha de bênção ao vencer a fase */
-  offersUpgrade?: boolean;
 }
 
-export interface CampaignModule {
-  id: 1 | 2 | 3 | 4;
+export interface HordeBiome {
+  /** 1-7, na ordem do mapa */
+  id: number;
   name: string;
-  /** Lutador do quarteto liberado ao vencer a Fase 10 (ausente = libera só o extra) */
+  subtitle: string;
+  theme: ArenaTheme;
+  /** Lutador liberado (só na Horda) ao concluir o bioma */
   unlocks?: CharacterId;
-  rewardLabel: string;
-  bossId: CharacterId;
-  bossLabel: string;
-  phases: StageConfig[];
+  enemyHpMult: number;
+  /** Vazio = bioma ainda não lançado */
+  waves: StageConfig['waves'];
 }
 
 export interface CampaignProgress {
-  /** Índice (0-3) do módulo escolhido na seleção */
+  /** Índice (0-6) do bioma escolhido */
   selected: number;
-  /** Fases já vencidas (0-10) em cada módulo */
-  phases: [number, number, number, number];
+  /** Biomas já concluídos, na ordem do mapa */
+  cleared: boolean[];
 }
 
 export type HordeUpgradeId = 'power_surge' | 'swift_flow' | 'vital_heart';
@@ -900,6 +900,8 @@ export interface CombatSnapshot {
     pendingUpgrade: boolean;
     upgradeChoices: HordeUpgradeChoice[];
     isBossWave?: boolean;
+    /** 1 → 0 logo depois de levar dano (borda vermelha) */
+    hurtFlash: number;
   };
   training?: {
     lastHitDamage: number;
@@ -914,5 +916,7 @@ export interface CombatSnapshot {
     detail: string;
     rank: ComboRank;
     score: number;
+    /** Só na Horda: detalhes da fase */
+    horde?: { biomeLabel: string; timeSec: number; maxCombo: number };
   };
 }

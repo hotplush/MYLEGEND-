@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { ArenaTheme, CharacterId, FightOpponentType, GameMode, PaletteId } from '../types/game';
 import { CHARACTERS_DB } from '../data/charactersDb';
 import { getPaletteSpec } from '../data/expansionPacks';
-import { CAMPAIGN_MODULES } from '../modes/stageManager';
+import { HORDE_BIOMES } from '../data/hordeConfig';
 import { saveManager } from '../engine/saveManager';
 import { FIGHTER_MEDIA, shouldMirrorFighterMedia } from '../data/fighterMedia';
 import { spriteNormalizer } from '../engine/spriteNormalizer';
@@ -45,9 +45,8 @@ export const VsScene: React.FC<VsSceneProps> = ({
   onComplete,
 }) => {
   const isWave = mode === 'horde' || mode === 'boss_rush';
-  const campaignModule = CAMPAIGN_MODULES[saveManager.getSave().campaign.selected];
-  const effectiveP2: CharacterId =
-    mode === 'horde' ? campaignModule.bossId : mode === 'boss_rush' ? 'soul_reaper' : p2Id;
+  const biome = HORDE_BIOMES[saveManager.getSave().campaign.selected];
+  const effectiveP2: CharacterId = isWave ? 'reaper_boss' : p2Id;
   const specP1 = CHARACTERS_DB[p1Id];
   const specP2 = CHARACTERS_DB[effectiveP2];
 
@@ -108,7 +107,7 @@ export const VsScene: React.FC<VsSceneProps> = ({
 
   const arenaLabel =
     mode === 'horde'
-      ? `MÓDULO ${campaignModule.id} · ${campaignModule.name}`
+      ? `BIOMA ${String(biome.id).padStart(2, '0')} · ${biome.name}`
       : mode === 'boss_rush'
         ? 'BOSS RUSH · 4 CHEFES CONSECUTIVOS'
         : mode === 'arcade'
@@ -119,7 +118,7 @@ export const VsScene: React.FC<VsSceneProps> = ({
 
   const matchSubtitle =
     mode === 'horde'
-      ? '40 fases · 4 chefes'
+      ? `${biome.waves.length} ondas`
       : mode === 'boss_rush'
         ? 'Desafio dos Chefes'
         : mode === 'arcade'
@@ -132,7 +131,7 @@ export const VsScene: React.FC<VsSceneProps> = ({
 
   const p2DisplayName =
     mode === 'horde'
-      ? campaignModule.bossLabel
+      ? 'HORDA DE GRIMM MARÃ'
       : mode === 'boss_rush'
         ? 'GUARDIÕES & CEIFADOR'
         : mode === 'training'

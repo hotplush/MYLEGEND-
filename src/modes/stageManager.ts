@@ -1,153 +1,18 @@
-import type {
-  CampaignModule,
-  ArenaTheme, CharacterId, HordeUpgradeChoice, StageConfig } from '../types/game';
+import type { CharacterId, HordeBiome, HordeUpgradeChoice, StageConfig } from '../types/game';
+import { HORDE_RULES } from '../data/hordeConfig';
 
-/**
- * ============================================================================
- * CAMPANHA DA HORDA — 4 MÓDULOS × 10 FASES RÁPIDAS
- * ============================================================================
- * Ritmo de cada módulo: 1-2 aquecimento · 3-4 novidade · 5 mini-chefe · 6-7 tática ·
- * 8-9 pressão (2 ondas, +vida) · 10 chefe. Bênçãos depois das fases 3, 6 e 9.
- * Vencer a Fase 10 libera um lutador do quarteto e abre o módulo seguinte.
- */
-type Spawn = StageConfig['waves'][number]['enemies'][number];
-const sp = (
-  characterId: CharacterId,
-  count = 1,
-  side: Spawn['side'] = 'both',
-  extra: Pick<Spawn, 'isBoss' | 'elite'> = {}
-): Spawn => ({ characterId, count, side, ...extra });
-const elite = (characterId: CharacterId): Spawn => sp(characterId, 1, 'right', { elite: true });
-const boss = (characterId: CharacterId): Spawn => sp(characterId, 1, 'right', { isBoss: true });
-
-function buildPhases(
-  baseHpMult: number,
-  bossSubtitle: string,
-  firstHalf: { place: string; theme: ArenaTheme },
-  secondHalf: { place: string; theme: ArenaTheme },
-  phases: Spawn[][][]
-): StageConfig[] {
-  return phases.map((waves, idx) => {
-    const n = idx + 1;
-    const area = n <= 5 ? firstHalf : secondHalf;
-    return {
-      id: n,
-      name: `FASE ${n}: ${area.place}`,
-      subtitle: n === 10 ? bossSubtitle : n === 5 ? 'MINI-CHEFE' : area.place,
-      arenaTheme: area.theme,
-      clearHealRatio: n === 9 ? 0.4 : 0.22,
-      enemyHpMult: baseHpMult * (n === 8 || n === 9 ? 1.2 : 1),
-      offersUpgrade: n === 3 || n === 6 || n === 9,
-      waves: waves.map((enemies) => ({ spawnInterval: n <= 2 ? 1.1 : 0.95, enemies })),
-    };
-  });
+/** Transforma um bioma de `data/hordeConfig.ts` na fase que o motor joga. */
+export function biomeToStage(biome: HordeBiome): StageConfig {
+  return {
+    id: biome.id,
+    name: biome.name,
+    subtitle: biome.subtitle,
+    arenaTheme: biome.theme,
+    clearHealRatio: HORDE_RULES.waveHealRatio,
+    enemyHpMult: biome.enemyHpMult,
+    waves: biome.waves,
+  };
 }
-
-export const CAMPAIGN_MODULES: CampaignModule[] = [
-  {
-    id: 1,
-    name: 'AS ÁGUAS DA MATA',
-    unlocks: 'musg',
-    rewardLabel: "CABOCLO D'ÁGUA",
-    bossId: 'musg',
-    bossLabel: "CABOCLO D'ÁGUA",
-    phases: buildPhases(
-      1,
-      "CHEFE · CABOCLO D'ÁGUA",
-      { place: 'IGAPÓ SOMBREADO', theme: 'enchanted_igapo' },
-      { place: 'SELVA GÓTICA', theme: 'gothic_jungle' },
-      [
-        [[sp('bucha', 3)]],
-        [[sp('bucha', 4)]],
-        [[sp('bucha', 2), sp('atirador', 1, 'right')]],
-        [[sp('bucha', 2), sp('corredor', 2)]],
-        [[elite('bruto'), sp('bucha', 2, 'left')]],
-        [[sp('bucha', 2), sp('atirador', 2)]],
-        [[sp('bruto', 1, 'right'), sp('atirador', 1, 'left')]],
-        [[sp('bucha', 2), sp('corredor', 2)], [sp('bucha', 2), sp('urubu', 1, 'right')]],
-        [[sp('bucha', 3), sp('atirador', 1, 'right')], [sp('bruto', 1, 'right'), sp('corredor', 2)]],
-        [[boss('musg')]],
-      ]
-    ),
-  },
-  {
-    id: 2,
-    name: 'ÁGUAS ESQUECIDAS',
-    rewardLabel: 'BOSS RUSH + PALETAS ASTRAIS',
-    bossId: 'neon_crab',
-    bossLabel: 'CARANGUEJO',
-    phases: buildPhases(
-      1.1,
-      'CHEFE · CARANGUEJO',
-      { place: 'OÁSIS CREPUSCULAR', theme: 'gothic_oasis' },
-      { place: 'CAVERNA DE CRISTAIS', theme: 'crystal_cavern' },
-      [
-        [[sp('crab_drone', 3), sp('bucha', 1, 'left')]],
-        [[sp('crab_drone', 2), sp('corredor', 2)]],
-        [[sp('corredor', 2), sp('atirador', 1, 'right')]],
-        [[sp('crab_drone', 3), sp('urubu', 1, 'right')]],
-        [[elite('crab_giant'), sp('crab_drone', 2, 'left')]],
-        [[sp('crab_medium', 1, 'left'), sp('atirador', 2)]],
-        [[sp('bruto', 1, 'right'), sp('urubu', 1, 'left'), sp('corredor', 1, 'left')]],
-        [[sp('crab_medium', 2), sp('crab_drone', 2)], [sp('urubu', 2), sp('bucha', 1, 'left')]],
-        [[sp('corredor', 3), sp('atirador', 1, 'right')], [sp('crab_giant', 1, 'right'), sp('crab_medium', 1, 'left')]],
-        [[boss('neon_crab'), sp('crab_drone', 2, 'left')]],
-      ]
-    ),
-  },
-  {
-    id: 3,
-    name: 'DOMÍNIO DA BRUXA',
-    unlocks: 'cuca',
-    rewardLabel: 'CUCA',
-    bossId: 'cuca',
-    bossLabel: 'CUCA',
-    phases: buildPhases(
-      1.2,
-      'CHEFE · CUCA',
-      { place: 'CIDADELA CARMESIM', theme: 'crimson_citadel' },
-      { place: 'CASTELO ARCANO', theme: 'gothic_castle' },
-      [
-        [[sp('bucha', 4)]],
-        [[sp('bucha', 3), sp('corredor', 1, 'right')]],
-        [[sp('guarda_lamina', 1, 'right'), sp('bucha', 2, 'left')]],
-        [[sp('guarda_lamina', 1, 'right'), sp('atirador', 1, 'left'), sp('corredor', 1, 'left')]],
-        [[elite('bruto'), sp('guarda_lamina', 1, 'left')]],
-        [[sp('guarda_lamina', 2), sp('atirador', 1, 'right')]],
-        [[sp('bruto', 1, 'right'), sp('urubu', 2)]],
-        [[sp('guarda_lamina', 2), sp('corredor', 1, 'left')], [sp('atirador', 2), sp('urubu', 1, 'right')]],
-        [[sp('bruto', 1, 'right'), sp('guarda_lamina', 1, 'left')], [sp('corredor', 2), sp('crab_medium', 1, 'right'), sp('urubu', 1, 'left')]],
-        [[boss('cuca')]],
-      ]
-    ),
-  },
-  {
-    id: 4,
-    name: 'JUÍZO FINAL',
-    unlocks: 'soul_reaper',
-    rewardLabel: 'CEIFADOR',
-    bossId: 'soul_reaper',
-    bossLabel: 'CEIFADOR',
-    phases: buildPhases(
-      1.3,
-      'CHEFE FINAL · CEIFADOR',
-      { place: 'ABISMO CREPUSCULAR', theme: 'sunset_abyss' },
-      { place: 'ABISMO DO ECLIPSE', theme: 'sunset_abyss' },
-      [
-        [[sp('corredor', 3)]],
-        [[sp('bucha', 4), sp('urubu', 1, 'right')]],
-        [[sp('guarda_lamina', 1, 'right'), sp('atirador', 1, 'left'), sp('bucha', 1, 'left')]],
-        [[sp('corredor', 2), sp('urubu', 2)]],
-        [[elite('bruto'), sp('crab_giant', 1, 'left')]],
-        [[sp('guarda_lamina', 2), sp('atirador', 1, 'right')]],
-        [[sp('bruto', 1, 'right'), sp('urubu', 1, 'left'), sp('atirador', 1, 'left')]],
-        [[sp('crab_medium', 2), sp('corredor', 2)], [sp('guarda_lamina', 2), sp('urubu', 1, 'right')]],
-        [[sp('bruto', 1, 'right'), sp('guarda_lamina', 1, 'left'), sp('atirador', 1, 'left')], [sp('bruto', 1, 'left'), sp('urubu', 2)]],
-        [[boss('soul_reaper')]],
-      ]
-    ),
-  },
-];
 
 /**
  * BOSS RUSH (Modo Extra desbloqueado com o Lote 03):
@@ -259,10 +124,10 @@ export class StageManager {
   private spawnTimer = 0;
   private currentInterval = 1.1;
 
-  constructor(stages: StageConfig[], skipUpgrades = false, startStage = 0) {
+  constructor(stages: StageConfig[], skipUpgrades = false) {
     this.stages = stages;
     this.skipUpgrades = skipUpgrades;
-    this.loadStage(Math.min(startStage, stages.length - 1), 0);
+    this.loadStage(0, 0);
   }
 
   public get totalStages(): number {
@@ -305,16 +170,17 @@ export class StageManager {
 
     const hasBoss = this.spawnQueue.some((s) => s.isBoss);
     this.currentWaveHasBoss = hasBoss;
-    this.bannerText = hasBoss
-      ? `CHEFE! FASE ${stage.id}/${this.stages.length}`
-      : `FASE ${stage.id}/${this.stages.length}` +
-        (stage.waves.length > 1 ? ` · ONDA ${waveIdx + 1}/${stage.waves.length}` : '');
+    // Boss Rush conta fases; a Horda joga um bioma por vez e conta ondas
+    const step = this.skipUpgrades
+      ? `FASE ${stage.id}/${this.stages.length}`
+      : `ONDA ${waveIdx + 1}/${stage.waves.length}`;
+    this.bannerText = hasBoss ? `CHEFE! ${step}` : step;
     this.bannerTimer = 2.4;
   }
 
   public advanceAfterUpgrade(): void {
     if (!this.pendingStageUpgrade) return;
-    this.loadStage(this.stageIndex + 1, 0);
+    this.loadStage(this.stageIndex, this.waveIndex + 1);
   }
 
   public tickSpawn(dt: number, activeEnemyCount: number): SpawnInstruction | null {
@@ -351,23 +217,28 @@ export class StageManager {
 
     const stage = this.currentStage;
     if (this.waveIndex + 1 < stage.waves.length) {
-      this.loadStage(this.stageIndex, this.waveIndex + 1);
-      return { advanced: true, healRatio: 0.16, openedUpgradeBeat: false, completedAll: false };
-    }
-
-    if (this.stageIndex + 1 < this.stages.length) {
-      if (this.skipUpgrades || !stage.offersUpgrade) {
-        this.loadStage(this.stageIndex + 1, 0);
+      if (!this.skipUpgrades && HORDE_RULES.blessingBetweenWaves) {
+        // Respiro entre ondas: o jogador escolhe uma bênção antes da próxima
+        this.pendingStageUpgrade = true;
         return {
           advanced: true,
-          healRatio: stage.clearHealRatio || 0.25,
-          openedUpgradeBeat: false,
+          healRatio: HORDE_RULES.waveHealRatio,
+          openedUpgradeBeat: true,
           completedAll: false,
         };
       }
-      // Rest Beat + Meaningful Choice entre Fases
-      this.pendingStageUpgrade = true;
-      return { advanced: true, healRatio: 0, openedUpgradeBeat: true, completedAll: false };
+      this.loadStage(this.stageIndex, this.waveIndex + 1);
+      return { advanced: true, healRatio: HORDE_RULES.waveHealRatio, openedUpgradeBeat: false, completedAll: false };
+    }
+
+    if (this.stageIndex + 1 < this.stages.length) {
+      this.loadStage(this.stageIndex + 1, 0);
+      return {
+        advanced: true,
+        healRatio: stage.clearHealRatio || 0.25,
+        openedUpgradeBeat: false,
+        completedAll: false,
+      };
     }
 
     this.allStagesCleared = true;

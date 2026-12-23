@@ -10,7 +10,7 @@ import type {
   SaveDataV2,
 } from '../types/game';
 import { CHARACTERS_DB, PLAYABLE_CHARACTERS } from '../data/charactersDb';
-import { CAMPAIGN_MODULES } from '../modes/stageManager';
+import { HORDE_BIOMES } from '../data/hordeConfig';
 import { EXPANSION_PACKS, PALETTE_OPTIONS, getPaletteSpec } from '../data/expansionPacks';
 import { FIGHTER_MEDIA, getFighterActionIcons, shouldMirrorFighterMedia } from '../data/fighterMedia';
 import { inputManager } from '../engine/inputManager';
@@ -179,7 +179,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
   const [saveData, setSaveData] = useState<SaveDataV2>(() => saveManager.getSave());
   const [p1, setP1] = useState<CharacterId>(() => {
     const id = ensurePlayable(initialP1, 'curupira');
-    return saveManager.isCharacterUnlocked(id) ? id : 'curupira';
+    return mode !== 'horde' || saveManager.isUnlockedInHorde(id) ? id : 'curupira';
   });
   const [p2, setP2] = useState<CharacterId>(() => ensurePlayable(initialP2, 'cuca'));
   const [p1Palette, setP1Palette] = useState<PaletteId>(() =>
@@ -237,32 +237,37 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
     ? arenaEntry.bgPreview
     : (FIGHTER_STAGE_BACKGROUNDS[focusCharId] ?? './backgrounds/gothic_castle.jpg');
 
-  const moduleIdx = saveData.campaign.selected;
-  const activeModule = CAMPAIGN_MODULES[moduleIdx];
-  const moduleCleared = saveData.campaign.phases[moduleIdx];
+  const biomeIdx = saveData.campaign.selected;
+  const activeBiome = HORDE_BIOMES[biomeIdx];
+  const biomeLabel = `BIOMA ${String(activeBiome.id).padStart(2, '0')}`;
 
-  // O jogador só usa lutadores liberados; o adversário do 1x1 pode ser qualquer um
+  // Lutador preso por bioma vale só para o jogador na Horda; os outros modos ficam livres
   const pickPool = PLAYABLE_CHARACTERS.filter(
-    (c) => focusIsP2 || saveManager.isCharacterUnlocked(c.id)
+    (c) => mode !== 'horde' || saveManager.isUnlockedInHorde(c.id)
   );
 
-  const handleCycleModule = () => {
+  const handleCycleBiome = () => {
     soundEngine.playUiClick();
-    let next = (moduleIdx + 1) % CAMPAIGN_MODULES.length;
-    if (!saveManager.isModuleOpen(next)) next = 0;
-    if (next === moduleIdx) {
-      setStatusNotice(`Vença a Fase 10 para abrir o Módulo ${moduleIdx + 2}`);
+    let next = (biomeIdx + 1) % HORDE_BIOMES.length;
+    if (!saveManager.isBiomeOpen(next)) next = 0;
+    if (next === biomeIdx) {
+      const upcoming = HORDE_BIOMES[biomeIdx + 1];
+      setStatusNotice(
+        !upcoming || upcoming.waves.length === 0
+          ? 'Próximos biomas · em breve'
+          : `Conclua ${activeBiome.name} para abrir ${upcoming.name}`
+      );
       return;
     }
-    saveManager.selectModule(next);
+    saveManager.selectBiome(next);
     setStatusNotice(null);
   };
 
   const handlePickCharacter = (charId: CharacterId, packTitle: string) => {
     if (!pickPool.some((c) => c.id === charId)) {
       soundEngine.playUiClick();
-      const mod = CAMPAIGN_MODULES[saveManager.getUnlockModule(charId)];
-      setStatusNotice(`${CHARACTERS_DB[charId].shortCode} · vença o Módulo ${mod.id} da Horda`);
+      const biome = HORDE_BIOMES[saveManager.getUnlockBiome(charId)];
+      setStatusNotice(`${CHARACTERS_DB[charId].shortCode} · conclua ${biome.name}`);
       return;
     }
     soundEngine.playModeSwitch();
@@ -512,7 +517,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
 
   const modeHeaderLabel =
     mode === 'horde'
-      ? `MÓDULO ${activeModule.id} · ${activeModule.name}`
+      ? `HORDA · ${activeBiome.name}`
       : mode === 'arcade'
         ? 'MODO ARCADE · 5 LUTAS'
         : mode === 'boss_rush'
@@ -881,7 +886,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                         </span>
                         {!isOpen && (
                           <span className="gm-sel-diamond-seal" aria-hidden="true">
-                            M{CAMPAIGN_MODULES[saveManager.getUnlockModule(slot.charId)].id}
+                            {HORDE_BIOMES[saveManager.getUnlockBiome(slot.charId)].id}
                           </span>
                         )}
                         {mode === 'fight' && (isP1Selected || isP2Selected) && (
@@ -914,7 +919,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
               </span>
             ) : mode === 'horde' ? (
               <span>
-                Chefe {activeModule.bossLabel} · libera {activeModule.rewardLabel}
+                {activeBiome.subtitle} · {activeBiome.waves.length} ondas
               </span>
             ) : (
               <span>
@@ -1006,14 +1011,11 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
               <button
                 type="button"
                 className="gm-sel-subtle-btn is-gold"
-                onClick={handleCycleModule}
-                title="Trocar módulo da campanha"
+                onClick={handleCycleBiome}
+                title="Trocar bioma"
               >
-                MÓDULO {activeModule.id} ·{' '}
-                {moduleCleared >= activeModule.phases.length
-                  ? 'CONCLUÍDO'
-                  : `FASE ${moduleCleared + 1}/${activeModule.phases.length}`}{' '}
-                ↻
+                {biomeLabel}
+                {saveData.campaign.cleared[biomeIdx] ? ' · CONCLUÍDO' : ''} ↻
               </button>
             )}
 
