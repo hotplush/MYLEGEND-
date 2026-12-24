@@ -3,7 +3,7 @@
 > **Fonte única de verdade para o escopo atual e sincronização entre agentes (Antigravity + Claude).**
 > **Regra obrigatória:** Sempre ler este arquivo antes de mexer no repositório e atualizar as seções abaixo a cada mudança grande (features, assets integrados, builds, refactors ou remoção de sistemas).
 
-- **Última atualização:** `2026-12-23`
+- **Última atualização:** `2026-12-24`
 - **Branch ativa de desenvolvimento:** `mylegend-v2`
 - **Último agente a editar:** `Claude` (branch `claude/focused-hamilton-rrkc2a`, aguardando aprovação para entrar em `mylegend-v2`)
 - **Status das Builds CI (GitHub Actions):**
@@ -178,7 +178,14 @@
 - [x] Variação de cor por bioma refeita para o pelo laranja: lobo cinza na Cidadela e no Castelo, avermelhado no Abismo.
 - [ ] `guarda_lamina_01_idle.png` é provisório: respiração feita a partir do 1º quadro da caminhada. Falta a folha "parado" (4 quadros).
 
-### Trailer de lançamento (Claude, 2026-12-23)
+### Última revisão antes da 1ª publicação (Claude, 2026-12-24)
+- [x] Corrigido: lutador derrotado ficava todo branco e a tela tremia durante o K.O. inteiro (1x1, Arcade, chefes).
+- [x] Efeito de tela dos especiais desenhado em metade do tamanho e um quadro sim, outro não: mesmo visual, menos travadas.
+- [x] Testado em simulação: 117 lutas completas, 1.080 toques aleatórios, todos os modos no pacote do portal, sem erro.
+- [ ] Falta confirmar em aparelho real e dentro dos sites (itch.io e Y8).
+
+### Trailer de lançamento (Claude, 2026-12-24)
+- [x] Versão 2: 54 s, 1920×1080 a 60 fps, PT e EN, com lutas coreografadas (golpe, dano, reação e finalização).
 - [x] Roteiro cena por cena, storyboard e vídeo de exemplo (43 s) em [`trailer/`](./trailer/ROTEIRO-TRAILER.md). Fora de `public/`: não entra no ZIP dos portais nem no APK.
 - [ ] Versão final do trailer (Antigravity): 1920×1080 a 60 fps em PT e EN, e versão vertical 1080×1920. Não alterar o jogo.
 

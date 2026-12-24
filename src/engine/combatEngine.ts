@@ -67,6 +67,9 @@ const MODULE_BY_THEME: Record<ArenaTheme, 1 | 2 | 3 | 4> = {
   gothic_castle: 3,
   sunset_abyss: 4,
 };
+/** Buffers do efeito de cor dos golpes especiais: metade da resolução lógica (alfa 0.2, a diferença não aparece). */
+const FX_WIDTH = LOGICAL_WIDTH / 2;
+const FX_HEIGHT = LOGICAL_HEIGHT / 2;
 const ARENA_HALF_WIDTH = 440;
 const WALK_TO_RUN_THRESHOLD = 0.22;
 
@@ -168,6 +171,8 @@ export class PixelCombatEngine {
   private ctx: CanvasRenderingContext2D;
   private fxScratchCanvas: HTMLCanvasElement;
   private fxScratchCtx: CanvasRenderingContext2D;
+  private fxReuse = false;
+  private fxLastPass = -1000;
   private fxTintCanvas: HTMLCanvasElement;
   private fxTintCtx: CanvasRenderingContext2D;
   private vignetteCanvas: HTMLCanvasElement;
@@ -282,14 +287,14 @@ export class PixelCombatEngine {
 
     // Buffers offscreen reutilizados (zero alocação por frame / zero memory leak) para pós-processamento Ultimate/K.O.
     this.fxScratchCanvas = document.createElement('canvas');
-    this.fxScratchCanvas.width = LOGICAL_WIDTH;
-    this.fxScratchCanvas.height = LOGICAL_HEIGHT;
+    this.fxScratchCanvas.width = FX_WIDTH;
+    this.fxScratchCanvas.height = FX_HEIGHT;
     this.fxScratchCtx = this.fxScratchCanvas.getContext('2d')!;
     this.fxScratchCtx.imageSmoothingEnabled = false;
 
     this.fxTintCanvas = document.createElement('canvas');
-    this.fxTintCanvas.width = LOGICAL_WIDTH;
-    this.fxTintCanvas.height = LOGICAL_HEIGHT;
+    this.fxTintCanvas.width = FX_WIDTH;
+    this.fxTintCanvas.height = FX_HEIGHT;
     this.fxTintCtx = this.fxTintCanvas.getContext('2d')!;
     this.fxTintCtx.imageSmoothingEnabled = false;
 
@@ -940,6 +945,7 @@ export class PixelCombatEngine {
           return;
         }
       } else if (this.fightRoundPhase === 'round_ko') {
+        if (this.shakeFrames > 0) this.shakeFrames -= 1;
         this.fightPhaseTimer = Math.max(0, this.fightPhaseTimer - rawDt);
         this.updateActorAnimationOnly(this.p1, dt);
         for (const e of this.enemies) this.updateActorAnimationOnly(e, dt);
@@ -1005,6 +1011,7 @@ export class PixelCombatEngine {
     }
 
     if (this.outcome) {
+      if (this.shakeFrames > 0) this.shakeFrames -= 1;
       this.updateActorAnimationOnly(this.p1, dt);
       for (const e of this.enemies) this.updateActorAnimationOnly(e, dt);
       this.decayAfterimages(dt);
@@ -2162,6 +2169,8 @@ export class PixelCombatEngine {
   }
 
   private updateActorAnimationOnly(actor: FighterActor, dt: number): void {
+    // Fora da luta (K.O., resultado) ninguém mais apaga o clarão: sem isto o derrotado fica branco
+    if (actor.hitFlashFrames > 0) actor.hitFlashFrames -= 1;
     const sprites = spriteNormalizer.getCharacter(actor.characterId);
     if (!sprites) return;
     const sheet = sprites.sheets[actor.state];
@@ -3740,33 +3749,37 @@ export class PixelCombatEngine {
   private renderCinemaJuicePass(ctx: CanvasRenderingContext2D): void {
     const cw = this.canvas.width;
     const ch = this.canvas.height;
-    this.fxScratchCtx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-    this.fxScratchCtx.drawImage(this.canvas, 0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    const w = FX_WIDTH;
+    const h = FX_HEIGHT;
+    const scratch = this.fxScratchCtx;
+    const tint = this.fxTintCtx;
+    const shift = this.koFlashFrames > 0 ? 1.5 : 1;
 
-    const shift = (this.koFlashFrames > 0 ? 3 : 2) * RENDER_SCALE;
+    // Carmesim e ciano são somados num buffer pequeno; a tela cheia recebe um desenho só.
+    // Copiar a tela é o que pesa: refaz a cópia quadro sim, quadro não.
+    const now = performance.now();
+    this.fxReuse = !this.fxReuse && now - this.fxLastPass < 50;
+    this.fxLastPass = now;
+    if (!this.fxReuse) {
+      scratch.globalCompositeOperation = 'copy';
+      scratch.drawImage(this.canvas, 0, 0, w, h);
+      tint.globalCompositeOperation = 'copy';
+      tint.drawImage(this.fxScratchCanvas, 0, 0);
+      tint.globalCompositeOperation = 'multiply';
+      tint.fillStyle = '#FF2A5E';
+      tint.fillRect(0, 0, w, h);
+      scratch.globalCompositeOperation = 'multiply';
+      scratch.fillStyle = '#2AF0FF';
+      scratch.fillRect(0, 0, w, h);
+      tint.globalCompositeOperation = 'lighter';
+      tint.drawImage(this.fxScratchCanvas, -shift * 2, 0);
+    }
+
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = 0.2;
-
-    // Canal carmesim (+shift px) via multiply no buffer reutilizado
-    this.fxTintCtx.globalCompositeOperation = 'source-over';
-    this.fxTintCtx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-    this.fxTintCtx.drawImage(this.fxScratchCanvas, 0, 0);
-    this.fxTintCtx.globalCompositeOperation = 'multiply';
-    this.fxTintCtx.fillStyle = '#FF2A5E';
-    this.fxTintCtx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-    ctx.drawImage(this.fxTintCanvas, shift, 0, cw, ch);
-
-    // Canal ciano (-shift px) via multiply no buffer reutilizado
-    this.fxTintCtx.globalCompositeOperation = 'source-over';
-    this.fxTintCtx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-    this.fxTintCtx.drawImage(this.fxScratchCanvas, 0, 0);
-    this.fxTintCtx.globalCompositeOperation = 'multiply';
-    this.fxTintCtx.fillStyle = '#2AF0FF';
-    this.fxTintCtx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-    ctx.drawImage(this.fxTintCanvas, -shift, 0, cw, ch);
-    this.fxTintCtx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(this.fxTintCanvas, (shift * cw) / w, 0, cw, ch);
 
     // Vinheta escura radial pré-rasterizada
     ctx.globalCompositeOperation = 'source-over';
