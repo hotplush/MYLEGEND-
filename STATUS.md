@@ -45,7 +45,7 @@
 | `bucha` | Horda: bando — Fraco, ataca em grupo | `70px` | `public/sprites/v2/inimigos/bucha/` |
 | `corredor` | Horda: investida (Avançador) — Dash com aviso | `66px` | `public/sprites/v2/inimigos/corredor/` |
 | `atirador` | Horda: distância — Tiro devolvível com Parry | `72px` | `public/sprites/v2/inimigos/atirador/` |
-| `guarda_lamina` | Horda: escudeiro — Bloqueia só de frente (falta arte de defesa) | `84px` | `public/sprites/v2/inimigos/guarda_lamina/` |
+| `guarda_lamina` | Horda: escudeiro — Bloqueia só de frente (falta arte de defesa) | `78px` | `public/sprites/v2/inimigos/guarda_lamina/` |
 | `bruto` | Horda: pesado — Golpe avisado (420 ms) e guarda quebrável | `92px` | `public/sprites/v2/inimigos/bruto/` |
 | `urubu` | Horda: voador — Mergulho | `74px` | `public/sprites/v2/inimigos/urubu/` |
 
@@ -172,6 +172,11 @@
 - **Cuca extras:** adicionar vozes em `public/audio/voice/cuca_{intro,win,lose}.mp3` e arte de final `public/endings/ending_cuca.jpg`.
 
 ---
+
+### Arte nova de dois inimigos (Claude, 2026-12-24)
+- [x] `corredor` agora é um lobo-guará (era o rato verde) e `guarda_lamina` é um Mapinguari de facão (era o ciclope de chifres). Mesmos nomes de arquivo, vida, dano e tempo de aviso do golpe.
+- [x] Variação de cor por bioma refeita para o pelo laranja: lobo cinza na Cidadela e no Castelo, avermelhado no Abismo.
+- [ ] `guarda_lamina_01_idle.png` é provisório: respiração feita a partir do 1º quadro da caminhada. Falta a folha "parado" (4 quadros).
 
 ### Trailer de lançamento (Claude, 2026-12-23)
 - [x] Roteiro cena por cena, storyboard e vídeo de exemplo (43 s) em [`trailer/`](./trailer/ROTEIRO-TRAILER.md). Fora de `public/`: não entra no ZIP dos portais nem no APK.
