@@ -182,6 +182,8 @@
 - [x] Corrigido: lutador derrotado ficava todo branco e a tela tremia durante o K.O. inteiro (1x1, Arcade, chefes).
 - [x] Efeito de tela dos especiais desenhado em metade do tamanho e um quadro sim, outro não: mesmo visual, menos travadas.
 - [x] Testado em simulação: 117 lutas completas, 1.080 toques aleatórios, todos os modos no pacote do portal, sem erro.
+- [x] Música para também quando o jogo perde o foco (regra do Y8: `docs.y8.com/studio/game-requirements/`); um toque devolve o som.
+- [x] Mídia do Y8 (`docs.y8.com/studio/media/`): prints só de luta, sem menu; vídeo é gravação contínua (`trailer/codigo-exemplo/video-y8.cjs`), **não** o trailer, que seria recusado.
 - [ ] Falta confirmar em aparelho real e dentro dos sites (itch.io e Y8).
 
 ### Trailer de lançamento (Claude, 2026-12-24)

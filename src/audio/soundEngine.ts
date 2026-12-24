@@ -121,6 +121,7 @@ class VisceralSoundEngine {
   private sfxVolume: number;
 
   private paused = false;
+  private away = false;
   private musicIntensity: 0 | 1 | 2 = 0;
   private bgmBiome: string = 'gothic_castle';
 
@@ -140,11 +141,18 @@ class VisceralSoundEngine {
     this.sfxVolume = prefs.sfxVolume;
 
     // Jogo fora da tela (outra aba, outro app): a música para e volta sozinha
-    document.addEventListener('visibilitychange', () => {
+    // ou sem foco (toque fora do jogo na página do portal, exigência do Y8)
+    const setAway = (away: boolean) => {
+      this.away = away;
       if (!this.ctx) return;
-      if (document.hidden) void this.ctx.suspend().catch(() => {});
+      if (away) void this.ctx.suspend().catch(() => {});
       else if (!this.paused) void this.ctx.resume().catch(() => {});
-    });
+    };
+    document.addEventListener('visibilitychange', () => setAway(document.hidden));
+    window.addEventListener('blur', () => setAway(true));
+    window.addEventListener('focus', () => setAway(document.hidden));
+    // Um toque no jogo sempre devolve o som, mesmo se o navegador não avisar o foco
+    window.addEventListener('pointerdown', () => this.away && setAway(false), true);
   }
 
   private ensureContext(): AudioContext | null {
@@ -184,7 +192,7 @@ class VisceralSoundEngine {
         this.bgmBus = bgmBus;
       }
     }
-    if (this.ctx && this.ctx.state === 'suspended' && !this.paused && !document.hidden) {
+    if (this.ctx && this.ctx.state === 'suspended' && !this.paused && !this.away && !document.hidden) {
       void this.ctx.resume().catch(() => {});
     }
     if (this.ctx && !this.externalAssetsBootstrapped) {
