@@ -1,0 +1,22 @@
+<!doctype html><meta charset=utf8><style>@font-face{font-family:C;src:url(/fonts/cinzel-latin.woff2);font-weight:400 700}body{margin:0}</style><canvas id=c></canvas><script>
+const c=document.getElementById('c'),x=c.getContext('2d');const I={};
+// ponto do rosto em cada arte (fracao da imagem)
+const R={curupira:[.6,.27],caboclo:[.5,.33],cuca:[.55,.3],ceifador:[.55,.3]},G={curupira:'255,80,60',caboclo:'90,230,120',cuca:'240,190,70',ceifador:'90,190,255'};
+window.prep=async()=>{await document.fonts.load('700 80px C');await document.fonts.load('400 30px C');for(const k in R){const m=new Image;m.src='/ui/banners_select/'+k+'.webp';await m.decode();I[k]=m}};
+// desenha a arte preenchendo a caixa, com o rosto em (fx,fy) da caixa
+const art=(k,X,Y,w,h,z,fx,fy)=>{const m=I[k],s=Math.max(w/m.width,h/m.height)*z,mw=m.width*s,mh=m.height*s;x.save();x.beginPath();x.rect(X,Y,w,h);x.clip();const cl=(v,a,b)=>Math.min(b,Math.max(a,v));x.drawImage(m,X+cl(w*fx-mw*R[k][0],w-mw,0),Y+cl(h*fy-mh*R[k][1],h-mh,0),mw,mh);x.restore()};
+const gold=(s,X,Y,z,mw,sp)=>{x.save();x.textAlign='center';x.letterSpacing=sp*z+'px';x.font=`700 ${z}px C`;const w=x.measureText(s).width;if(w>mw){z*=mw/w;x.letterSpacing=sp*z+'px';x.font=`700 ${z}px C`}const g=x.createLinearGradient(0,Y-z*.8,0,Y);g.addColorStop(0,'#fff4c9');g.addColorStop(.55,'#ecc565');g.addColorStop(1,'#a9752c');x.shadowColor='rgba(0,0,0,.95)';x.shadowBlur=z*.3;x.shadowOffsetY=z*.05;x.fillStyle=g;x.fillText(s,X+sp*z/2,Y);x.fillText(s,X+sp*z/2,Y);x.restore();return z};
+const sub=(X,Y,z)=>{x.save();x.textAlign='center';x.letterSpacing=z*.32+'px';x.font=`400 ${z}px C`;x.fillStyle='#ece4f7';x.shadowColor='#000';x.shadowBlur=z*.6;x.fillText('THE CURSED BESTIARY',X+z*.16,Y);x.restore()};
+const rule=(X,Y,w)=>{const g=x.createLinearGradient(X-w/2,0,X+w/2,0);g.addColorStop(0,'rgba(232,191,98,0)');g.addColorStop(.5,'#e8bf62');g.addColorStop(1,'rgba(232,191,98,0)');x.fillStyle=g;x.fillRect(X-w/2,Y-1,w,3);x.save();x.translate(X,Y);x.rotate(Math.PI/4);x.fillStyle='#ffe59a';x.fillRect(-7,-7,14,14);x.restore()};
+const fade=(H,W,a,b,k=.97)=>{const g=x.createLinearGradient(0,H*a,0,H*b);g.addColorStop(0,'rgba(5,3,12,0)');g.addColorStop(1,`rgba(5,3,12,${k})`);x.fillStyle=g;x.fillRect(0,0,W,H)};
+const line=(X,Y,h)=>{const g=x.createLinearGradient(0,Y,0,Y+h);g.addColorStop(0,'rgba(232,191,98,.9)');g.addColorStop(1,'rgba(232,191,98,0)');x.fillStyle=g;x.fillRect(X-2,Y,4,h)};
+const emb=(W,H,rgb)=>{const r=(i,q)=>{const v=Math.sin(i*q)*43758.5;return v-Math.floor(v)};for(let i=1;i<70;i++){x.fillStyle=`rgba(${rgb},${.25+.6*r(i,9.7)})`;x.beginPath();x.arc(r(i,39.4)*W,r(i,78.2)*H,(1+r(i,4.1)*3)*Math.max(W,H)/1500,0,7);x.fill()}};
+window.go=(W,H,n)=>{c.width=W;c.height=H;x.imageSmoothingQuality='high';x.fillStyle='#07040f';x.fillRect(0,0,W,H);const P=H>W,card=W<1000;
+if(n===1){if(P){['caboclo','curupira','ceifador','cuca'].forEach((k,i)=>art(k,i%2*W/2,(i>>1)*H*.36,W/2,H*.36,1.12,.5,.45));line(W/2,0,H*.7);fade(H,W,.5,.74,1)}else{['caboclo','curupira','ceifador','cuca'].forEach((k,i)=>art(k,i*W/4,0,W/4,H*(card?.86:.95),card?1.02:1.02,.5,.36));[1,2,3].forEach(i=>line(i*W/4,0,H*.8));fade(H,W,.42,.86,1)}emb(W,H,'255,170,80')}
+if(n===2){if(P){art('curupira',0,0,W,H*.8,1.12,.5,.4);fade(H,W,.5,.78,1)}else{art('curupira',0,0,W,H,card?1.15:1.05,.5,card?.36:.38);fade(H,W,.45,.95,.97)}emb(W,H,G.curupira)}
+if(n===3){if(P){art('ceifador',0,0,W,H*.37,1.05,.5,.5);art('cuca',0,H*.37,W,H*.37,1.05,.5,.45);x.fillStyle='#e8bf62';x.fillRect(0,H*.37-2,W,4);fade(H,W,.56,.76,1)}else{art('ceifador',0,0,W/2,H,1.02,.5,.36);art('cuca',W/2,0,W/2,H,1.02,.5,.36);line(W/2,0,H);fade(H,W,.45,.92,.98)}emb(W,H,G.ceifador)}
+if(P){gold('GRIMM',W/2,H*.785,210,W*.84,.03);gold('MARÃ',W/2,H*.785+205,210,W*.84,.03);rule(W/2,H*.785+255,W*.6);sub(W/2,H*.785+325,38)}
+else if(card){gold('GRIMM MARÃ',W/2,H*.865,112,W*.9,.02);rule(W/2,H*.9,W*.6);sub(W/2,H*.955,24)}
+else{gold('GRIMM MARÃ',W/2,H*.84,200,W*.8,.03);rule(W/2,H*.876,W*.42);sub(W/2,H*.93,40)}
+return c.toDataURL('image/jpeg',.93)};
+</script>

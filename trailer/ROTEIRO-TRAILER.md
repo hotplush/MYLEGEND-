@@ -26,7 +26,7 @@
 | 5 | 10,7–13,2 | Mapa dos biomas | Câmera abre até mostrar os 7 | 7 BIOMAS AMALDIÇOADOS | 7 CURSED BIOMES | Impacto no texto |
 | 6 | 13,2–17,4 | Curupira contra a horda: lança atravessa os inimigos, combo no Mapinguari, onça | Câmera segue a ação; soco de zoom em cada golpe | LANÇA ANCESTRAL → SOBREVIVA À HORDA | ANCESTRAL SPEAR → SURVIVE THE HORDE | Voz "Fight!", um som por golpe |
 | 7 | 17,4–19,4 | Seleção de personagem | Troca de lutador a cada 0,5 s | ESCOLHA SUA LENDA | CHOOSE YOUR LEGEND | Um "vupt" por troca |
-| 8 | 19,4–25,3 | Curupira: arte 1,4 s; luta com a Cuca: leva as bombas, avança, 3 golpes, onça | Barras de vida caem com o dano real | CURUPIRA → MORDIDA DA ONÇA | CURUPIRA → JAGUAR BITE | Um som por golpe |
+| 8 | 19,4–25,3 | Curupira: arte 1,4 s; luta com a Cuca: leva as bombas, avança, 3 golpes, onça | Câmera fecha quando os dois se aproximam | CURUPIRA → MORDIDA DA ONÇA | CURUPIRA → JAGUAR BITE | Um som por golpe |
 | 9 | 25,3–29,9 | Caboclo: arte; luta com o Ceifador: túmulos, escudo explode, monstro de raízes agarra | Arte entra da direita | CABOCLO D'ÁGUA → ESCUDO EXPLOSIVO → MONSTRO DE RAÍZES | → EXPLOSIVE SHIELD → ROOT MONSTER | Um som por golpe |
 | 10 | 29,9–34,9 | Cuca: arte; luta com o Caboclo: voa na vassoura e acerta com a cauda | Arte entra da esquerda | CUCA → INVESTIDA DE VASSOURA → CAUDA COLOSSAL | CUCA → BROOM CHARGE → COLOSSAL TAIL | Um som por golpe |
 | 11 | 34,9–38,8 | Esquiva do facão, defesa da foice, parry e contra-ataque (1,3 s cada) | Uma palavra por corte | ESQUIVE / DEFENDA / REVIDE | DODGE / GUARD / STRIKE BACK | Parry na 3ª palavra |
@@ -48,7 +48,7 @@ Curupira `#FF503C` · Caboclo d'Água `#5AE678` · Cuca `#F0BE46` · Ceifador `#
 1. **Profundidade:** recortar personagem e fundo em camadas e mover em velocidades diferentes.
 2. **Vida nas artes:** penas do Curupira, chamas do Ceifador e fogo da Cuca com movimento leve.
 3. **Menu:** gravar a navegação real a 60 fps. O exemplo usa fotos das telas com um toque simulado.
-4. **Luta:** manter as coreografias de `codigo-exemplo/cenas.json`: golpe que acerta, reação e resposta. Nada de apertar botões ao acaso.
+4. **Luta:** manter as coreografias de `codigo-exemplo/cenas.json`: golpe que acerta, reação e resposta. Nada de apertar botões ao acaso. Sem barra de vida desenhada por cima (pedido do dono).
 5. **Som:** música própria de trailer, com cortes na batida. Usar só música com licença para uso comercial.
 
 ## Material do repositório
