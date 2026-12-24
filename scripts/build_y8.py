@@ -5,7 +5,8 @@ Runs after `VITE_BUILD_TARGET=y8 vite build --outDir dist-y8`:
 - Removes PWA-only files (`service-worker.js`, `manifest.json`) that interfere with portal iframes
 - Optimizes RGBA PNG spritesheets (crisp 256-color indexed RGBA + zlib level 9, preserving exact filenames & alpha)
 - Optimizes JPG backgrounds/tiles (quality=82, progressive)
-- Creates `release/grimm-mara-y8.zip` ready for direct upload
+- Creates `release/grimm-mara-itch.zip` (sem anúncios, para itch.io e outros portais)
+- Creates `release/grimm-mara-y8.zip` (igual, mais o SDK do Y8 no index.html)
 """
 import os
 import re
@@ -16,6 +17,41 @@ from PIL import Image
 DIST_DIR = Path("dist-y8")
 RELEASE_DIR = Path("release")
 ZIP_PATH = RELEASE_DIR / "grimm-mara-y8.zip"
+ITCH_ZIP_PATH = RELEASE_DIR / "grimm-mara-itch.zip"
+
+# Trecho da aba "SDK Initialization" do Y8. Os dois códigos são públicos (vão na página do jogo).
+# O jogo usa `window.y8Sdk` em src/platform/adBreak.ts.
+Y8_SDK_SNIPPET = """
+    <script src="https://cdn.y8.com/minimal-sdk/2-0/y8.min.js" async></script>
+    <script>
+      window.addEventListener("y8sdk.ready", function () {
+        var sdk = y8.sdk();
+        sdk.init(
+          { appId: "6b2c7cf2382b4800e9aa6632", autoLogin: true },
+          { gameId: "308415", preloadAdBreaks: "on", sound: "on", onReady: function () {} }
+        );
+        sdk.onAuth(function () {});
+        window.y8Sdk = sdk;
+      }, { once: true });
+      if (window.y8 && window.y8.emitReadyEvent) window.y8.emitReadyEvent();
+    </script>
+"""
+
+
+def write_zip(path: Path, index_html: str) -> tuple[int, int]:
+    total_raw = file_count = 0
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        for p in sorted(DIST_DIR.rglob("*")):
+            if not p.is_file():
+                continue
+            rel = str(p.relative_to(DIST_DIR))
+            if rel == "index.html":
+                zf.writestr(rel, index_html)
+            else:
+                zf.write(p, arcname=rel)
+            total_raw += p.stat().st_size
+            file_count += 1
+    return total_raw, file_count
 
 
 def optimize_png(path: Path) -> tuple[int, int]:
@@ -89,21 +125,19 @@ def main() -> None:
             jpg_after += a
 
     RELEASE_DIR.mkdir(parents=True, exist_ok=True)
-    total_raw = 0
-    file_count = 0
-    with zipfile.ZipFile(ZIP_PATH, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
-        for p in sorted(DIST_DIR.rglob("*")):
-            if p.is_file():
-                rel = p.relative_to(DIST_DIR)
-                zf.write(p, arcname=str(rel))
-                total_raw += p.stat().st_size
-                file_count += 1
+    html = index.read_text(encoding="utf-8")
+    write_zip(ITCH_ZIP_PATH, html)
+    y8_html = html.replace("</head>", Y8_SDK_SNIPPET + "  </head>", 1)
+    if y8_html == html:
+        raise SystemExit("index.html sem </head>: o SDK do Y8 não entrou.")
+    total_raw, file_count = write_zip(ZIP_PATH, y8_html)
 
     zip_mb = ZIP_PATH.stat().st_size / (1024 * 1024)
     print(f"PNG optimization : {png_before/1024/1024:.2f} MB -> {png_after/1024/1024:.2f} MB")
     print(f"JPG optimization : {jpg_before/1024/1024:.2f} MB -> {jpg_after/1024/1024:.2f} MB")
     print(f"dist-y8/ total   : {total_raw/1024/1024:.2f} MB ({file_count} files)")
     print(f"Y8 ZIP package   : {ZIP_PATH} ({zip_mb:.2f} MB)")
+    print(f"itch.io package  : {ITCH_ZIP_PATH}")
 
 
 if __name__ == "__main__":

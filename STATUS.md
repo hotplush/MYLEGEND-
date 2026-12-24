@@ -184,6 +184,9 @@
 - [x] Testado em simulação: 117 lutas completas, 1.080 toques aleatórios, todos os modos no pacote do portal, sem erro.
 - [x] Música para também quando o jogo perde o foco (regra do Y8: `docs.y8.com/studio/game-requirements/`); um toque devolve o som.
 - [x] Mídia do Y8 (`docs.y8.com/studio/media/`): prints só de luta, sem menu; vídeo é gravação contínua (`trailer/codigo-exemplo/video-y8.cjs`), **não** o trailer, que seria recusado.
+- [x] Anúncios do Y8 (24/12, Claude): SDK entra só no `release/grimm-mara-y8.zip` (`scripts/build_y8.py`). Pedido apenas ao tocar em Próxima fase/Próxima luta/Revanche (`src/platform/adBreak.ts`); sem anúncio, o jogo segue. APK e itch.io não têm SDK.
+- [x] `npm run build:y8` agora gera **dois** ZIPs: `grimm-mara-y8.zip` (só Y8) e `grimm-mara-itch.zip` (itch.io e outros portais).
+- [ ] Ver um anúncio real na prévia do Y8 (aqui só foi possível simular).
 - [ ] Falta confirmar em aparelho real e dentro dos sites (itch.io e Y8).
 
 ### Trailer de lançamento (Claude, 2026-12-24)

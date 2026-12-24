@@ -22,6 +22,7 @@ import { LOGICAL_HEIGHT, LOGICAL_WIDTH, RENDER_SCALE } from '../renderer/pixelAr
 import { RewardReveal, getHordeRewards } from '../components/pixel-ui/RewardReveal';
 import { ArcadeHud } from '../components/pixel-ui/ArcadeHud';
 import { SettingsPanels, type SettingsCategory } from '../components/pixel-ui/SettingsModal';
+import { isAdBreakBusy, runAfterAdBreak } from '../platform/adBreak';
 import { soundEngine } from '../audio/soundEngine';
 import { t } from '../i18n';
 
@@ -504,12 +505,13 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     const go = (label: string, run: () => void, confirm = false) => ({
       label,
       run: () => {
+        if (isAdBreakBusy()) return;
         if (confirm) soundEngine.playUiConfirm();
         else soundEngine.playUiClick();
         run();
       },
     });
-    const replay = () => setRematchId((n) => n + 1);
+    const replay = () => runAfterAdBreak(() => setRematchId((n) => n + 1));
     const horde = snapshot.outcome?.horde;
     if (horde) {
       const next = horde.nextBiome;
@@ -531,7 +533,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     const advance = mode === 'arcade' && snapshot.outcome?.victory ? onArcadeAdvance : undefined;
     return [
       advance
-        ? go(arcadeIsFinal ? t('VER EPÍLOGO') : t('PRÓXIMA LUTA'), advance, true)
+        ? go(arcadeIsFinal ? t('VER EPÍLOGO') : t('PRÓXIMA LUTA'), () => runAfterAdBreak(advance), true)
         : go(t('REVANCHE'), replay, true),
       go(t('LUTADORES'), onExitToSelect),
       go(t('TÍTULO'), onExitToTitle),
@@ -613,7 +615,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         } else if (e.code === 'Enter' || e.code === 'Space') {
           e.preventDefault();
           executeOutcomeAction(outcomeFocusIdx);
-        } else if (e.code === 'Escape') {
+        } else if (e.code === 'Escape' && !isAdBreakBusy()) {
           e.preventDefault();
           soundEngine.playUiClick();
           onExitToSelect();
@@ -648,7 +650,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
           setOutcomeFocusIdx((p) => (p + 1) % 3);
         } else if (act === 'confirm' || act === 'pause') {
           executeOutcomeAction(outcomeFocusIdx);
-        } else if (act === 'back') {
+        } else if (act === 'back' && !isAdBreakBusy()) {
           soundEngine.playUiClick();
           onExitToSelect();
         }

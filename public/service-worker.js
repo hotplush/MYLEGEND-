@@ -1,4 +1,4 @@
-const CACHE_NAME = 'grimm-mara-pwa-v25';
+const CACHE_NAME = 'grimm-mara-pwa-v26';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
