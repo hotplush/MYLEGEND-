@@ -1,0 +1,5 @@
+const {chromium}=require('playwright');const fs=require('fs');const [,,S,L,W,NW,ONLY]=process.argv;(async()=>{const b=await chromium.launch();const p=await b.newPage();p.on('pageerror',e=>console.log('ERRO',e.message));p.on('console',m=>m.type()==='error'&&console.log(m.text()));
+await p.route('**/tr/**',r=>{const f=S+new URL(r.request().url()).pathname.replace('/tr/','/tr2/');return r.fulfill(f.endsWith('.html')?{body:fs.readFileSync(S+'/tools/vertical.html'),contentType:'text/html'}:{path:f})});
+await p.goto('http://localhost:5199/tr/trailer.html?l='+L);await p.evaluate(()=>window.prep());const n=await p.evaluate(()=>window.TOTAL);const D=S+'/tr2/v_'+L;fs.mkdirSync(D,{recursive:true});
+const L2=ONLY&&ONLY!=="x"?ONLY.split(',').map(t=>Math.round(t*60)):Array.from({length:n},(_,i)=>i).slice(Math.floor(n*W/NW),Math.floor(n*(+W+1)/NW));
+for(const i of L2){const d=await p.evaluate(i=>window.frame(i),i);fs.writeFileSync(`${D}/${String(i).padStart(5,'0')}.jpg`,Buffer.from(d.split(',')[1],'base64'))}console.log(L,W,L2.length,'ok');await b.close()})().catch(e=>{console.log('FALHA',e.message);process.exit(1)})

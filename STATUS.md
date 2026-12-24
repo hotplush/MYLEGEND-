@@ -186,8 +186,9 @@
 
 ### Trailer de lançamento (Claude, 2026-12-24)
 - [x] Versão 2: 54 s, 1920×1080 a 60 fps, PT e EN, com lutas coreografadas (golpe, dano, reação e finalização).
+- [x] Versão vertical: 31 s, 1080×1920 a 60 fps, PT e EN (`trailer/codigo-exemplo/vertical.html`).
 - [x] Roteiro cena por cena, storyboard e vídeo de exemplo (43 s) em [`trailer/`](./trailer/ROTEIRO-TRAILER.md). Fora de `public/`: não entra no ZIP dos portais nem no APK.
-- [ ] Versão final do trailer (Antigravity): 1920×1080 a 60 fps em PT e EN, e versão vertical 1080×1920. Não alterar o jogo.
+- [ ] Opcional: acabamento extra do trailer (Antigravity). Não alterar o jogo.
 
 ## 6. Protocolo de Colaboração Multi-Agente (Antigravity + Claude)
 
