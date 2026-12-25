@@ -207,6 +207,21 @@ Robôs, não pessoas: servem para comparar, não para dizer a dificuldade exata.
 
 ---
 
+## 3.5 Auditoria: o que falta e onde ampliar (`2026-12-25`, Claude)
+
+Medido com o robô bom no Normal, só tempo de luta (sem menus). Nada disto foi implementado; a ordem é sugestão e espera a escolha do dono.
+
+- **Pouco conteúdo na Horda:** os 7 biomas somam 5 a 8 min de luta (7 a 9 partidas) e o nível 10 chega em 9 a 11 min (13 a 15 partidas). Depois disso não há motivo para voltar.
+- **Bênçãos entre ondas:** são só 3, sempre as mesmas, e todas mudam só número (`HORDE_UPGRADES`).
+- **Energia sem decisão:** todo especial tem `energyCost`, mas o motor nunca cobra. A barra enche sozinha e o OVERDRIVE sai no próximo especial, sem o jogador escolher.
+- **Combate só no chão:** lançar inimigo para cima (`melee_launcher`) existe no motor, mas só os caranguejos usam. O ataque no ar é o mesmo do chão.
+- **Arenas parecidas:** plataformas e 2 cristais em todas; armadilha (erupção) só nos biomas 03 e 06.
+- **Conquistas:** 10, nenhuma sobre equipe, evolução ou dificuldade.
+
+Ordem sugerida, sem sprite novo: 1) Horda Infinita com bênçãos que mudam os golpes · 2) combate aéreo · 3) energia com escolha · 4) regra própria por bioma e líderes com poder · 5) golpe em dupla e levantar parceiro caído · 6) conquistas e desafio do dia.
+
+---
+
 ## 4. Pendências de Assets (Em Produção pelo Dono do Projeto)
 
 > Quando qualquer arquivo abaixo for substituído/adicionado no repositório, **atualizar o grid `cols/rows/frames` correspondente em `src/data/charactersDb.ts`** (ou `src/data/fighterMedia.ts`) e marcar `[x]` aqui!
