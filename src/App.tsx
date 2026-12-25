@@ -26,7 +26,7 @@ import { SaveNotice } from './components/pixel-ui/SaveNotice';
 import { SettingsModal } from './components/pixel-ui/SettingsModal';
 import type { SquadMember } from './engine/combatEngine';
 import { saveManager } from './engine/saveManager';
-import { HORDE_BIOMES } from './data/hordeConfig';
+import { HORDE_BIOMES, HORDE_ENDLESS } from './data/hordeConfig';
 import { PixelArenaRenderer } from './renderer/pixelArenaRenderer';
 import { t } from './i18n';
 
@@ -50,6 +50,7 @@ export const App: React.FC = () => {
   const [p1Palette, setP1Palette] = useState<PaletteId>('original');
   const [p2Palette, setP2Palette] = useState<PaletteId>('original');
   const [squad, setSquad] = useState<SquadMember[]>([]);
+  const [endless, setEndless] = useState<boolean>(false);
   const [arcadeStageIdx, setArcadeStageIdx] = useState<number>(0);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [prefs, setPrefs] = useState<PlayerPreferences>(
@@ -77,9 +78,13 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (scene !== 'vs') return;
     PixelArenaRenderer.preload(
-      mode === 'horde' ? HORDE_BIOMES[saveManager.getSave().campaign.selected].theme : fightTheme
+      mode !== 'horde'
+        ? fightTheme
+        : endless
+          ? HORDE_ENDLESS.themes[0]
+          : HORDE_BIOMES[saveManager.getSave().campaign.selected].theme
     );
-  }, [scene, mode, fightTheme]);
+  }, [scene, mode, fightTheme, endless]);
 
   const effectiveUiScale = computeEffectiveUiScale(prefs.uiScale, viewport.w, viewport.h);
 
@@ -145,12 +150,20 @@ export const App: React.FC = () => {
         {scene === 'gallery' && <GalleryScene onBack={() => setScene('title')} />}
 
         {scene === 'horde_map' && (
-          <HordeMapScene onBack={() => setScene('title')} onPlay={() => setScene('select')} />
+          <HordeMapScene
+            startEndless={endless}
+            onBack={() => setScene('title')}
+            onPlay={(isEndless) => {
+              setEndless(isEndless);
+              setScene('select');
+            }}
+          />
         )}
 
         {scene === 'select' && (
           <SelectScene
             mode={mode}
+            endless={mode === 'horde' && endless}
             initialP1={p1Id}
             initialP2={p2Id}
             initialP1Palette={p1Palette}
@@ -200,6 +213,7 @@ export const App: React.FC = () => {
         {scene === 'vs' && (
           <VsScene
             mode={mode}
+            endless={mode === 'horde' && endless}
             opponentType={opponentType}
             fightTheme={fightTheme}
             arcadeStageLabel={
@@ -219,6 +233,7 @@ export const App: React.FC = () => {
         {scene === 'combat' && (
           <CombatScene
             mode={mode}
+            endless={mode === 'horde' && endless}
             opponentType={opponentType}
             difficulty={difficulty}
             fightTheme={fightTheme}

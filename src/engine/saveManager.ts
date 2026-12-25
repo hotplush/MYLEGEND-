@@ -13,7 +13,7 @@ import type {
   SaveDataV2,
   SavedGamepadMap,
 } from '../types/game';
-import { HORDE_BIOMES, HORDE_CHESTS, HORDE_DIFFICULTIES, HORDE_LEVELS, getLevelInfo } from '../data/hordeConfig';
+import { HORDE_BIOMES, HORDE_CHESTS, HORDE_DIFFICULTIES, HORDE_ENDLESS, HORDE_LEVELS, getLevelInfo } from '../data/hordeConfig';
 import { NO_RANKS, getSkillTracks, nextStepCost, skillPointsFor, spentPoints, type SkillRanks } from '../data/skillEvolution';
 import { CHARACTERS_DB } from '../data/charactersDb';
 import { SAVE_DAMAGED_KEY, SAVE_STORAGE_KEY, readRev, writeNativeSave } from '../platform/nativeSave';
@@ -263,7 +263,10 @@ function sanitizeCampaign(raw: unknown): CampaignProgress {
     // Se os custos mudarem numa atualização, devolve os pontos em vez de deixar o lutador no negativo
     if (spentPoints(ranks) <= skillPointsFor(getLevelInfo(xp[id] ?? 0).level, stars)) skills[id] = ranks;
   }
-  return { selected: playable ? wanted : 0, cleared, records, xp, chests, skills };
+  const rawEndless = (obj.endless && typeof obj.endless === 'object' ? obj.endless : {}) as unknown as Record<string, unknown>;
+  const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+  const endless = { bestWave: count(rawEndless.bestWave), bestScore: count(rawEndless.bestScore) };
+  return { selected: playable ? wanted : 0, cleared, records, xp, chests, skills, endless };
 }
 
 function sanitizeUiScale(raw: unknown, fallback: number): number {
@@ -331,7 +334,7 @@ function makeDefaultSave(): SaveDataV2 {
     characterStats: {},
     unlockedPalettes: [...BASE_PALETTES],
     lote03Unlocked: false,
-    campaign: { selected: 0, cleared: HORDE_BIOMES.map(() => false), records: HORDE_BIOMES.map(emptyRecord), xp: {}, chests: 0, skills: {} },
+    campaign: { selected: 0, cleared: HORDE_BIOMES.map(() => false), records: HORDE_BIOMES.map(emptyRecord), xp: {}, chests: 0, skills: {}, endless: { bestWave: 0, bestScore: 0 } },
     preferences: {
       bgmVolume: 0.78,
       sfxVolume: 0.92,
@@ -745,6 +748,23 @@ class VersionedSaveManager {
     };
     this.persistAndNotify();
     return { before, after };
+  }
+
+  public isEndlessOpen(): boolean {
+    return this.data.campaign.cleared[HORDE_ENDLESS.unlockBiome - 1] === true;
+  }
+
+  /** Chamado a cada onda vencida: sair no meio não apaga o recorde. */
+  public recordEndless(wave: number, score: number): void {
+    const { campaign } = this.data;
+    const { bestWave, bestScore } = campaign.endless;
+    const endless = {
+      bestWave: Math.max(bestWave, Math.floor(wave)),
+      bestScore: Math.max(bestScore, Math.floor(score)),
+    };
+    if (endless.bestWave === bestWave && endless.bestScore === bestScore) return;
+    this.data = { ...this.data, campaign: { ...campaign, endless } };
+    this.persistAndNotify();
   }
 
   public getTotalStars(): number {

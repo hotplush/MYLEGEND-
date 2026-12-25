@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CHARACTERS_DB } from '../data/charactersDb';
 import { FIGHTER_MEDIA } from '../data/fighterMedia';
-import { HORDE_BIOMES, HORDE_CHESTS, HORDE_DIFFICULTIES } from '../data/hordeConfig';
+import { HORDE_BIOMES, HORDE_CHESTS, HORDE_DIFFICULTIES, HORDE_ENDLESS } from '../data/hordeConfig';
 import { ChestIcon } from '../components/pixel-ui/ChestIcon';
 import { RewardReveal, getRelicReward } from '../components/pixel-ui/RewardReveal';
 import { LockIcon } from '../components/pixel-ui/LockIcon';
@@ -11,13 +11,19 @@ import { soundEngine } from '../audio/soundEngine';
 import { t } from '../i18n';
 
 interface HordeMapSceneProps {
+  /** Volta para o mapa com a Horda Infinita escolhida */
+  startEndless?: boolean;
   onBack: () => void;
-  onPlay: () => void;
+  onPlay: (endless: boolean) => void;
 }
 
-/** Posição de cada bioma no mapa, em % da área (caminho em ziguezague). */
-const NODE_POS = HORDE_BIOMES.map((_, i) => ({
-  x: 7 + (86 / (HORDE_BIOMES.length - 1)) * i,
+/** A última parada do mapa é a Horda Infinita. */
+const ENDLESS = HORDE_BIOMES.length;
+const STOPS = ENDLESS + 1;
+
+/** Posição de cada parada no mapa, em % da área (caminho em ziguezague). */
+const NODE_POS = Array.from({ length: STOPS }, (_, i) => ({
+  x: 6 + (88 / (STOPS - 1)) * i,
   y: i % 2 === 0 ? 62 : 20,
 }));
 
@@ -31,12 +37,15 @@ function initialBiome(): number {
   return next < 0 ? selected : next;
 }
 
-export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) => {
-  const [cursor, setCursor] = useState(initialBiome);
+export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ startEndless, onBack, onPlay }) => {
+  const [cursor, setCursor] = useState(() =>
+    startEndless && saveManager.isEndlessOpen() ? ENDLESS : initialBiome()
+  );
+  const endless = cursor === ENDLESS;
   const { campaign } = saveManager.getSave();
-  const biome = HORDE_BIOMES[cursor];
-  const record = campaign.records[cursor];
-  const isOpen = saveManager.isBiomeOpen(cursor);
+  const biome = HORDE_BIOMES[endless ? 0 : cursor];
+  const record = campaign.records[endless ? 0 : cursor];
+  const isOpen = endless ? saveManager.isEndlessOpen() : saveManager.isBiomeOpen(cursor);
   const totalStars = saveManager.getTotalStars();
   /** Relíquia na tela (baú recém-aberto) */
   const [relic, setRelic] = useState<number | null>(null);
@@ -57,6 +66,7 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
     setRelic(got);
   }, []);
 
+  const theme = endless ? HORDE_ENDLESS.themes[HORDE_ENDLESS.themes.length - 1] : biome.theme;
   const topIdx = HORDE_DIFFICULTIES.findIndex((d) => d.id === record.topDifficulty);
   const harder = HORDE_DIFFICULTIES[topIdx + 1];
 
@@ -64,8 +74,9 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
   const freeCount = 1 + rewards.filter((id) => saveManager.isFighterUnlocked(id)).length;
   const reward = biome.unlocks;
 
-  const lockText =
-    biome.waves.length === 0 ? t('Em breve') : t`Conclua ${HORDE_BIOMES[cursor - 1]?.name ?? ''}`;
+  const lockText = endless
+    ? t`Conclua ${HORDE_BIOMES[HORDE_ENDLESS.unlockBiome - 1].name}`
+    : biome.waves.length === 0 ? t('Em breve') : t`Conclua ${HORDE_BIOMES[cursor - 1]?.name ?? ''}`;
   const goals = [
     reward ? t('Vencer o desafio') : t`Vencer as ${biome.waves.length} ondas`,
     t`${Math.round(biome.stars.minHpRatio * 100)}% de vida no fim`,
@@ -77,14 +88,14 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
     setCursor(i);
   }, []);
   const play = useCallback(() => {
-    if (!saveManager.isBiomeOpen(cursor)) {
+    if (!isOpen) {
       soundEngine.playUiClick();
       return;
     }
     soundEngine.playUiConfirm();
-    saveManager.selectBiome(cursor);
-    onPlay();
-  }, [cursor, onPlay]);
+    if (!endless) saveManager.selectBiome(cursor);
+    onPlay(endless);
+  }, [cursor, endless, isOpen, onPlay]);
   const back = useCallback(() => {
     soundEngine.playUiClick();
     onBack();
@@ -96,7 +107,7 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
 
   useEffect(() => {
     if (relic !== null) return; // a tela da relíquia tem os próprios controles
-    const step = (d: number) => pick((cursor + d + HORDE_BIOMES.length) % HORDE_BIOMES.length);
+    const step = (d: number) => pick((cursor + d + STOPS) % STOPS);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'ArrowLeft' || e.code === 'KeyA') step(-1);
       else if (e.code === 'ArrowRight' || e.code === 'KeyD') step(1);
@@ -123,9 +134,9 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
   return (
     <div className="gm-map">
       <img
-        key={biome.theme}
+        key={theme}
         className="gm-map-bg"
-        src={`./backgrounds/${biome.theme}.jpg`}
+        src={`./backgrounds/${theme}.jpg`}
         alt=""
         aria-hidden="true"
       />
@@ -159,7 +170,7 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
 
       <div className="gm-map-path">
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          {NODE_POS.slice(1).map((pos, i) => (
+          {NODE_POS.slice(1, ENDLESS).map((pos, i) => (
             <line
               key={i}
               x1={NODE_POS[i].x}
@@ -213,9 +224,38 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
             </button>
           );
         })}
+        <button
+          type="button"
+          className={`gm-map-node is-endless ${saveManager.isEndlessOpen() ? 'is-open' : 'is-locked'} ${
+            endless ? 'is-selected' : ''
+          }`}
+          style={{ left: `${NODE_POS[ENDLESS].x}%`, top: `${NODE_POS[ENDLESS].y}%` }}
+          aria-label={`${t('HORDA INFINITA')}${saveManager.isEndlessOpen() ? '' : t(', bloqueado')}`}
+          aria-pressed={endless}
+          onClick={() => pick(ENDLESS)}
+        >
+          <span className="gm-map-gem">
+            <b>∞</b>
+          </span>
+          <span className="gm-map-stars tabular-nums" aria-hidden="true">
+            {campaign.endless.bestWave > 0 && t`onda ${campaign.endless.bestWave}`}
+          </span>
+          <span className="gm-map-name">{t('HORDA INFINITA')}</span>
+        </button>
       </div>
 
       <footer className="gm-map-foot">
+        {endless ? (
+          <div className="gm-map-info">
+            <strong>{t('HORDA INFINITA')}</strong>
+            <em>{t('Até onde você aguenta?')}</em>
+            <span className="tabular-nums">
+              {campaign.endless.bestWave > 0
+                ? t`Recorde: onda ${campaign.endless.bestWave} · ${campaign.endless.bestScore} pontos`
+                : t('Ainda sem recorde')}
+            </span>
+          </div>
+        ) : (
         <div className="gm-map-info">
           <strong>
             {two(biome.id)} · {biome.name}
@@ -239,12 +279,19 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) 
               : biome.tip}
           </span>
         </div>
+        )}
         <ul className="gm-map-goals">
-          {goals.map((g, i) => (
-            <li key={g} className={record.stars[i] ? 'is-on' : ''}>
-              <i aria-hidden="true">★</i> {g}
-            </li>
-          ))}
+          {endless
+            ? [
+                t('Uma bênção nova a cada onda'),
+                t('Um desafiante a cada 5 ondas'),
+                t('Recorde e XP salvos a cada onda'),
+              ].map((rule) => <li key={rule}>{rule}</li>)
+            : goals.map((g, i) => (
+                <li key={g} className={record.stars[i] ? 'is-on' : ''}>
+                  <i aria-hidden="true">★</i> {g}
+                </li>
+              ))}
         </ul>
         <button
           type="button"

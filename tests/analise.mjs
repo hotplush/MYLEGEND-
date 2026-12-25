@@ -1,6 +1,6 @@
 /**
  * Análise de equilíbrio: robôs de vários estilos enfrentam a CPU. Não aprova nem reprova, só mede.
- *   npm run analise            (tudo)      npm run analise -- duelo | horda | equipe
+ *   npm run analise            (tudo)      npm run analise -- duelo | horda | equipe | infinita | cartas
  */
 import { abrir, naArena } from './lib/navegador.mjs';
 
@@ -105,10 +105,53 @@ if (quer('equipe')) {
     });
   }
 }
+/** Horda Infinita: em que onda cada tipo de jogador cai. */
+const infinitas = {};
+if (quer('infinita')) {
+  for (const dif of DIFS) for (const nivel of [1, 5, 10]) for (const robo of ['apertador', 'bom']) {
+    tarefas.push(async () => {
+      const p = livres.pop() ?? (await pagina());
+      Object.assign(infinitas, await naArena(p, url, async ([dif, nivel, robo]) => {
+        const { jogar, media } = window.R;
+        const ondas = {};
+        const l = [];
+        for (const p1Id of ['curupira', 'soul_reaper', 'musg', 'cuca']) for (const semente of [5, 77, 901]) {
+          const m = jogar({ mode: 'horde', endless: true, robo, p1Id, difficulty: dif, semente, nivel, maxSeg: 1500 });
+          (ondas[p1Id] ??= []).push(m.onda);
+          m.motor = null;
+          l.push(m);
+        }
+        const o = l.map((m) => m.onda).sort((a, b) => a - b);
+        return { [`${dif} nível ${String(nivel).padStart(2)} ${robo}`]: { 'pior': o[0], 'metade cai até': o[o.length >> 1], 'melhor': o.at(-1), 'min': +(media(l, 'seg') / 60).toFixed(1), 'seg/onda': Math.round(media(l, 'seg') / media(l, 'onda')), ...Object.fromEntries(Object.entries(ondas).map(([k, v]) => [k, v.join(' ')])) } };
+      }, [dif, nivel, robo]));
+      if (p.erros.length) console.log(p.erros.splice(0));
+      livres.push(p);
+    });
+  }
+}
+/** Quanto vale cada bênção: onda média de quem sempre a escolhe quando ela aparece. */
+if (quer('cartas')) {
+  const ids = ['nenhuma', 'power_surge', 'swift_flow', 'vital_heart', 'fire_trail', 'ground_shock', 'cutting_wave', 'venom', 'chill', 'last_blast', 'thirst', 'riposte', 'sky_hunter', 'mercy', 'catalyst'];
+  for (const id of ids) tarefas.push(async () => {
+    const p = livres.pop() ?? (await pagina());
+    Object.assign(infinitas, await naArena(p, url, async (id) => {
+      const { jogar, media } = window.R;
+      const l = [];
+      for (const p1Id of ['curupira', 'soul_reaper', 'musg', 'cuca']) for (const semente of [5, 77, 901, 4242]) {
+        const m = jogar({ mode: 'horde', endless: true, p1Id, semente, nivel: 5, maxSeg: 1500, carta: (o) => o.find((c) => c.id === id) });
+        m.motor = null;
+        l.push(m);
+      }
+      return { [`carta ${id}`]: { 'onda média': +media(l, 'onda').toFixed(1), 'min': +(media(l, 'seg') / 60).toFixed(1) } };
+    }, id));
+    livres.push(p);
+  });
+}
 const t0 = Date.now();
 const fim = [];
 await Promise.all([0, 1, 2, 3].map(async () => { while (tarefas.length) fim.push(...(await Promise.allSettled([tarefas.shift()()]))); }));
 if (Object.keys(equipes).length) console.table(Object.fromEntries(Object.entries(equipes).sort(([a], [b]) => a.localeCompare(b))));
+if (Object.keys(infinitas).length) console.table(Object.fromEntries(Object.entries(infinitas).sort(([a], [b]) => a.localeCompare(b))));
 fim.forEach((r) => r.reason && console.error(r.reason));
 console.log(`(${Math.round((Date.now() - t0) / 1000)} s)`);
 await fechar();

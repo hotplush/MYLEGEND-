@@ -53,6 +53,16 @@ export default {
     }
     ok(faltam.size === 0, `${faltam.size} sem tradução: ${[...faltam].slice(0, 6).join(', ')}`);
   },
+  'a lista de sprites do dono bate com os arquivos'(ok) {
+    // Conserto e Refazer são de arquivos que já existem; o resto só é marcado quando chega
+    for (const linha of ler('docs/SPRITES_DO_DONO.md').split('\n')) {
+      const m = linha.match(/^- \[( |x)\] (\*\*(?:Conserto|Refazer):\*\* )?`([^`]+)`/);
+      if (!m) continue;
+      const tem = existsSync(join(RAIZ, m[3]));
+      if (m[2] || m[1] === 'x') ok(tem, `a lista cita um arquivo que não existe: ${m[3]}`);
+      else ok(!tem, `chegou, falta ligar no jogo e marcar [x]: ${m[3]}`);
+    }
+  },
   'nenhum arquivo do jogo passou de 4 MB'(ok) {
     const grandes = listar('public').filter((f) => statSync(join(RAIZ, f)).size > 4 * 1024 * 1024);
     ok(grandes.length === 0, grandes.join(', '));

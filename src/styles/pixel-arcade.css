@@ -3930,6 +3930,30 @@ button:focus:not(:focus-visible) {
   object-fit: cover;
 }
 
+/* As cartas dividem 3 artes até as definitivas chegarem: a cor da bênção diferencia */
+.gm-upgrade-card-tint {
+  position: absolute;
+  inset: 0;
+  background: var(--card-accent);
+  mix-blend-mode: color;
+  opacity: 0.72;
+}
+
+.gm-upgrade-card-rank {
+  position: absolute;
+  z-index: 2;
+  top: 1.4cqh;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-family: 'Cinzel', Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(11px, 1.2cqw, 14px);
+  letter-spacing: 0.08em;
+  color: #fff0c4;
+  text-shadow: 0 1px 4px #000, 0 0 10px #000;
+}
+
 .gm-upgrade-card-scrim {
   position: absolute;
   inset: 0;
@@ -7245,6 +7269,11 @@ button:focus:not(:focus-visible) {
   gap: clamp(6px, 1.4cqh, 10px);
 }
 
+/* Tela baixa (celular): as cartas cabem na altura, com o título à vista */
+.gm-upgrade-editorial .gm-upgrade-cards-grid {
+  width: min(100%, calc((100cqh - 120px) * 2.35));
+}
+
 .gm-upgrade-eyebrow {
   font-family: 'Cinzel', Georgia, serif;
   font-weight: 700;
@@ -7271,7 +7300,8 @@ button:focus:not(:focus-visible) {
 .gm-upgrade-editorial .gm-upgrade-card-sub {
   font-family: 'Cormorant Garamond', Georgia, serif;
   font-style: italic;
-  font-size: clamp(11px, 1.3cqw, 13.5px);
+  font-size: clamp(13px, 1.5cqw, 16px);
+  line-height: 1.15;
 }
 
 /* ==================== PAUSE EDITORIAL UNIFICADO ==================== */
@@ -7343,6 +7373,13 @@ button:focus:not(:focus-visible) {
   font-size: 10px;
   color: #f1d28a;
   flex-shrink: 0;
+}
+
+.gm-movelist-blessing {
+  flex-shrink: 0;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 11px;
+  letter-spacing: 0.04em;
 }
 
 .gm-movelist-specials {
@@ -9126,6 +9163,22 @@ button:focus:not(:focus-visible) {
 
 .gm-map-node.is-open.is-selected .gm-map-gem b {
   color: #1d1206;
+}
+
+.gm-map-node.is-endless .gm-map-gem {
+  border-color: #8d6fd6;
+  background: #20123f;
+}
+
+.gm-map-node.is-endless .gm-map-stars {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  letter-spacing: 0;
+  color: #f6d57e;
+  text-shadow: 0 1px 4px #000;
+}
+
+.gm-map-node.is-endless .gm-map-gem b {
+  color: #d6c6ff;
 }
 
 .gm-map-stars {

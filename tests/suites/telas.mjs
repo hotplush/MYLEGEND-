@@ -71,6 +71,46 @@ testes['equipe de 4 e luta 2x2 pela tela'] = async (ok, amb) => {
     ok(p.erros.length === 0, p.erros.join(' | '));
   }));
 };
+testes['Horda Infinita pela tela: carta, mergulho no toque, resultado e recorde no mapa'] = async (ok, amb) => {
+  const p = await abrirJogo(amb, { semVencer: true, tamanho: { width: 844, height: 390 } });
+  await p.evaluate(async () => {
+    const { saveManager: s } = await import('/src/engine/saveManager.ts');
+    for (let i = 0; i < 3; i++) s.recordBiomeClear(i, { stars: [true, false, false], timeSec: 90, score: 1, difficulty: 'normal' });
+  });
+  await p.tocar(/horda/i); await p.tocar('MODO HORDA'); await p.tocar('HORDA INFINITA'); await p.tocar(/JOGAR/);
+  await lutar(p);
+  // Um toque na tela para os controles aparecerem; depois pula, puxa o direcional para baixo e ataca
+  await p.touchscreen.tap(422, 60);
+  await p.locator('.touch-joystick-base').waitFor({ timeout: 8000 });
+  await p.evaluate(() => { const e = window.__e; e.p1.maxHp = e.p1.hp = 1e6; const cair = e.landDive; e.landDive = function (a) { window.__mergulhou = true; cair.call(this, a); }; });
+  await p.waitForFunction(() => { const e = window.__e; return e.p1.y === 0 && e.p1.hitstunFrames <= 0 && e.enemies.length > 0; }, null, { timeout: 15000 });
+  await p.evaluate(() => {
+    const base = document.querySelector('.touch-joystick-base');
+    const r = base.getBoundingClientRect();
+    const ev = (tipo, dy) => base.dispatchEvent(new PointerEvent(tipo, { bubbles: true, pointerId: 7, isPrimary: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 + dy }));
+    base.setPointerCapture = () => {};
+    window.__e.runModularAI = () => {}; // ninguém interrompe o pulo
+    ev('pointerdown', -r.height * 0.4);
+    setTimeout(() => ev('pointermove', r.height * 0.4), 180);
+  });
+  await p.waitForFunction(() => window.__e.p1Input.downHeld && window.__e.p1.y < -14, null, { timeout: 6000 });
+  await p.evaluate(() => window.__e.triggerAction('p1', 'attack'));
+  await p.waitForFunction(() => window.__mergulhou, null, { timeout: 6000 }).catch(() => ok(false, 'direcional para baixo + ataque não mergulhou'));
+  // Vence a onda e escolhe uma carta
+  await p.evaluate(() => { const e = window.__e; e.stageManager.spawnQueue = []; for (const m of e.enemies) if (m.state !== 'death') { m.hp = 0; e.handleActorDeath(m, 10); } });
+  await p.locator('.gm-upgrade-card-btn').nth(2).waitFor({ timeout: 15000 });
+  await p.waitForTimeout(400);
+  const cabe = await p.evaluate(() => { const [t, ...c] = [document.querySelector('.gm-upgrade-eyebrow'), ...document.querySelectorAll('.gm-upgrade-card-btn')].map((x) => x.getBoundingClientRect()); return t.top >= 0 && c.every((r) => r.bottom <= innerHeight); });
+  ok(cabe, 'as cartas não cabem na tela do celular');
+  await p.locator('.gm-upgrade-card-btn').nth(1).click();
+  await p.waitForFunction(() => window.__e.stageManager.waveIndex === 1 && Object.keys(window.__e.blessings).length === 1, null, { timeout: 5000 });
+  await acabar(p);
+  ok(/ONDA 2/.test(await p.locator('.gm-outcome-overlay').innerText()), 'o resultado não mostra a onda');
+  await p.waitForTimeout(800);
+  await p.tocar('MAPA');
+  ok(/onda 2/i.test(await p.locator('.gm-map-node.is-endless').innerText()), 'o recorde não aparece no mapa');
+  ok(p.erros.length === 0, p.erros.join(' | '));
+};
 testes['evoluir um golpe pela tela'] = async (ok, amb) => {
   await Promise.all([{ width: 1280, height: 800 }, { width: 844, height: 390 }].map(async (tamanho) => {
     const p = await abrirJogo(amb, { tamanho });

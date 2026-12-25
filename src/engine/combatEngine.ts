@@ -23,6 +23,7 @@ import type {
 } from '../types/game';
 import { CHARACTERS_DB } from '../data/charactersDb';
 import { getPaletteSpec } from '../data/expansionPacks';
+import { shade } from './energyVfx';
 import { paletteCanvasFilter, tintForPalette } from './paletteTint';
 import { STAGE_HAZARDS } from '../data/stageHazards';
 import { spriteNormalizer } from './spriteNormalizer';
@@ -38,10 +39,11 @@ import {
 import { PixelVfxSystem, type VfxHitPayload } from './vfxSystem';
 import { inputManager } from './inputManager';
 import { saveManager } from './saveManager';
-import { BOSS_RUSH_STAGES, HORDE_UPGRADES, StageManager, biomeToStage } from '../modes/stageManager';
+import { BOSS_RUSH_STAGES, StageManager, biomeToStage } from '../modes/stageManager';
+import { blessingPower, drawBlessings, getBlessing, type BlessingRanks, type BlessingSpec } from '../data/blessings';
 import { getBattleCast } from '../data/battleCast';
 import { BASE_ATTACK, evolveAttack, evolveMoves } from '../data/skillEvolution';
-import { HORDE_BIOMES, HORDE_BOSS, HORDE_CHALLENGE, HORDE_DIFFICULTIES, HORDE_LEVELS, HORDE_RELICS, HORDE_RULES, HORDE_TEAM, countWaves, getChallenger, getLevelInfo } from '../data/hordeConfig';
+import { HORDE_BIOMES, HORDE_BOSS, HORDE_CHALLENGE, HORDE_DIFFICULTIES, HORDE_ENDLESS, HORDE_LEVELS, HORDE_RELICS, HORDE_RULES, HORDE_TEAM, countWaves, getChallenger, getLevelInfo } from '../data/hordeConfig';
 import {
   FIGHT_BALANCE_RULES,
   FINISHER_RECOVERY_SEC,
@@ -91,6 +93,29 @@ const THROW_WHIFF_FRAMES = 18;
 const THROW_RANGE = 56;
 const AIR_TECH_INVULN_FRAMES = 10;
 
+/**
+ * COMBATE AÉREO, sem comando novo: atacar logo depois de pular é o golpe que levanta; no ar, a
+ * sequência continua; baixo (ou defesa) + ataque desce com tudo.
+ */
+const AIR = {
+  /** Só levanta quem ainda sobe com esta força, no começo do pulo */
+  risingVy: -150,
+  launchVy: -315,
+  launchSelfVy: -235,
+  /** Cada acerto no ar segura os dois no alto, até este número de acertos por pulo */
+  hoverVy: -105,
+  hoverTargetVy: -130,
+  maxHits: 4,
+  spikeVy: 400,
+  diveMinHeight: 14,
+  diveHangFrames: 7,
+  diveSpeed: 640,
+  diveRadius: 74,
+  diveDamage: 1.5,
+  /** Quadros parado depois de cair: errou o mergulho, fica aberto */
+  diveLagFrames: 17,
+};
+
 const DIFFICULTY_TUNING: Record<
   DifficultyLevel,
   { enemyHpMult: number; enemyDmgMult: number; aiThinkScale: number }
@@ -108,6 +133,8 @@ interface BufferedInput {
   attackReleasePending: boolean;
   blockHeld: boolean;
   blockJustPressed: number;
+  /** Direcional para baixo (toque e controle); no teclado, baixo já é a defesa */
+  downHeld: boolean;
   dash: number;
   throwBtn: number;
   special1: number;
@@ -124,6 +151,7 @@ function createBufferedInput(): BufferedInput {
     attackReleasePending: false,
     blockHeld: false,
     blockJustPressed: 0,
+    downHeld: false,
     dash: 0,
     throwBtn: 0,
     special1: 0,
@@ -178,6 +206,8 @@ export interface PixelCombatConfig {
   onSnapshot: (snap: CombatSnapshot) => void;
   onRequestPause?: () => void;
   onCombatMilestone?: (event: CombatMilestoneEvent) => void;
+  /** Horda Infinita (só no modo Horda) */
+  endless?: boolean;
 }
 
 function computeComboRank(combo: number): ComboRank {
@@ -228,6 +258,12 @@ export class PixelCombatEngine {
   private stageManager: StageManager;
   private hordeDirector = new HordeDirector();
   private readonly biomeIndex: number;
+  /** Bênçãos escolhidas nesta partida e as três cartas da vez */
+  private blessings: BlessingRanks = {};
+  private offers: BlessingSpec[] = [];
+  /** Recorde da Horda Infinita antes desta partida, e o XP dela que já está salvo */
+  private readonly endlessBefore = saveManager.getSave().campaign.endless;
+  private bankedXp = 0;
   private hurtFlashTimer = 0;
   private lastP1Hp = 0;
   private comboGoalShown = false;
@@ -258,6 +294,7 @@ export class PixelCombatEngine {
   private padWasMoving: Partial<Record<PlayerSlot, boolean>> = {};
   private padWasAttackHeld: Partial<Record<PlayerSlot, boolean>> = {};
   private padWasBlockHeld: Partial<Record<PlayerSlot, boolean>> = {};
+  private padWasDown: Partial<Record<PlayerSlot, boolean>> = {};
   private squad: SquadPlayer[] = [];
   private foeOf = new WeakMap<FighterActor, FighterActor>();
   /** Pausa de impacto de cada lutador na luta em equipe, e a folga até a próxima */
@@ -361,7 +398,7 @@ export class PixelCombatEngine {
     this.stageManager =
       config.mode === 'boss_rush'
         ? new StageManager(BOSS_RUSH_STAGES, true)
-        : new StageManager([biomeToStage(HORDE_BIOMES[this.biomeIndex])], false, this.team());
+        : new StageManager([biomeToStage(HORDE_BIOMES[this.biomeIndex])], false, this.team(), this.isEndless());
 
     this.p1 = this.createActor(
       'p1',
@@ -416,7 +453,8 @@ export class PixelCombatEngine {
       config.p1Id,
       config.p2Id,
       this.biomeIndex,
-      config.squad?.map((m) => m.characterId)
+      config.squad?.map((m) => m.characterId),
+      this.isEndless()
     );
     void spriteNormalizer.prepare(this.cast);
     this.emitSnapshot();
@@ -424,6 +462,21 @@ export class PixelCombatEngine {
 
   private isDuelMode(): boolean {
     return this.config.mode === 'fight' || this.config.mode === 'arcade';
+  }
+
+  private isEndless(): boolean {
+    return this.config.mode === 'horde' && Boolean(this.config.endless);
+  }
+
+  /** Bioma 07 da campanha: o Ceifador em 3 fases */
+  private isFinalBiome(): boolean {
+    return this.config.mode === 'horde' && !this.isEndless() && this.biomeIndex === HORDE_BIOMES.length - 1;
+  }
+
+  /** Número da bênção no nível atual; 0 se a equipe não tem ou se `actor` não é da equipe. */
+  private blessing(actor: FighterActor | null, id: HordeUpgradeId): number {
+    if (!this.blessings[id] || !actor || !this.heroes().includes(actor)) return 0;
+    return blessingPower(this.blessings, id);
   }
 
   private isWaveMode(): boolean {
@@ -532,6 +585,11 @@ export class PixelCombatEngine {
       airTechCooldown: 0,
       airTechSpinFrames: 0,
       dropThroughTimer: 0,
+      airHits: 0,
+      launching: false,
+      diving: false,
+      diveFrames: 0,
+      landLagFrames: 0,
       statuses: [],
       chargeTime: 0,
       chargeReleaseLevel: 0,
@@ -547,26 +605,47 @@ export class PixelCombatEngine {
 
   public applyHordeUpgrade(choice: HordeUpgradeId): void {
     if (!this.stageManager.pendingStageUpgrade) return;
+    const spec = this.offers.find((o) => o.id === choice);
+    if (!spec) return;
+    const rank = (this.blessings[choice] ?? 0) + 1;
+    this.blessings[choice] = rank;
+    const power = blessingPower(this.blessings, choice);
     if (choice === 'power_surge') {
-      this.p1DamageBonus += 0.25;
-      this.vfx.spawnDamageNumber(this.p1.x, -74, 'DMG +25%!', '#FF4E78');
+      this.p1DamageBonus += power;
     } else if (choice === 'swift_flow') {
-      this.p1SpeedBonus += 0.15;
-      this.p1CooldownBonus *= 0.8;
-      this.vfx.spawnDamageNumber(this.p1.x, -74, t('FLUXO UP!'), '#FFBE33');
-    } else {
+      this.p1SpeedBonus += power * 0.75;
+      this.p1CooldownBonus *= 1 - power;
+    } else if (choice === 'vital_heart') {
       for (const hero of this.heroes()) {
-        hero.maxHp += 220;
+        hero.maxHp += power;
         hero.hp = hero.maxHp;
         hero.trailHp = hero.maxHp;
       }
-      this.vfx.spawnDamageNumber(this.p1.x, -74, 'MAX HP!', '#54FFE8');
     }
+    this.vfx.spawnDamageNumber(this.p1.x, -74, spec.title, spec.accent);
     for (const hero of this.heroes()) hero.energy = hero.maxEnergy;
     soundEngine.playWaveClear();
+    this.leaveUpgrade();
+  }
+
+  private leaveUpgrade(): void {
+    this.offers = [];
     this.stageManager.advanceAfterUpgrade();
     this.setupStageHazards(this.getActiveTheme());
+    if (this.isEndless()) this.bankEndless();
     this.emitSnapshot();
+  }
+
+  /** Horda Infinita: a cada onda, recorde e XP já ficam salvos. Sair ou fechar o jogo não perde nada. */
+  private bankEndless(): void {
+    const wave = this.stageManager.waveIndex + 1;
+    saveManager.recordEndless(wave, this.p1Score);
+    const earned = Math.round(this.hordeKillXp * this.hordeDifficulty().xpMult * this.team().xp);
+    saveManager.addHordeXp(this.config.p1Id, earned - this.bankedXp);
+    this.bankedXp = earned;
+    // O próximo cenário carrega antes de precisar
+    const { cycle, themes } = HORDE_ENDLESS;
+    PixelArenaRenderer.preload(themes[Math.floor((wave + 1) / cycle) % themes.length]);
   }
 
   // ==================== CONTROLES SANDBOX / TREINO (TEST_ARENA) ====================
@@ -668,7 +747,8 @@ export class PixelCombatEngine {
 
   /** Dano dos inimigos nos modos de onda: dificuldade, chefe e tamanho da equipe. */
   private waveDamage(actor: FighterActor): number {
-    return DIFFICULTY_TUNING[this.config.difficulty].enemyDmgMult * this.finalBossDamage(actor) * this.team().damage;
+    const stage = (this.stageManager.currentStage.enemyDamageMult ?? 1) * (this.isEndless() && actor.isBoss ? HORDE_ENDLESS.boss.damage : 1);
+    return DIFFICULTY_TUNING[this.config.difficulty].enemyDmgMult * this.finalBossDamage(actor) * this.team().damage * stage;
   }
 
   /** Horda: cada lutador entra com as evoluções compradas para ele. */
@@ -891,6 +971,10 @@ export class PixelCombatEngine {
     target.blockHeld = held;
   }
 
+  public setDownHold(player: PlayerSlot, held: boolean): void {
+    this.inputOf(player).downHeld = held;
+  }
+
   public triggerAction(
     player: PlayerSlot,
     action: 'jump' | 'attack' | 'dash' | 'throw' | 'special1' | 'special2' | 'special3'
@@ -958,6 +1042,10 @@ export class PixelCombatEngine {
     actor.airTechReady = false;
     actor.airTechCooldown = 0;
     actor.airTechSpinFrames = 0;
+    actor.airHits = 0;
+    actor.launching = false;
+    actor.diving = false;
+    actor.landLagFrames = 0;
     actor.chargeTime = 0;
     actor.chargeReleaseLevel = 0;
     actor.chargePulseTimer = 0;
@@ -1111,6 +1199,9 @@ export class PixelCombatEngine {
       this.padWasBlockHeld[player] = false;
       this.setBlockHold(player, false);
     }
+
+    if (pad.downHeld || this.padWasDown[player]) this.setDownHold(player, pad.downHeld);
+    this.padWasDown[player] = pad.downHeld;
 
     if (pad.jumpPressed) this.triggerAction(player, 'jump');
     if (pad.dashPressed) this.triggerAction(player, 'dash');
@@ -1297,7 +1388,7 @@ export class PixelCombatEngine {
           ? HORDE_RULES.hurtFlashSec
           : Math.max(0, this.hurtFlashTimer - rawDt);
       this.lastP1Hp = this.p1.hp;
-      if (!this.comboGoalShown && this.p1MaxCombo >= HORDE_BIOMES[this.biomeIndex].stars.minCombo) {
+      if (!this.isEndless() && !this.comboGoalShown && this.p1MaxCombo >= HORDE_BIOMES[this.biomeIndex].stars.minCombo) {
         // Recompensa na hora: avisa a meta batida no meio da luta
         this.comboGoalShown = true;
         this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 96, t('META DE COMBO'), '#F3D68F');
@@ -1617,7 +1708,7 @@ export class PixelCombatEngine {
         this.bossIntroTitle =
           newPhase === 2 ? t('⚠ FÚRIA DO CHEFE!') : t('⚠ ÚLTIMO FÔLEGO!');
         soundEngine.playBossPhase();
-        if (this.config.mode === 'horde' && this.biomeIndex === HORDE_BIOMES.length - 1) {
+        if (this.isFinalBiome()) {
           this.bossIntroTitle = ''; // cairia atrás do HUD
           // Fôlego para quem luta: cada fase nova solta um coração
           this.vfx.spawnLootDrop(boss.x, 'health_heart');
@@ -1846,6 +1937,8 @@ export class PixelCombatEngine {
       actor.guardCrushFrames > 0 ||
       actor.throwStartupFrames > 0 ||
       actor.throwWhiffFrames > 0 ||
+      actor.diving ||
+      actor.landLagFrames > 0 ||
       this.hasStatus(actor, 'stun')
     ) {
       actor.isBlocking = false;
@@ -1855,6 +1948,20 @@ export class PixelCombatEngine {
     const spec = CHARACTERS_DB[actor.characterId];
     const slowMult = this.getSlowMultiplier(actor);
     const spdMult = (actor.team === 'p1' ? this.p1SpeedBonus : 1.0) * slowMult;
+
+    // 0A2. MERGULHO: baixo (ou defesa) + ataque no ar. Cancela o ataque aéreo
+    if (
+      (buf.downHeld || buf.blockHeld) &&
+      buf.attack > 0 &&
+      actor.y < -AIR.diveMinHeight &&
+      actor.vy !== 0 &&
+      actor.state !== 'dash' &&
+      !actor.state.startsWith('special')
+    ) {
+      buf.attack = 0;
+      this.startDive(actor);
+      return;
+    }
 
     // 0B. Bloqueio / Defesa Ativa (segurar DEF ou S/Baixo — usa animação real `block`!)
     const canBlock =
@@ -2083,6 +2190,112 @@ export class PixelCombatEngine {
     if (!this.lowFxMode) {
       this.vfx.spawnDust(actor.x, actor.y, actor.facing, 'dash');
     }
+
+    const fire = this.blessing(actor, 'fire_trail');
+    if (fire > 0 && actor.y > -4) {
+      this.vfx.spawnGroundHazard(
+        actor.uid, actor.team, actor.x + dir * 40, 'lava_pool', 50, 2.4,
+        fire * this.p1DamageBonus, 1, '#FF6E0F', '#FFC65C'
+      );
+    }
+    if (meleeThreat || projThreat) this.riposte(actor);
+  }
+
+  /** Explosão no chão em volta de `x`, com a cor da bênção. O desenho usa o mesmo raio do dano. */
+  private blessingBurst(actor: FighterActor, x: number, radius: number, damage: number, color: string, kbY = -120, strength = 0.6): void {
+    this.vfx.spawnAnimatedAreaBurst({
+      ownerUid: actor.uid,
+      team: actor.team,
+      x: Math.max(-ARENA_HALF_WIDTH + 20, Math.min(ARENA_HALF_WIDTH - 20, x)),
+      y: -20,
+      facing: actor.facing,
+      radius,
+      duration: 0.3,
+      damage: Math.round(damage),
+      knockbackX: 130,
+      knockbackY: kbY,
+      hitstunFrames: 16,
+      primaryColor: color,
+      secondaryColor: shade(color, 0.35),
+      vfxHeight: 70,
+      strength,
+    });
+  }
+
+  /** Bênção CONTRAGOLPE */
+  private riposte(actor: FighterActor): void {
+    const power = this.blessing(actor, 'riposte');
+    if (power > 0) this.blessingBurst(actor, actor.x, 92, power * this.p1DamageBonus, getBlessing('riposte').accent, -150, 0.85);
+  }
+
+  /** Para no ar um instante (o aviso) e desce reto, atravessando plataformas. */
+  private startDive(actor: FighterActor): void {
+    actor.diving = true;
+    actor.diveFrames = AIR.diveHangFrames;
+    actor.dropThroughTimer = 0.6;
+    actor.launching = false;
+    actor.isBlocking = false;
+    actor.chargeTime = 0;
+    actor.repeatedAttacks = 0;
+    actor.comboResetTimer = 0;
+    this.setActorState(actor, 'heavy', true);
+    actor.stateTriggerFired = true; // o dano sai na queda, não no quadro do golpe pesado
+    this.pushAfterimage(actor);
+    soundEngine.playSwing(true, true, this.getSpatialPan(actor.x));
+  }
+
+  private stepDive(actor: FighterActor, dt: number): void {
+    if (actor.state !== 'heavy') {
+      actor.diving = false; // foi atingido
+      return;
+    }
+    if (actor.diveFrames > 0) {
+      actor.diveFrames -= 1;
+      actor.vy = -30 - GRAVITY * dt;
+      actor.vx *= 0.8;
+      return;
+    }
+    actor.vy = AIR.diveSpeed;
+    actor.vx = actor.facing * 90;
+    this.pushAfterimage(actor);
+  }
+
+  private landDive(actor: FighterActor): void {
+    actor.diving = false;
+    actor.vx = 0;
+    actor.landLagFrames = AIR.diveLagFrames;
+    const spec = CHARACTERS_DB[actor.characterId];
+    const sky = this.blessings.sky_hunter && this.heroes().includes(actor) ? 1.35 : 1;
+    const bonus = actor.team === 'p1' ? this.p1DamageBonus : this.isWaveMode() ? this.waveDamage(actor) : 1;
+    const color = tintForPalette(spec.primaryColor, actor.palette);
+    this.blessingBurst(actor, actor.x, AIR.diveRadius * sky, spec.attackDamage * AIR.diveDamage * bonus, color, -190, 0.85);
+    this.vfx.spawnGroundDecal(actor.x, 'crack', 26, color);
+    this.triggerScreenShake(8, 4);
+    soundEngine.playChargedRelease(false, this.getSpatialPan(actor.x));
+  }
+
+  /** O que muda quando o golpe acerta no ar (ou levanta quem está no chão). */
+  private airImpact(attacker: FighterActor, target: FighterActor, launcher: boolean, finisher: boolean): void {
+    if (target.state !== 'hit') return;
+    if (CHARACTERS_DB[target.characterId].isFlying) return;
+    const mob = this.isHordeMob(target);
+    // Bruto e Guarda-Lâmina são pesados demais para subir
+    if (this.isWaveMode() && target.team === 'p2' && !mob && !target.isBoss) return;
+    const dir = attacker.facing;
+    if (launcher) {
+      target.vy = AIR.launchVy;
+      target.vx = dir * 40;
+      target.hitstunFrames = mob ? 46 : target.hitstunFrames + 8;
+    } else if (target.y < -6 && finisher) {
+      target.vy = AIR.spikeVy;
+      target.vx = dir * 130;
+    } else if (target.y < -6) {
+      target.vy = AIR.hoverTargetVy;
+      target.vx = dir * 36;
+      target.hitstunFrames = mob ? 36 : target.hitstunFrames + 6;
+    }
+    // Lutador pode se recuperar no ar; inimigo comum não
+    if (!mob) target.airTechReady = true;
   }
 
   private startBasicAttack(actor: FighterActor): void {
@@ -2091,6 +2304,10 @@ export class PixelCombatEngine {
     actor.isBlocking = false;
     actor.repeatedAttacks = actor.comboResetTimer > 0 ? actor.repeatedAttacks + 1 : 1;
     actor.comboStep = actor.comboResetTimer > 0 ? (actor.comboStep + 1) % 3 : 0;
+    // Atacar logo no começo do pulo levanta quem está na frente
+    actor.launching =
+      actor.y < 0 && actor.vy < AIR.risingVy && actor.airHits === 0 && !spec.isFlying;
+    if (actor.launching) actor.comboStep = 0;
     const isFinisher = actor.comboStep === 2;
     actor.comboResetTimer = 0.72;
     actor.attackCooldown =
@@ -2201,7 +2418,7 @@ export class PixelCombatEngine {
   /** O Ceifador do bioma 07 bate mais forte a cada fase; os outros desafiantes têm um valor só. */
   private finalBossDamage(actor: FighterActor): number {
     if (this.config.mode !== 'horde' || !actor.isBoss) return 1;
-    return this.biomeIndex === HORDE_BIOMES.length - 1
+    return this.isFinalBiome()
       ? HORDE_BOSS.damageMult[actor.bossPhase]
       : HORDE_CHALLENGE.damageMult;
   }
@@ -2598,6 +2815,9 @@ export class PixelCombatEngine {
       actor.specialCooldowns[i] = Math.max(0, actor.specialCooldowns[i] - dt);
     }
 
+    if (actor.landLagFrames > 0) actor.landLagFrames -= 1;
+    if (actor.y === 0 && actor.vy === 0) actor.airHits = 0;
+
     // Rastreia bloqueio contínuo (para IA punir com Agarrão) + regeneração da Barra de Guarda
     if (actor.isBlocking && actor.state !== 'death') {
       actor.consecutiveBlockTime += dt;
@@ -2823,7 +3043,7 @@ export class PixelCombatEngine {
       actor.telegraphHeld += dt;
       actor.frameTimer = 0;
       actor.vx *= 0.8;
-    } else {
+    } else if (!actor.diving || actor.frameIndex < triggerFrame) {
       actor.frameTimer += dt;
     }
     const stepSec = 1 / Math.max(1, fps);
@@ -2871,6 +3091,8 @@ export class PixelCombatEngine {
       }
     }
 
+    if (actor.diving) this.stepDive(actor, dt);
+
     const prevY = actor.y;
     actor.x += actor.vx * dt;
 
@@ -2911,6 +3133,7 @@ export class PixelCombatEngine {
         actor.y = 0;
         actor.vy = 0;
         actor.airTechReady = false;
+        if (actor.diving) this.landDive(actor);
         if (prevY < -6) {
           const isHeavy = CHARACTERS_DB[actor.characterId].sizeTier === 'boss';
           soundEngine.playLand(isHeavy, this.getSpatialPan(actor.x));
@@ -2955,6 +3178,10 @@ export class PixelCombatEngine {
     const targets = attacker.team === 'p1' ? this.enemies : [this.p1, ...this.allies];
     const chargeLvl = attacker.chargeReleaseLevel;
     attacker.chargeReleaseLevel = 0;
+    const launcher = attacker.launching && chargeLvl === 0;
+    attacker.launching = false;
+    const inAir = !spec.isFlying && chargeLvl === 0 && (launcher || attacker.y < -8);
+    let airHit = false;
 
     const isFinisher = chargeLvl > 0 || attacker.comboStep === 2;
     const comboMult =
@@ -3016,6 +3243,10 @@ export class PixelCombatEngine {
           chargeLvl > 0,
           chargeLvl > 0 ? evo.chargedStatus : undefined
         );
+        if (inAir) {
+          this.airImpact(attacker, target, launcher, isFinisher);
+          if (target.hitstunFrames > 0 || target.hp <= 0) airHit = true;
+        }
         if (chargeLvl > 0 && evo.chargedHeal > 0) {
           const heal = Math.min(attacker.maxHp - attacker.hp, Math.round(rawDamage * evo.chargedHeal));
           if (heal > 0) {
@@ -3026,6 +3257,34 @@ export class PixelCombatEngine {
         }
       }
     }
+    // Quem acerta no ar fica no ar, um número limitado de vezes por pulo
+    if (airHit && attacker.airHits < AIR.maxHits) {
+      attacker.airHits += 1;
+      attacker.vy = launcher ? AIR.launchSelfVy : Math.min(attacker.vy, AIR.hoverVy);
+      if (launcher) {
+        this.vfx.spawnDirectionalSparks(attacker.x + attacker.facing * 24, attacker.y - 20, attacker.facing, spec.primaryColor, spec.secondaryColor, this.lowFxMode ? 4 : 10);
+      }
+    }
+
+    if (isFinisher) {
+      const shock = this.blessing(attacker, 'ground_shock');
+      if (shock > 0) {
+        this.blessingBurst(attacker, attacker.x + attacker.facing * 34, 84, shock * this.p1DamageBonus, getBlessing('ground_shock').accent);
+      }
+      const wave = this.blessing(attacker, 'cutting_wave');
+      if (wave > 0) this.vfx.spawnBlessingWave(attacker, wave * this.p1DamageBonus, getBlessing('cutting_wave').accent);
+    }
+  }
+
+  /** Dano extra das bênçãos conforme o estado de quem apanha. */
+  private blessedDamage(attacker: FighterActor | null, target: FighterActor, damage: number): number {
+    let mult = 1;
+    if (target.y < -10) mult += this.blessing(attacker, 'sky_hunter');
+    if (target.hp < target.maxHp / 3) mult += this.blessing(attacker, 'mercy');
+    if (['burn', 'poison', 'slow'].some((s) => this.hasStatus(target, s as StatusEffectType))) {
+      mult += this.blessing(attacker, 'catalyst');
+    }
+    return Math.round(damage * mult);
   }
 
   private applyDamageImpact(
@@ -3073,6 +3332,7 @@ export class PixelCombatEngine {
         this.applyStatus(attacker, 'stun', 0.65);
         this.vfx.spawnDamageNumber(attacker.x, attacker.y - 64, t('ABERTO!'), '#FFD966');
       }
+      this.riposte(target);
       return;
     }
 
@@ -3081,7 +3341,7 @@ export class PixelCombatEngine {
       mode: this.isWaveMode() ? 'horde' : 'fight',
       attackerId,
       target,
-      rawDamage,
+      rawDamage: this.blessedDamage(attacker, target, rawDamage),
       rawKnockbackX: rawKbX,
       rawKnockbackY: rawKbY,
       rawHitstunFrames,
@@ -3190,6 +3450,18 @@ export class PixelCombatEngine {
       this.applyStatus(target, onHitStatus.effect, onHitStatus.duration, onHitStatus.power ?? 1);
     }
 
+    if (attacker && moveClass === 'attack' && target.hp > 0) {
+      const venom = this.blessing(attacker, 'venom');
+      if (venom > 0) this.applyStatus(target, 'poison', 3, venom * this.p1DamageBonus);
+      const chill = isFinisher ? this.blessing(attacker, 'chill') : 0;
+      if (chill > 0) this.applyStatus(target, 'slow', 2.5, chill);
+    }
+    const thirst = moveClass === 'attack' ? this.blessing(attacker, 'thirst') : 0;
+    if (attacker && thirst > 0 && attacker.state !== 'death') {
+      attacker.hp = Math.min(attacker.maxHp, attacker.hp + Math.max(1, Math.round(resolved.damage * thirst)));
+      attacker.trailHp = Math.max(attacker.trailHp, attacker.hp);
+    }
+
     // Lifesteal buff no atacante
     if (attacker && attacker.state !== 'death' && this.hasStatus(attacker, 'lifesteal')) {
       const ls = attacker.statuses.find((s) => s.type === 'lifesteal');
@@ -3239,7 +3511,8 @@ export class PixelCombatEngine {
     const isHeavy = isFinisher || moveClass !== 'attack';
     const isUltimate = moveClass === 'special3';
     const fromSummon = attacker?.summonLife !== undefined;
-    if (!fromSummon) {
+    // Fogo e poças no chão ferem aos poucos: não param a tela
+    if (!fromSummon && rawHitstunFrames > 0) {
       let stop = isUltimate ? 9 : isFinisher ? 7 : moveClass !== 'attack' ? 5 : target.team === 'p1' ? 3 : 4;
       // Inimigos pesados congelam um pouco mais
       if (target.team === 'p2') {
@@ -3349,7 +3622,7 @@ export class PixelCombatEngine {
     }
   }
 
-  private handleActorDeath(target: FighterActor, kbX: number): void {
+  private handleActorDeath(target: FighterActor, kbX: number, swept = false): void {
     // 3ª relíquia: uma volta por fase
     if (target === this.p1 && this.relics >= 3 && !this.reviveUsed) {
       this.reviveUsed = true;
@@ -3403,6 +3676,10 @@ export class PixelCombatEngine {
         ? HORDE_LEVELS.xpBoss
         : (HORDE_LEVELS.xpPerKill[target.characterId] ?? HORDE_LEVELS.xpDefaultKill) / this.team().mobs;
       this.p1Score += target.isBoss ? 2500 : 350;
+      const blast = swept ? 0 : this.blessing(this.p1, 'last_blast');
+      if (blast > 0) {
+        this.blessingBurst(this.p1, target.x, 78, blast * this.p1DamageBonus, getBlessing('last_blast').accent);
+      }
       const roll = Math.random();
       if (target.isBoss) {
         this.vfx.spawnLootDrop(target.x - 16, 'health_heart');
@@ -3425,7 +3702,7 @@ export class PixelCombatEngine {
         for (const mob of this.enemies) {
           if (mob.state === 'death') continue;
           mob.hp = 0;
-          this.handleActorDeath(mob, 0);
+          this.handleActorDeath(mob, 0, true);
         }
       }
     }
@@ -3518,14 +3795,16 @@ export class PixelCombatEngine {
         mob.hp = mob.maxHp;
         mob.trailHp = mob.maxHp;
         if (nextSpawn.elite) mob.drawScale = 1.2;
-      } else if (this.config.mode === 'horde' && this.biomeIndex === HORDE_BIOMES.length - 1) {
+      } else if (this.isFinalBiome()) {
         // Chefe final da Horda: luta em 3 fases
         mob.aiProfile = 'boss_multiphase';
         mob.maxHp = Math.round(mob.maxHp * HORDE_BOSS.hpMult);
         mob.hp = mob.maxHp;
         mob.trailHp = mob.maxHp;
       } else if (this.config.mode === 'horde') {
-        mob.maxHp = Math.round(mob.maxHp * HORDE_CHALLENGE.hpMult);
+        const { hp, boss } = HORDE_ENDLESS;
+        const scale = this.isEndless() ? boss.hp * hp.growth ** this.stageManager.waveIndex : HORDE_CHALLENGE.hpMult;
+        mob.maxHp = Math.round(mob.maxHp * scale);
         mob.hp = mob.maxHp;
         mob.trailHp = mob.maxHp;
       }
@@ -3571,7 +3850,11 @@ export class PixelCombatEngine {
       if (this.loadedHazardTheme !== nextTheme) {
         this.setupStageHazards(nextTheme);
       }
-      if (this.config.mode === 'horde') {
+      if (prog.openedUpgradeBeat) {
+        this.offers = drawBlessings(this.blessings);
+        if (this.offers.length === 0) this.leaveUpgrade(); // já tem todas no máximo
+      }
+      if (this.config.mode === 'horde' && !this.isEndless()) {
         saveManager.recordHordeProgress(
           this.p1Score,
           this.biomeIndex + 1,
@@ -3640,8 +3923,11 @@ export class PixelCombatEngine {
         victory: false,
         score: this.p1Score,
         maxCombo: this.p1MaxCombo,
-        stageOneBased:
-          this.config.mode === 'horde' ? this.biomeIndex + 1 : this.stageManager.stageIndex + 1,
+        stageOneBased: this.isEndless()
+          ? undefined
+          : this.config.mode === 'horde'
+            ? this.biomeIndex + 1
+            : this.stageManager.stageIndex + 1,
         waveOneBased: this.stageManager.waveIndex + 1,
         hordeCleared: false,
       });
@@ -3724,7 +4010,8 @@ export class PixelCombatEngine {
         this.hordeDifficulty().xpMult *
         this.team().xp
     );
-    saveManager.addHordeXp(this.config.p1Id, gained);
+    saveManager.addHordeXp(this.config.p1Id, gained - this.bankedXp);
+    this.bankedXp = gained;
     const a = getLevelInfo(this.hordeStartXp);
     const b = getLevelInfo(this.hordeStartXp + gained);
     const baseHp = FightBalancer.getNormalizedHp('horde', this.config.p1Id, false);
@@ -3750,6 +4037,7 @@ export class PixelCombatEngine {
   /** Resultado da Horda. Na vitória também grava estrelas e recordes. */
   private hordeOutcomeInfo(victory: boolean, score: number): HordeResult | undefined {
     if (this.config.mode !== 'horde') return undefined;
+    if (this.isEndless()) return this.endlessOutcomeInfo(score);
     const biome = HORDE_BIOMES[this.biomeIndex];
     const { minHpRatio, minCombo } = biome.stars;
     const hpRatio = this.p1.hp / this.p1.maxHp;
@@ -3821,6 +4109,35 @@ export class PixelCombatEngine {
         after.stars.filter((on, i) => on && !before.stars[i]).length
       ),
       nextBiome: nextOpen ? next : null,
+    };
+  }
+
+  /** Resultado da Horda Infinita: sem estrelas, vale a onda alcançada. */
+  private endlessOutcomeInfo(score: number): HordeResult {
+    const wave = this.stageManager.waveIndex + 1;
+    const { bestWave, bestScore } = this.endlessBefore;
+    saveManager.recordEndless(wave, score);
+    return {
+      biomeLabel: t('HORDA INFINITA'),
+      timeSec: this.matchSeconds,
+      maxCombo: this.p1MaxCombo,
+      enemiesLeft: 0,
+      goals: [],
+      endless: { wave, bestBefore: bestWave },
+      record: { stars: [false, false, false], bestTimeSec: null, bestScore: Math.max(bestScore, score), topDifficulty: null },
+      newBestTime: false,
+      newBestScore: bestScore > 0 && score > bestScore,
+      news: null,
+      nextBiome: null,
+      isFinal: false,
+      openedBiome: null,
+      newFighter: null,
+      chestReady: false,
+      difficulty: {
+        name: this.hordeDifficulty().name,
+        xpBonusPct: Math.round((this.hordeDifficulty().xpMult - 1) * 100),
+      },
+      level: this.grantHordeXp(false, 0),
     };
   }
 
@@ -3908,20 +4225,28 @@ export class PixelCombatEngine {
         stageName: stage.name,
         totalStages: this.stageManager.totalStages,
         waveIndex: this.stageManager.waveIndex,
-        totalWaves: this.config.mode === 'horde' ? countWaves(stage.waves) : stage.waves.length,
+        totalWaves: this.isEndless() ? 0 : this.config.mode === 'horde' ? countWaves(stage.waves) : stage.waves.length,
+        blessings: (Object.keys(this.blessings) as HordeUpgradeId[]).map((id) => {
+          const { title, text, accent } = getBlessing(id);
+          const rank = this.blessings[id] ?? 1;
+          return { title, text: text(rank), rank, accent };
+        }),
         kills: this.stageManager.kills,
         remainingEnemies: alive + this.stageManager.remainingInQueue,
         bannerText: this.stageManager.bannerText,
         bannerTimer: this.stageManager.bannerTimer,
         pendingUpgrade: this.stageManager.pendingStageUpgrade,
-        upgradeChoices: HORDE_UPGRADES,
+        upgradeChoices: this.offers.map((o) => {
+          const rank = (this.blessings[o.id] ?? 0) + 1;
+          return { id: o.id, title: o.title, subtitle: o.text(rank), accent: o.accent, art: `./ui/cards/card_${o.art}.png`, rank, max: o.power.length };
+        }),
         isBossWave: this.stageManager.currentWaveHasBoss,
         boss:
           this.config.mode === 'horde' && boss
             ? {
                 name: CHARACTERS_DB[boss.characterId].name,
                 hp: Math.max(0, boss.hp / boss.maxHp),
-                phase: this.biomeIndex === HORDE_BIOMES.length - 1 ? boss.bossPhase : null,
+                phase: this.isFinalBiome() ? boss.bossPhase : null,
               }
             : undefined,
         hurtFlash: this.hurtFlashTimer / HORDE_RULES.hurtFlashSec,

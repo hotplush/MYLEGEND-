@@ -37,6 +37,8 @@ interface CombatSceneProps {
   p1Palette: PaletteId;
   p2Palette: PaletteId;
   squad: SquadMember[];
+  /** Horda Infinita */
+  endless?: boolean;
   arcadeIsFinal?: boolean;
   onArcadeAdvance?: () => void;
   onCycleTrainingFighter?: () => void;
@@ -184,6 +186,7 @@ function makeInitialSnapshot(
       bannerTimer: 2,
       pendingUpgrade: false,
       upgradeChoices: [],
+      blessings: [],
       isBossWave: mode === 'boss_rush',
     },
     training:
@@ -229,6 +232,11 @@ const LevelRow: React.FC<Pick<HordeResult, 'level' | 'difficulty'>> = ({ level, 
   );
 };
 
+function endlessText({ wave, bestBefore }: NonNullable<HordeResult['endless']>): string {
+  if (bestBefore === 0) return t('sua primeira marca');
+  return wave > bestBefore ? t`novo recorde! antes: onda ${bestBefore}` : t`seu recorde: onda ${bestBefore}`;
+}
+
 function formatClock(sec: number): string {
   const whole = Math.floor(sec);
   return `${String(Math.floor(whole / 60)).padStart(2, '0')}:${String(whole % 60).padStart(2, '0')}`;
@@ -244,6 +252,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
   p1Palette,
   p2Palette,
   squad,
+  endless = false,
   arcadeIsFinal = false,
   onArcadeAdvance,
   onCycleTrainingFighter,
@@ -389,6 +398,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       p1Palette,
       p2Palette,
       squad,
+      endless,
       arcadeIsFinal,
       onSnapshot: setSnapshot,
       onRequestPause: () => {
@@ -500,6 +510,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     p1Palette,
     p2Palette,
     squad,
+    endless,
     arcadeIsFinal,
     rematchId,
     togglePause,
@@ -728,6 +739,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         onDismissTutorial={dismissTutorial}
         onTogglePause={togglePause}
         onMoveP1={(dir) => engineRef.current?.setMoveX('p1', dir)}
+        onDownHoldP1={(held) => engineRef.current?.setDownHold('p1', held)}
         onActionP1={(act) => engineRef.current?.triggerAction('p1', act)}
         onAttackHoldP1={(held) => engineRef.current?.setAttackHold('p1', held)}
         onBlockHoldP1={(held) => engineRef.current?.setBlockHold('p1', held)}
@@ -832,6 +844,40 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                         </div>
                       </div>
 
+                      <div className="gm-movelist-head">{t('NO AR')}</div>
+                      <div className="gm-movelist-basics">
+                        <div className="gm-movelist-row">
+                          <kbd className="gm-movelist-key">{hints.jump} › {hints.attack}</kbd>
+                          <span>{t('Levanta quem está na frente: ataque assim que pular')}</span>
+                        </div>
+                        <div className="gm-movelist-row">
+                          <kbd className="gm-movelist-key">{hints.attack} › {hints.attack}</kbd>
+                          <span>{t('No ar, continue atacando para segurar o inimigo no alto')}</span>
+                        </div>
+                        <div className="gm-movelist-row">
+                          <kbd className="gm-movelist-key">
+                            {activeDevice === 'keyboard' ? 'S' : t('BAIXO')} + {hints.attack}
+                          </kbd>
+                          <span>{t('Mergulho: cai e atinge todos em volta. Errou, fica aberto')}</span>
+                        </div>
+                      </div>
+
+                      {snapshot.horde.blessings.length > 0 && (
+                        <>
+                          <div className="gm-movelist-head">{t('BÊNÇÃOS DESTA PARTIDA')}</div>
+                          <div className="gm-movelist-basics">
+                            {snapshot.horde.blessings.map((b) => (
+                              <div key={b.title} className="gm-movelist-row">
+                                <strong className="gm-movelist-blessing tabular-nums" style={{ color: b.accent }}>
+                                  {b.title} {b.rank > 1 && b.rank}
+                                </strong>
+                                <span>{b.text}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </>
+                      )}
+
                       <div className="gm-movelist-head">{t('ESPECIAIS')}</div>
                       <div className="gm-movelist-specials">
                         {activeMoves.map((sp, i) => (
@@ -926,7 +972,9 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
           <div
             className={`gm-outcome-title ${snapshot.outcome.victory ? 'is-victory' : 'is-defeat'}`}
           >
-            {snapshot.outcome.victory
+            {snapshot.outcome.horde?.endless
+              ? t`ONDA ${snapshot.outcome.horde.endless.wave}`
+              : snapshot.outcome.victory
               ? snapshot.outcome.horde
                 ? snapshot.outcome.horde.isFinal
                   ? t('HORDA CONCLUÍDA')
@@ -937,7 +985,9 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
 
           <div className="gm-outcome-sub">
             {snapshot.outcome.horde && `${snapshot.outcome.horde.biomeLabel} — `}
-            {snapshot.outcome.horde && !snapshot.outcome.victory
+            {snapshot.outcome.horde?.endless
+              ? endlessText(snapshot.outcome.horde.endless)
+              : snapshot.outcome.horde && !snapshot.outcome.victory
               ? snapshot.horde.isBossWave
                 ? t('o desafiante venceu desta vez')
                 : t`Onda ${snapshot.horde.waveIndex + 1}, faltavam ${snapshot.outcome.horde.enemiesLeft}`
@@ -956,7 +1006,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
               </div>
             )}
 
-          {snapshot.outcome.horde ? (
+          {snapshot.outcome.horde && !snapshot.outcome.horde.endless ? (
             <div className="gm-star-row">
               {snapshot.outcome.horde.goals.map((goal, i) => (
                 <div
@@ -993,6 +1043,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                 </span>
                 <span
                   className={`gm-outcome-best ${snapshot.outcome.horde.newBestTime ? 'is-record' : ''}`}
+                  hidden={Boolean(snapshot.outcome.horde.endless)}
                 >
                   {snapshot.outcome.horde.newBestTime
                     ? t('NOVO RECORDE')

@@ -1,4 +1,4 @@
-import type { CharacterId, DifficultyLevel, HordeBiome, StageConfig } from '../types/game';
+import type { ArenaTheme, CharacterId, DifficultyLevel, HordeBiome, StageConfig } from '../types/game';
 import { t } from '../i18n';
 
 /**
@@ -175,6 +175,72 @@ const challenge = (characterId: CharacterId): StageConfig['waves'][number] => ({
   spawnInterval: 0.9,
   enemies: [{ ...sp(characterId, 1, 'right'), isBoss: true }],
 });
+
+/**
+ * HORDA INFINITA: ondas sorteadas que nunca acabam. A cada 5 ondas entra um desafiante e depois o
+ * cenário muda. Vida e dano dos inimigos sobem a cada onda; vale a maior onda alcançada.
+ */
+export const HORDE_ENDLESS = {
+  /** Abre ao concluir este bioma */
+  unlockBiome: 3,
+  /** Ondas em cada cenário; a última é do desafiante */
+  cycle: 5,
+  themes: ['gothic_jungle', 'crystal_cavern', 'enchanted_igapo', 'crimson_citadel', 'gothic_oasis', 'gothic_castle', 'sunset_abyss'] as ArenaTheme[],
+  challengers: ['musg', 'cuca', 'curupira', 'soul_reaper'] as CharacterId[],
+  /** Tamanho da onda em pontos: começo, quanto soma por onda e o limite */
+  budget: { base: 8, perWave: 1.1, max: 26 },
+  hp: { base: 1.25, growth: 1.075 },
+  damage: { base: 1.15, growth: 1.055 },
+  /** O desafiante começa mais leve que na campanha e cresce no mesmo ritmo */
+  boss: { hp: 0.55, damage: 0.5 },
+  /** Peso de cada inimigo na onda, onda em que começa a aparecer e quantos cabem */
+  mobs: [
+    { id: 'bucha', cost: 1, from: 1, max: 9 },
+    { id: 'corredor', cost: 1.3, from: 1, max: 6 },
+    { id: 'atirador', cost: 1.6, from: 2, max: 3 },
+    { id: 'urubu', cost: 1.8, from: 3, max: 3 },
+    { id: 'guarda_lamina', cost: 2.6, from: 4, max: 3 },
+    { id: 'bruto', cost: 3.6, from: 6, max: 3 },
+  ] as Array<{ id: CharacterId; cost: number; from: number; max: number }>,
+};
+
+/** Fase da onda `wave` (a primeira é 0). A mesma sequência de sorteios dá a mesma onda. */
+export function endlessStage(wave: number, random: () => number = Math.random): StageConfig {
+  const { cycle, themes, challengers, budget, hp, damage, mobs } = HORDE_ENDLESS;
+  const round = Math.floor(wave / cycle);
+  const bossWave = wave % cycle === cycle - 1;
+  const enemies: Spawn[] = [];
+  let points = Math.min(budget.max, budget.base + budget.perWave * wave) * (bossWave ? 0.35 : 1);
+  if (!bossWave || round > 0) {
+    const count = new Map<CharacterId, number>();
+    while (points > 0) {
+      const pool = mobs.filter((m) => m.from <= wave + 1 && (count.get(m.id) ?? 0) < m.max);
+      const mob = pool[Math.floor(random() * pool.length)];
+      if (!mob) break;
+      // A onda abre com inimigos leves; os pesados entram no meio
+      const pick = enemies.length < 2 ? mobs[0] : mob;
+      count.set(pick.id, (count.get(pick.id) ?? 0) + 1);
+      enemies.push(sp(pick.id, 1));
+      points -= pick.cost;
+    }
+    // A onda antes do desafiante fecha com um líder
+    if (wave % cycle === cycle - 2) {
+      const heavy = mobs.filter((m) => m.from <= wave + 1);
+      enemies.push(leader(heavy[heavy.length - 1 - Math.floor(random() * Math.min(3, heavy.length))].id));
+    }
+  }
+  if (bossWave) enemies.unshift({ ...sp(challengers[round % challengers.length], 1, 'right'), isBoss: true });
+  return {
+    id: round + 1,
+    name: t('HORDA INFINITA'),
+    subtitle: t`Onda ${wave + 1}`,
+    arenaTheme: themes[round % themes.length],
+    clearHealRatio: HORDE_RULES.waveHealRatio,
+    enemyHpMult: hp.base * hp.growth ** wave,
+    enemyDamageMult: damage.base * damage.growth ** wave,
+    waves: [{ spawnInterval: 0.85, enemies }],
+  };
+}
 
 /** Lutador que desafia o jogador no fim do bioma, se houver. */
 export function getChallenger(biome: HordeBiome): CharacterId | undefined {

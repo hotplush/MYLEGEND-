@@ -7,18 +7,13 @@ import type {
   PaletteId,
 } from '../../types/game';
 import { CHARACTERS_DB } from '../../data/charactersDb';
+import { HORDE_ENDLESS } from '../../data/hordeConfig';
 import { COMMON_ACTION_ICONS, getFighterActionIcons } from '../../data/fighterMedia';
 import { inputManager } from '../../engine/inputManager';
 import { GothicCombatHudPlate } from './PixelStatusBars';
 import { getTouchScaleMultiplier } from './SettingsModal';
 import { soundEngine } from '../../audio/soundEngine';
 import { t } from '../../i18n';
-
-const CARD_ART_SRC: Record<HordeUpgradeId, string> = {
-  power_surge: './ui/cards/card_power_surge.png',
-  swift_flow: './ui/cards/card_swift_flow.png',
-  vital_heart: './ui/cards/card_vital_heart.png',
-};
 
 type BannerTone = 'fight' | 'ko' | 'perfect' | 'boss' | 'round';
 
@@ -64,6 +59,7 @@ interface ArcadeHudProps {
   onDismissTutorial?: () => void;
   onTogglePause: () => void;
   onMoveP1: (dir: number) => void;
+  onDownHoldP1: (held: boolean) => void;
   onActionP1: (
     action: 'jump' | 'attack' | 'dash' | 'throw' | 'special1' | 'special2' | 'special3'
   ) => void;
@@ -88,6 +84,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
   onDismissTutorial,
   onTogglePause,
   onMoveP1,
+  onDownHoldP1,
   onActionP1,
   onAttackHoldP1,
   onBlockHoldP1,
@@ -103,6 +100,10 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
   const chargeMax = snapshot.p1.chargeRatio >= 0.99;
   const isDuel = snapshot.mode === 'fight' || snapshot.mode === 'arcade';
   const isWave = snapshot.mode === 'horde' || snapshot.mode === 'boss_rush';
+  // Horda Infinita: a trilha mostra as 5 ondas até o próximo desafiante
+  const endless = snapshot.mode === 'horde' && snapshot.horde.totalWaves === 0;
+  const trackLength = endless ? HORDE_ENDLESS.cycle : snapshot.horde.totalWaves;
+  const trackAt = endless ? snapshot.horde.waveIndex % HORDE_ENDLESS.cycle : snapshot.horde.waveIndex;
 
   const hints = inputManager.getHints(activeDevice);
   const spHints: [string, string, string] = [hints.sp1, hints.sp2, hints.sp3];
@@ -139,6 +140,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
   });
   const joyDirRef = useRef<-1 | 0 | 1>(0);
   const joyJumpLatchedRef = useRef<boolean>(false);
+  const joyDownRef = useRef<boolean>(false);
   const joyPointerIdRef = useRef<number | null>(null);
 
   const handlePillPointer = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -194,6 +196,13 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
       joyJumpLatchedRef.current = false;
     }
 
+    // Puxar para baixo no ar + ATK = mergulho
+    const pullingDown = normY >= 0.5;
+    if (pullingDown !== joyDownRef.current) {
+      joyDownRef.current = pullingDown;
+      onDownHoldP1(pullingDown);
+    }
+
     setJoyKnob({
       x: clampedX,
       y: clampedY,
@@ -205,6 +214,10 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
   const releaseJoystick = () => {
     joyPointerIdRef.current = null;
     joyJumpLatchedRef.current = false;
+    if (joyDownRef.current) {
+      joyDownRef.current = false;
+      onDownHoldP1(false);
+    }
     if (joyDirRef.current !== 0) {
       joyDirRef.current = 0;
       setSlideDir(0);
@@ -364,18 +377,19 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
               <div className="gm-hud-score-big tabular-nums">{snapshot.p1.score}</div>
               <div className="gm-hud-score-sub tabular-nums">
                 KO {String(snapshot.horde.kills).padStart(2, '0')} {t('· ONDA')}{' '}
-                {Math.min(snapshot.horde.waveIndex + 1, snapshot.horde.totalWaves)}/
-                {snapshot.horde.totalWaves}
+                {endless
+                  ? snapshot.horde.waveIndex + 1
+                  : `${Math.min(snapshot.horde.waveIndex + 1, snapshot.horde.totalWaves)}/${snapshot.horde.totalWaves}`}
               </div>
               {snapshot.mode === 'horde' && (
                 <div className="gm-hud-wave-track" aria-hidden="true">
-                  {Array.from({ length: snapshot.horde.totalWaves }, (_, i) => (
+                  {Array.from({ length: trackLength }, (_, i) => (
                     <span
                       key={i}
                       className={
-                        i < snapshot.horde.waveIndex
+                        i < trackAt
                           ? 'is-done'
-                          : i === snapshot.horde.waveIndex
+                          : i === trackAt
                             ? 'is-now'
                             : ''
                       }
@@ -644,7 +658,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           <div className="gm-upgrade-editorial">
             <div className="gm-upgrade-eyebrow">{t('ONDA VENCIDA · ESCOLHA SUA BÊNÇÃO')}</div>
             <div className="gm-upgrade-sub">
-              {t('Vale até o fim desta fase')}
+              {endless ? t('Vale até o fim da partida') : t('Vale até o fim desta fase')}
             </div>
             <div className="gm-outcome-rule" aria-hidden="true">
               <span />
@@ -665,10 +679,16 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                   }}
                 >
                   <img
-                    src={CARD_ART_SRC[up.id]}
-                    alt={up.title}
+                    src={up.art}
+                    alt=""
                     className="gm-upgrade-card-art"
                   />
+                  <div className="gm-upgrade-card-tint" aria-hidden="true" />
+                  {up.rank > 1 && (
+                    <span className="gm-upgrade-card-rank tabular-nums">
+                      {up.rank >= up.max ? t('NÍVEL MÁXIMO') : t`NÍVEL ${up.rank}`}
+                    </span>
+                  )}
                   <div className="gm-upgrade-card-scrim" aria-hidden="true" />
                   <div className="gm-upgrade-card-copy">
                     <strong className="gm-upgrade-card-title" style={{ color: up.accent }}>

@@ -202,7 +202,7 @@ export const ROBOS = {
 };
 
 /** Joga uma luta até o fim e mede o que aconteceu, dos dois lados. */
-export function jogar({ robo = 'bom', opcoes, semente = 1, maxSeg = 180, nivel = 0, aoQuadro, ...config }) {
+export function jogar({ robo = 'bom', opcoes, semente = 1, maxSeg = 180, nivel = 0, aoQuadro, carta, ...config }) {
   semear(semente);
   if (nivel) saveManager.getSave().campaign.xp[config.p1Id] = 1 + (nivel - 1) * 100 + 50 * nivel * (nivel - 1);
   const e = criarLuta(config);
@@ -215,7 +215,7 @@ export function jogar({ robo = 'bom', opcoes, semente = 1, maxSeg = 180, nivel =
   const antes = new Map();
   let abriu = null;
   for (let f = 0; f < maxSeg * 60; f++) {
-    if (e.stageManager.pendingStageUpgrade) e.applyHordeUpgrade(['power_surge', 'vital_heart', 'swift_flow'][e.stageManager.waveIndex % 3]);
+    if (e.stageManager.pendingStageUpgrade) e.applyHordeUpgrade((carta?.(e.offers, e) ?? e.offers[Math.floor(Math.random() * e.offers.length)]).id);
     agir(e, f, 'p1', e.p1);
     e.fixedUpdate(PASSO);
     aoQuadro?.(e, f);

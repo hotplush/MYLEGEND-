@@ -495,6 +495,8 @@ export interface BeamVfx {
   secondaryColor: string;
   beamVfxSrc?: string;
   vfxHeight?: number;
+  /** Opacidade do efeito (1 = cheio). Efeito de rotina brilha menos que especial */
+  strength?: number;
   anchorGround?: boolean;
   multiHitCount?: number;
   multiHitsDone?: number;
@@ -758,6 +760,14 @@ export interface FighterActor {
   throwWhiffFrames: number;
   throwCooldown: number;
   airTechReady: boolean;
+  /** Acertos dados desde que saiu do chão */
+  airHits: number;
+  /** O ataque atual é o que levanta */
+  launching: boolean;
+  /** Mergulho: caindo, quadros parado antes de cair e quadros parado depois */
+  diving: boolean;
+  diveFrames: number;
+  landLagFrames: number;
   airTechCooldown: number;
   airTechSpinFrames: number;
   dropThroughTimer: number;
@@ -823,6 +833,8 @@ export interface StageConfig {
   clearHealRatio: number;
   /** Multiplicador de vida dos inimigos comuns da fase */
   enemyHpMult?: number;
+  /** Multiplica o dano dos inimigos (Horda Infinita) */
+  enemyDamageMult?: number;
 }
 
 export interface HordeBiome {
@@ -855,6 +867,14 @@ export interface CampaignProgress {
   chests: number;
   /** Passos de evolução comprados por lutador: [ATAQUE, SP1, SP2, ULT] */
   skills: Partial<Record<CharacterId, SkillRanks>>;
+  /** Recorde da Horda Infinita */
+  endless: EndlessRecord;
+}
+
+export interface EndlessRecord {
+  /** Maior onda alcançada (0 = nunca jogou) */
+  bestWave: number;
+  bestScore: number;
 }
 
 export interface BiomeRecord {
@@ -887,6 +907,8 @@ export interface HordeResult {
   newFighter: CharacterId | null;
   /** Esta vitória juntou as estrelas de um baú */
   chestReady: boolean;
+  /** Só na Horda Infinita: onda em que a equipe caiu e o recorde anterior */
+  endless?: { wave: number; bestBefore: number };
   /** Nome da dificuldade e XP extra em % */
   difficulty: { name: string; xpBonusPct: number };
   level: {
@@ -908,13 +930,32 @@ export interface HordeResult {
   };
 }
 
-export type HordeUpgradeId = 'power_surge' | 'swift_flow' | 'vital_heart';
+export type HordeUpgradeId =
+  | 'power_surge'
+  | 'swift_flow'
+  | 'vital_heart'
+  | 'fire_trail'
+  | 'ground_shock'
+  | 'cutting_wave'
+  | 'venom'
+  | 'chill'
+  | 'last_blast'
+  | 'thirst'
+  | 'riposte'
+  | 'sky_hunter'
+  | 'mercy'
+  | 'catalyst';
 
 export interface HordeUpgradeChoice {
   id: HordeUpgradeId;
   title: string;
   subtitle: string;
   accent: string;
+  /** Imagem da carta */
+  art: string;
+  /** Nível que a carta dá; `max` é o último */
+  rank: number;
+  max: number;
 }
 
 export type FightRoundPhase = 'intro' | 'fighting' | 'round_ko' | 'match_over';
@@ -980,7 +1021,10 @@ export interface CombatSnapshot {
     stageName: string;
     totalStages: number;
     waveIndex: number;
+    /** 0 na Horda Infinita */
     totalWaves: number;
+    /** Bênçãos já escolhidas nesta partida */
+    blessings: Array<{ title: string; text: string; rank: number; accent: string }>;
     kills: number;
     remainingEnemies: number;
     bannerText: string;

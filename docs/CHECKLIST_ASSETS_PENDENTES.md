@@ -1,5 +1,7 @@
 # GRIMM MARÃ (The Cursed Bestiary) — Checklist Permanente de Assets Pendentes
 
+> **Documento antigo, guardado como histórico.** A lista viva do que falta está em [`SPRITES_DO_DONO.md`](./SPRITES_DO_DONO.md).
+
 > Este documento centraliza tudo o que foi integrado nos **Lotes A e B** e o que ainda falta produzir no **Nano Banana** (artes estáticas), **Google Flow** (spritesheets animados) e **Áudio** (**Lote C** e 6 itens pendentes do Lote B).
 
 ---

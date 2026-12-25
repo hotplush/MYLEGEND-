@@ -14,6 +14,7 @@ export interface GamepadCombatFrame {
   attackHeld: boolean;
   dashPressed: boolean;
   blockHeld: boolean;
+  downHeld: boolean;
   throwPressed: boolean;
   special1Pressed: boolean;
   special2Pressed: boolean;
@@ -35,6 +36,7 @@ export type MenuNavAction =
   | 'pause';
 
 export interface DeviceHints {
+  jump: string;
   attack: string;
   charge: string;
   dash: string;
@@ -201,6 +203,7 @@ class UnifiedInputManager {
   public getHints(device: InputDeviceType = this.activeDevice): DeviceHints {
     if (device === 'gamepad') {
       return {
+        jump: 'A',
         attack: 'X',
         charge: t('SEGURE X'),
         dash: 'LB/A',
@@ -221,6 +224,7 @@ class UnifiedInputManager {
           ? t('Joystick para mover e pular')
           : t('Toque para mover');
       return {
+        jump: t('PULO'),
         attack: 'ATK',
         charge: t('SEGURE'),
         dash: 'DASH',
@@ -236,6 +240,7 @@ class UnifiedInputManager {
       };
     }
     return {
+      jump: 'W',
       attack: 'J',
       charge: t('SEGURE J'),
       dash: 'SHFT',
@@ -301,6 +306,7 @@ class UnifiedInputManager {
         attackHeld: false,
         dashPressed: false,
         blockHeld: false,
+        downHeld: false,
         throwPressed: false,
         special1Pressed: false,
         special2Pressed: false,
@@ -375,6 +381,7 @@ class UnifiedInputManager {
       attackHeld: attackNow,
       dashPressed,
       blockHeld: blockNow,
+      downHeld: axisY > 0.58 || this.isAnyBtnPressed(pad, [13]),
       throwPressed,
       special1Pressed,
       special2Pressed,

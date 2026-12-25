@@ -1,5 +1,5 @@
-import type { CharacterId, HordeBiome, HordeUpgradeChoice, StageConfig } from '../types/game';
-import { HORDE_RULES, countWaves, HORDE_TEAM } from '../data/hordeConfig';
+import type { CharacterId, HordeBiome, StageConfig } from '../types/game';
+import { HORDE_RULES, countWaves, endlessStage, HORDE_TEAM } from '../data/hordeConfig';
 import { t } from '../i18n';
 
 /** Transforma um bioma de `data/hordeConfig.ts` na fase que o motor joga. */
@@ -81,27 +81,6 @@ export const BOSS_RUSH_STAGES: StageConfig[] = [
   },
 ];
 
-export const HORDE_UPGRADES: HordeUpgradeChoice[] = [
-  {
-    id: 'power_surge',
-    title: t('FÚRIA RUBI'),
-    subtitle: t('+25% DANO EM GOLPES E ESPECIAIS'),
-    accent: '#FF4E78',
-  },
-  {
-    id: 'swift_flow',
-    title: t('FLUXO ARCANO'),
-    subtitle: t('-20% RECARGA · +15% VELOCIDADE'),
-    accent: '#FFBE33',
-  },
-  {
-    id: 'vital_heart',
-    title: t('CORAÇÃO ANCESTRAL'),
-    subtitle: t('+220 HP MÁXIMO · CURA TOTAL'),
-    accent: '#54FFE8',
-  },
-];
-
 export interface SpawnInstruction {
   characterId: CharacterId;
   side: 'left' | 'right';
@@ -132,9 +111,11 @@ export class StageManager {
     stages: StageConfig[],
     skipUpgrades = false,
     /** Quantos lutadores há na equipe (Horda) */
-    private readonly team: (typeof HORDE_TEAM)[number] = HORDE_TEAM[0]
+    private readonly team: (typeof HORDE_TEAM)[number] = HORDE_TEAM[0],
+    /** Horda Infinita: cada onda é sorteada na hora e nunca acaba */
+    public readonly endless = false
   ) {
-    this.stages = stages;
+    this.stages = endless ? [endlessStage(0)] : stages;
     this.skipUpgrades = skipUpgrades;
     this.loadStage(0, 0);
   }
@@ -156,8 +137,9 @@ export class StageManager {
     this.waveIndex = waveIdx;
     this.pendingStageUpgrade = false;
 
+    if (this.endless && waveIdx > 0) this.stages[0] = endlessStage(waveIdx);
     const stage = this.currentStage;
-    const wave = stage.waves[waveIdx];
+    const wave = stage.waves[this.endless ? 0 : waveIdx];
 
     // Horda rápida: inimigos chegam mais juntos. O Boss Rush (skipUpgrades) mantém o ritmo original.
     this.currentInterval = (wave.spawnInterval * (this.skipUpgrades ? 1 : 0.62)) / this.team.mobs;
@@ -172,7 +154,9 @@ export class StageManager {
     // Boss Rush conta fases; a Horda joga um bioma por vez e conta ondas
     const step = this.skipUpgrades
       ? t`FASE ${stage.id}/${this.stages.length}`
-      : t`ONDA ${waveIdx + 1}/${countWaves(stage.waves)}`;
+      : this.endless
+        ? t`ONDA ${waveIdx + 1}`
+        : t`ONDA ${waveIdx + 1}/${countWaves(stage.waves)}`;
     this.bannerText = hasBoss ? (this.skipUpgrades ? t`CHEFE! ${step}` : t('DESAFIO')) : step;
     this.bannerTimer = 2.4;
   }
@@ -248,7 +232,7 @@ export class StageManager {
     }
 
     const stage = this.currentStage;
-    if (this.waveIndex + 1 < stage.waves.length) {
+    if (this.endless || this.waveIndex + 1 < stage.waves.length) {
       if (!this.skipUpgrades && HORDE_RULES.blessingBetweenWaves) {
         // Respiro entre ondas: o jogador escolhe uma bênção antes da próxima
         this.pendingStageUpgrade = true;

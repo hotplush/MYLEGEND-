@@ -11,7 +11,7 @@
 - **Status das Builds CI (GitHub Actions):**
   - `Build HTML5 Compact (Y8 / Portals)` (`.github/workflows/build-html5-y8.yml`) → **VERDE** · Pacote `grimm-mara-html5-y8.zip`: **18.76 MB**
   - `Android APK Builder (Capacitor)` (`.github/workflows/android-apk.yml`) → **VERDE** · APK: **28 MB** (antes 52)
-  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 66 testes
+  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 88 testes
 
 ---
 
@@ -222,45 +222,24 @@ Ordem sugerida, sem sprite novo: 1) Horda Infinita com bênçãos que mudam os g
 
 ---
 
-## 4. Pendências de Assets (Em Produção pelo Dono do Projeto)
+## 3.6 Horda Infinita, bênçãos e combate aéreo (`2026-12-25`, Claude)
 
-> Quando qualquer arquivo abaixo for substituído/adicionado no repositório, **atualizar o grid `cols/rows/frames` correspondente em `src/data/charactersDb.ts`** (ou `src/data/fighterMedia.ts`) e marcar `[x]` aqui!
+Tudo com a arte que já existe. O que é provisório está em [`docs/SPRITES_DO_DONO.md`](./docs/SPRITES_DO_DONO.md).
 
-### A. VFX com Corte (Prioridade Crítica)
-- [x] `public/sprites/v2/ceifador/ceifador_vfx_sp2.png` — Erupções do Submundo (corrigir corte no teto dos F3–F4; aceitar `6×1` ou `3×2`)
-- [x] `public/sprites/v2/cuca/cuca_vfx_sp2.png` — Explosão Final da Vassoura (substituir corte esquerdo por explosão radial fechada; `6×1` ou `3×2`)
-- [x] `public/sprites/v2/cuca/cuca_vfx_sp3.png` — Impacto da Cauda Colossal (corrigir cortes laterais esq/dir nos F5–F11; `6×2` ou `4×3`)
+- [x] **14 bênçãos** (`src/data/blessings.ts`): entre as ondas saem 3 sorteadas, 1 de números e 2 que mudam os golpes (dash de fogo, onda no 3º golpe, inimigo que explode...). Sobem de nível se repetidas. Valem para a equipe, na campanha e na infinita. Lista do que você tem fica na pausa.
+- [x] **Horda Infinita** (última parada do mapa; abre ao concluir o bioma 03): ondas sorteadas (`endlessStage` em `hordeConfig.ts`), desafiante a cada 5, cenário muda a cada 5. Recorde e XP salvos a cada onda. Não é um modo novo no motor: é `mode: 'horde'` com `endless: true`.
+- [x] **Combate aéreo** (`AIR` em `combatEngine.ts`), sem botão novo: atacar logo depois de pular levanta o inimigo; continuar atacando segura os dois no alto (até 4 acertos); baixo ou DEF + ataque no ar = mergulho, com área e com recuo se errar. Bruto e Guarda-Lâmina não sobem. No 1x1 o rival pode se recuperar no ar.
+- [x] Corrigido: fogo e poças no chão não dão mais pausa de impacto na tela a cada tique.
+- [x] Medido contra a versão anterior: 1x1 igual (150 lutas por linha). Campanha, biomas 02 e 05: até 10 pontos menos para quem escolhe carta ao acaso; bioma 07 igual. Infinita no Normal: jogador simulado bom cai entre as ondas 11 e 19, em 4 a 6 minutos.
+- [x] Análises novas: `npm run analise -- infinita` e `npm run analise -- cartas` (quanto vale cada bênção).
+- [ ] Falta sentir no tablet: tempo do pulo + ataque, puxar o direcional para baixo + ATK, e se a infinita cansa ou prende.
+- [ ] Próximas da auditoria: energia com escolha, regra por bioma e líderes com poder, golpe em dupla.
 
-### B. Sprites de Personagens — Faltando / Vazamento / Idle
-- [x] `public/sprites/v2/curupira/curupira_01_idle.png` — **CRÍTICO:** substituir `1×1` estático por `4×2` (8f) animado
-- [x] `public/sprites/v2/curupira/curupira_03_run.png` — **CRÍTICO:** criar corrida atlética `4×2` (8f) (hoje recicla `05_dash`)
-- [x] `public/sprites/v2/curupira/curupira_02_walk.png` — **ALTA:** criar caminhada `4×2` (8f) (hoje recicla `05_dash`)
-- [x] `public/sprites/v2/curupira/curupira_04_jump.png` — remover mão solta vazando no F6 (`3×2` ou `6×1`)
-- [ ] `public/sprites/v2/curupira/curupira_10_special3.png` — corrigir corte na borda direita dos F7–F8 (`4×3` ou `6×2`)
-- [ ] `public/sprites/v2/curupira/curupira_06_attack.png` — *(Média)* combo próprio de garras `4×2` (8f)
-- [ ] `public/sprites/v2/curupira/curupira_07_heavy.png` — *(Média)* golpe pesado próprio `4×2` (8f)
-- [x] `public/sprites/v2/cuca/cuca_09_special2.png` — **CRÍTICO:** corrigir cabo da vassoura vazando entre F4–F6 (`4×2` ou `8×1`)
-- [x] `public/sprites/v2/cuca/cuca_10_special3.png` — **CRÍTICO:** corrigir corte direito de 100px no F9 (`4×3` ou `6×2`)
-- [ ] `public/sprites/v2/cuca/cuca_07_heavy.png` — **ALTA:** remover mão/perna vazando entre F4–F6 (`4×2` ou `8×1`)
-- [ ] `public/sprites/v2/cuca/cuca_04_jump.png` — **ALTA:** remover mão solta no F5 (`3×2` ou `6×1`)
-- [x] `public/sprites/v2/cuca/cuca_01_idle.png` — **ALTA:** refazer sem esticar +21px vertical (`4×2` ou `8×1`)
-- [x] `public/sprites/v2/ceifador/ceifador_01_idle.png` — **ALTA:** refazer idle com respiração/movimento natural (`4×2`, 8f)
-- [x] `public/sprites/v2/caboclo/caboclo_01_idle.png` — **ALTA:** refazer sem esticar +30px vertical (`4×2` ou `8×1`)
-- [ ] `public/sprites/v2/caboclo/caboclo_07_heavy.png` — *(Média)* limpar respingos vazando entre F4–F6 (`4×2` ou `8×1`)
-- [ ] `public/sprites/v2/caboclo/caboclo_09_special2.png` — *(Opcional)* pose exclusiva do Fogo Fátuo (`4×2`, 8f)
+---
 
-- [ ] `public/sprites/v2/inimigos/guarda_lamina/` — *(Média)* pose de defesa (hoje: idle + escudo de luz desenhado pelo motor)
+## 4. Pendências de Assets (parte do dono)
 
-### C. Banners 4:5 HD (Seleção) & WebP Animado (Modo Versus)
-- [x] `public/ui/banners_select/ceifador.webp` *(substituir banner provisório atual pela arte 4:5 HD definitiva)*
-- [x] `public/ui/banners_select/cuca.webp` *(substituir banner provisório)*
-- [x] `public/ui/banners_select/curupira.webp` *(substituir banner provisório)*
-- [x] `public/ui/banners_select/caboclo.webp` *(substituir banner provisório)*
-- [ ] `public/ui/banners_select/neon_crab.webp` *(substituir banner provisório)*
-- [ ] `public/vs/vs_ceifador.webp` *(WebP animado 640×360 → conectar em `FIGHTER_MEDIA.soul_reaper.gifSrc`)*
-- [ ] `public/vs/vs_cuca.webp` *(WebP animado 640×360 → conectar em `FIGHTER_MEDIA.cuca.gifSrc`)*
-- [ ] `public/vs/vs_curupira.webp` *(WebP animado 640×360 → conectar em `FIGHTER_MEDIA.curupira.gifSrc`)*
-- [ ] `public/vs/vs_caboclo.webp` *(WebP animado 640×360 → conectar em `FIGHTER_MEDIA.musg.gifSrc`)*
+**Lista única: [`docs/SPRITES_DO_DONO.md`](./docs/SPRITES_DO_DONO.md).** Toda mudança que precise de arte nova entra lá, no mesmo envio. Ao integrar um arquivo: ajustar `cols/rows/frames` em `src/data/charactersDb.ts` (ou `src/data/fighterMedia.ts`) e marcar `[x]`. O teste `arquivos` acusa arte que chegou e não foi marcada.
 
 ---
 

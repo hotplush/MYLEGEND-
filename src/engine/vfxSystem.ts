@@ -254,6 +254,34 @@ export class PixelVfxSystem {
     if (this.hazards.length > 6) this.hazards.shift();
   }
 
+  /** Bênção ONDA CORTANTE: lâmina curta que sai do 3º golpe. */
+  public spawnBlessingWave(caster: FighterActor, damage: number, color: string): void {
+    this.projectiles.push({
+      id: this.nextId++,
+      ownerUid: caster.uid,
+      team: caster.team,
+      kind: 'crescent_wave',
+      trajectory: 'straight',
+      x: Math.round(caster.x + caster.facing * 40),
+      y: Math.round(caster.y - 30),
+      vx: caster.facing * 340,
+      vy: 0,
+      width: 24,
+      height: 40,
+      damage: Math.round(damage),
+      knockbackX: 80,
+      knockbackY: -40,
+      hitstunFrames: 12,
+      primaryColor: color,
+      secondaryColor: '#DFF4FF',
+      life: 0.5,
+      maxLife: 0.5,
+      piercing: true,
+      reflectable: false,
+      hitUids: new Set(),
+    });
+  }
+
   public spawnCrystal(x: number, reward: 'heal' | 'cooldown_reset'): void {
     this.crystals.push({
       id: this.nextId++,
@@ -327,6 +355,7 @@ export class PixelVfxSystem {
     armorBreak?: boolean;
     onHitStatus?: { effect: StatusEffectType; duration: number; power?: number };
     paletteFilter?: string;
+    strength?: number;
   }): void {
     const hits = Math.max(1, params.multiHitCount ?? 1);
     this.beams.push({
@@ -354,6 +383,7 @@ export class PixelVfxSystem {
       multiHitTimer: 0,
       armorBreak: params.armorBreak,
       onHitStatus: params.onHitStatus,
+      strength: params.strength,
       timer: 0,
       duration: params.duration,
       hitUids: new Set(),
@@ -1211,7 +1241,10 @@ export class PixelVfxSystem {
           }
           ctx.restore();
         } else {
+          ctx.save();
+          ctx.globalAlpha *= b.strength ?? 1;
           drawGroundShockwave(ctx, sx, burstReach(b), b.thickness, progress, b.primaryColor, b.secondaryColor);
+          ctx.restore();
         }
       } else {
         const len = Math.round(beamReach(b));

@@ -23,6 +23,8 @@ import { soundEngine } from '../audio/soundEngine';
 import { t } from '../i18n';
 
 interface SelectSceneProps {
+  /** Horda Infinita */
+  endless: boolean;
   mode: GameMode;
   initialP1: CharacterId;
   initialP2: CharacterId;
@@ -187,6 +189,7 @@ function buildDiamondRows(slots: RosterDiamondSlot[]): RosterDiamondSlot[][] {
 }
 
 export const SelectScene: React.FC<SelectSceneProps> = ({
+  endless,
   mode,
   initialP1,
   initialP2,
@@ -317,7 +320,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
   const activeBiome = HORDE_BIOMES[biomeIdx];
   const biomeRecord = saveData.campaign.records[biomeIdx];
   const biomeStars = biomeRecord.stars.filter(Boolean).length;
-  const biomeLabel = t`BIOMA ${String(activeBiome.id).padStart(2, '0')}`;
+  const biomeLabel = endless ? t('HORDA INFINITA') : t`BIOMA ${String(activeBiome.id).padStart(2, '0')}`;
 
   // Quem joga só usa lutador liberado na Horda; a CPU pode ser qualquer rival
   const pickPool = PLAYABLE_CHARACTERS.filter(
@@ -608,7 +611,9 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
 
   const modeHeaderLabel =
     mode === 'horde'
-      ? t`HORDA · ${activeBiome.name}`
+      ? endless
+        ? t('HORDA INFINITA')
+        : t`HORDA · ${activeBiome.name}`
       : mode === 'arcade'
         ? t('MODO ARCADE · 5 LUTAS')
         : mode === 'boss_rush'
@@ -1034,6 +1039,12 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                 {saveData.lote03Unlocked
                   ? t('Lote 03 desbloqueado · Paletas astrais liberadas')
                   : t`Lote 03 · ${Math.min(3, saveData.totalFightWins)}/3 vitórias 1x1 ou Horda`}
+              </span>
+            ) : endless ? (
+              <span className="tabular-nums">
+                {saveData.campaign.endless.bestWave > 0
+                  ? t`Seu recorde: onda ${saveData.campaign.endless.bestWave}`
+                  : t('Ondas sem fim, com um desafiante a cada 5')}
               </span>
             ) : mode === 'horde' ? (
               <span>

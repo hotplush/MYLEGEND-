@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { ArenaTheme, CharacterId, FightOpponentType, GameMode, PaletteId } from '../types/game';
 import { CHARACTERS_DB } from '../data/charactersDb';
 import { getPaletteSpec } from '../data/expansionPacks';
-import { HORDE_BIOMES, countWaves, getChallenger } from '../data/hordeConfig';
+import { HORDE_BIOMES, HORDE_ENDLESS, countWaves, getChallenger } from '../data/hordeConfig';
 import { getBattleCast } from '../data/battleCast';
 import type { SquadMember } from '../engine/combatEngine';
 import { saveManager } from '../engine/saveManager';
@@ -14,6 +14,8 @@ import { soundEngine } from '../audio/soundEngine';
 import { t } from '../i18n';
 
 interface VsSceneProps {
+  /** Horda Infinita */
+  endless: boolean;
   mode: GameMode;
   opponentType: FightOpponentType;
   fightTheme: ArenaTheme;
@@ -38,6 +40,7 @@ function formatTitleCase(text: string): string {
  * - Espelhamento automático (`shouldMirrorFighterMedia`) para os lutadores se encararem
  */
 export const VsScene: React.FC<VsSceneProps> = ({
+  endless,
   mode,
   opponentType,
   fightTheme,
@@ -51,10 +54,12 @@ export const VsScene: React.FC<VsSceneProps> = ({
 }) => {
   const isWave = mode === 'horde' || mode === 'boss_rush';
   const biome = HORDE_BIOMES[saveManager.getSave().campaign.selected];
-  const finalBoss = mode === 'horde' ? getChallenger(biome) : undefined;
+  const finalBoss = mode === 'horde' && !endless ? getChallenger(biome) : undefined;
   // Bioma sem desafiante: o lado direito mostra os inimigos dele, nunca um chefe que não aparece
   const mobs =
-    mode === 'horde' && !finalBoss
+    endless
+      ? HORDE_ENDLESS.mobs.slice(-3).map((m) => m.id)
+      : mode === 'horde' && !finalBoss
       ? [...new Set(biome.waves.flatMap((w) => w.enemies.map((e) => e.characterId)))].slice(-3)
       : [];
   const effectiveP2: CharacterId =
@@ -87,7 +92,7 @@ export const VsScene: React.FC<VsSceneProps> = ({
   useEffect(() => {
     let alive = true;
     const finish = () => alive && setReady(true);
-    const cast = getBattleCast(mode, p1Id, p2Id, saveManager.getSave().campaign.selected, squad.map((m) => m.characterId));
+    const cast = getBattleCast(mode, p1Id, p2Id, saveManager.getSave().campaign.selected, squad.map((m) => m.characterId), endless);
     void spriteNormalizer.prepare(cast, (r) => alive && setProgress(r)).then(finish);
     // Nunca prende o jogador nesta tela se um arquivo falhar
     const limit = window.setTimeout(finish, 25000);
@@ -95,7 +100,7 @@ export const VsScene: React.FC<VsSceneProps> = ({
       alive = false;
       window.clearTimeout(limit);
     };
-  }, [mode, p1Id, p2Id, squad]);
+  }, [mode, p1Id, p2Id, squad, endless]);
 
   useEffect(() => {
     if (ready && wantsStart) onComplete();
@@ -137,7 +142,9 @@ export const VsScene: React.FC<VsSceneProps> = ({
   };
 
   const arenaLabel =
-    mode === 'horde'
+    endless
+      ? t('HORDA INFINITA')
+      : mode === 'horde'
       ? t`BIOMA ${String(biome.id).padStart(2, '0')} · ${biome.name}`
       : mode === 'boss_rush'
         ? t('BOSS RUSH · 4 CHEFES CONSECUTIVOS')
@@ -148,7 +155,9 @@ export const VsScene: React.FC<VsSceneProps> = ({
             : mapTitleMap[fightTheme];
 
   const matchSubtitle =
-    mode === 'horde'
+    endless
+      ? t('Ondas sem fim')
+      : mode === 'horde'
       ? finalBoss
         ? t`${countWaves(biome.waves)} ondas e o desafio`
         : t`${biome.waves.length} ondas`
