@@ -4,6 +4,7 @@ import { CHARACTERS_DB } from '../../data/charactersDb';
 import type { ArcadeDialogueLine } from '../../data/arcadeStory';
 import { getArcadeRoute } from '../../data/arcadeStory';
 import { getExpressionSrc } from '../../data/fighterExpressions';
+import { ExpressionPortrait } from './ExpressionPortrait';
 import { PixelPortrait } from './PixelPortrait';
 import { soundEngine } from '../../audio/soundEngine';
 import { inputManager } from '../../engine/inputManager';
@@ -56,7 +57,6 @@ export const StoryDialogueBox: React.FC<StoryDialogueBoxProps> = ({
   const isP1Speaking = line.speaker === 'p1';
   const speakerId = isP1Speaking ? p1Id : opponentId;
   const speaker = CHARACTERS_DB[speakerId];
-  const portraitSrc = getExpressionSrc(speakerId, line.expression ?? 'calmo');
 
   // Os próximos retratos já ficam prontos, sem piscar na troca de fala
   useEffect(() => {
@@ -134,19 +134,11 @@ export const StoryDialogueBox: React.FC<StoryDialogueBoxProps> = ({
       </header>
 
       <div key={lineIdx} className="gm-talk-portrait" aria-hidden="true">
-        {portraitSrc ? (
-          <img src={portraitSrc} alt="" draggable={false} />
-        ) : (
-          <PixelPortrait
-            characterId={speakerId}
-            palette={isP1Speaking ? p1Palette : 'original'}
-            facing={1}
-            width={300}
-            height={300}
-            scale={5}
-            showFloor={false}
-          />
-        )}
+        <ExpressionPortrait
+          characterId={speakerId}
+          expression={line.expression ?? 'calmo'}
+          palette={isP1Speaking ? p1Palette : 'original'}
+        />
       </div>
 
       <section className="gm-talk-box" aria-live="polite">

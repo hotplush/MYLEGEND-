@@ -129,7 +129,9 @@
 - [x] **Horda mais difícil** (25/12): sem giro automático para as costas, sem bucha em dobro, atordoamento longo só no finalizador. Robô só atacando (40 partidas, onda 1, bioma 01): 44% de vida perdida (antes 0%, lançamento 77%). Quem se vira para o inimigo quase não perde vida, como no lançamento. Se ainda estiver fácil, o próximo ajuste é reduzir o avanço automático.
 - [x] Skill `grimm-direcao-visual` (resumo do LoL VFX Style Guide + referência da caixa de diálogo pedida pelo dono).
 - [ ] Revisar os efeitos atuais pelos 8 itens da skill (principalmente área desenhada = área de dano).
-- [x] **Cena de conversa no Arcade** (25/12): `StoryDialogueBox` no layout pedido pelo dono, antes de cada luta. Usa as frases de entrada que já existiam em `charactersDb.ts` (`introQuote`); `winQuote` e `loseQuote` ainda não aparecem no jogo.
+- [x] **Cena de conversa no Arcade** (25/12): `StoryDialogueBox` no layout pedido pelo dono, antes de cada luta. Usa as frases de entrada que já existiam em `charactersDb.ts` (`introQuote`).
+- [x] **Fim de luta no Arcade e no 1x1** (25/12): vencedor com sorriso e `winQuote`, derrotado com dor e `loseQuote` (`gm-duel-end` em `CombatScene.tsx`). Horda e Boss Rush não mudam.
+- [ ] **Arte de vitória do 1x1** (ideia do dono): banner ou WebP animado só no jogo principal, no lugar das expressões. Referência de peso: `vs_neon_crab.webp` animado tem 955 KB; cada expressão parada, cerca de 100 KB.
 - [x] **Expressões** de Curupira, Cuca, Caboclo e Ceifador em `public/ui/expressoes/` (calmo, sério, fúria, sorriso, dor, aura). **Provisórias:** o dono vai refazer por causa de inconsistências. Trocar com `python3 scripts/build_expressoes.py <id> <folha.png>` e subir o CACHE do service worker.
 - [ ] Refazer as folhas: fúria cortada na lateral (Curupira, Ceifador, Caboclo), dor cortada (Curupira, Caboclo), cabeça mudando de lugar entre expressões (Ceifador até 54 px, Curupira até 30 px), brilho solto só no calmo do Curupira.
 - [ ] Retratos de expressão do Caranguejo Neon e do Ceifador Antigo (hoje aparece o sprite).
