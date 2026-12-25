@@ -11,7 +11,7 @@
 - **Status das Builds CI (GitHub Actions):**
   - `Build HTML5 Compact (Y8 / Portals)` (`.github/workflows/build-html5-y8.yml`) → **VERDE** · Pacote `grimm-mara-html5-y8.zip`: **18.76 MB**
   - `Android APK Builder (Capacitor)` (`.github/workflows/android-apk.yml`) → **VERDE** · APK: **28 MB** (antes 52)
-  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 88 testes
+  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 105 testes
 
 ---
 
@@ -234,6 +234,35 @@ Tudo com a arte que já existe. O que é provisório está em [`docs/SPRITES_DO_
 - [x] Análises novas: `npm run analise -- infinita` e `npm run analise -- cartas` (quanto vale cada bênção).
 - [ ] Falta sentir no tablet: tempo do pulo + ataque, puxar o direcional para baixo + ATK, e se a infinita cansa ou prende.
 - [ ] Próximas da auditoria: energia com escolha, regra por bioma e líderes com poder, golpe em dupla.
+
+---
+
+## 3.7 Correções de combate da auditoria do código, versão 2.4.1 (`2026-12-25`, Claude)
+
+Uma auditoria externa pediu a inspeção do código da 2.4.0. Os 6 erros da lista "corrigir imediatamente" foram corrigidos; cada um tem um teste que falhava antes (`tests/suites/correcoes.js`). O save não mudou.
+
+- [x] **Parry só para quem pode se defender.** DEF apertado apanhando, atacando ou no Dash abria a janela de parry. Agora só abre com o lutador solto, e atacar fecha a janela. Segurar DEF enquanto apanha continua defendendo assim que solta.
+- [x] **Golpe cancela o agarrão** que ainda está na preparação. A armadura continua segurando.
+- [x] **Investida da Cuca** termina no Dash, ao ser agarrada, ao levar parry e na troca de round. Sem interrupção, segue igual, com a explosão no fim. Parry na investida não deixa mais queimadura.
+- [x] **PERFECT** só para quem não perdeu vida no round, mesmo que tenha se curado. Troféus já ganhos ficam.
+- [x] **Pulo:** um ou dois toques dão a mesma altura (55 a 61 px). A tolerância para pular depois de sair da beirada continua.
+- [x] **Relíquia que revive** apaga queimadura, veneno e lentidão.
+- [x] **1x1 recalibrado:** o parry por acaso ajudava também quem joga bem, e sem ele o 1x1 Normal cairia de 56% para 43%. O ataque comum do rival foi de 1,3 para 1,1 no Normal e de 1,4 para 1,2 no Difícil (`HIT_WEIGHT.duelDamage`). Insano igual.
+
+| Vitórias do robô (300 lutas; Horda, 200) | 2.4.0 | 2.4.1 |
+|---|---|---|
+| 1x1 Normal, joga bem | 53% | 53% |
+| 1x1 Normal, joga bem e aperta DEF ao apanhar | 67% | 57% |
+| 1x1 Difícil, joga bem | 26% | 20% |
+| 1x1 Difícil, joga bem e aperta DEF ao apanhar | 37% | 24% |
+| Horda bioma 02, Normal / Difícil | 63% / 47% | 60% / 38% |
+| Horda bioma 05, Normal / Difícil | 89% / 49% | 85% / 41% |
+| Horda bioma 07, Normal / Difícil | 30% / 3% | 27% / 3% |
+
+- [ ] Sentir no tablet: o tempo do parry e o pulo.
+- [ ] **Próximas da auditoria, nesta ordem:** painel de desempenho e registro de falhas; energia com escolha (já aprovada); P1 e P2 iguais na luta entre duas pessoas (golpes no mesmo quadro e bônus da barra cheia); alcance do agarrão na Horda.
+- [ ] **Decisão do dono:** Dash e agarrão podem cancelar uma ULT que ainda não saiu? Hoje podem, e a recarga é perdida.
+- [ ] **Antes da Play Store:** o Capacitor 6 do projeto mira o Android 14 (API 34) e a loja já exige API 36. Subir para o Capacitor 8 numa entrega só para isso.
 
 ---
 

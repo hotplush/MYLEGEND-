@@ -229,6 +229,10 @@ const HURT_BONUS: Partial<Record<CharacterId, number>> = {
 };
 const hurtBonus = (actor: FighterActor): number => HURT_BONUS[actor.characterId] ?? 0;
 
+/** No meio de um golpe ou Dash: não anda, não se defende e não faz parry. */
+const isCommitted = (state: AnimationState): boolean =>
+  state === 'attack' || state === 'heavy' || state === 'dash' || state.startsWith('special');
+
 /**
  * ============================================================================
  * PIXEL COMBAT ENGINE 3.0 — ARQUITETURA PLUG-AND-PLAY MODULAR (60 FPS)
@@ -312,6 +316,8 @@ export class PixelCombatEngine {
   private fightBannerSubtitle = '';
   private fightGoAnnounced = false;
   private fightRoundPerfect = false;
+  /** O P1 perdeu vida neste round, mesmo que tenha se curado depois */
+  private p1HurtThisRound = false;
 
   // Câmera dinâmica (horizontal, vertical e zoom suave 1v1), Hitstop, Cinema & Slow-Mo
   private cameraX = 0;
@@ -919,7 +925,7 @@ export class PixelCombatEngine {
           if (actor.state === 'walk' || actor.state === 'run' || actor.state === 'block') this.setActorState(actor, 'idle');
         }
       } else {
-        member.coyote = this.isActorGrounded(actor, platforms) ? COYOTE_TIME_SEC : Math.max(0, member.coyote - dt);
+        member.coyote = this.coyoteLeft(actor, member.coyote, dt, platforms);
         this.applyPlayerControls(actor, member.input, member.coyote > 0, dt);
       }
       this.decayBuffer(member.input, this.isFrozen(actor) ? rawDt * 0.25 : rawDt);
@@ -953,6 +959,25 @@ export class PixelCombatEngine {
     }
   }
 
+  /** Preso: apanhando, errando o agarrão, mergulhando... Nenhum comando sai. */
+  private isStuck(actor: FighterActor): boolean {
+    return (
+      actor.state === 'death' ||
+      actor.hitstunFrames > 0 ||
+      actor.guardCrushFrames > 0 ||
+      actor.throwStartupFrames > 0 ||
+      actor.throwWhiffFrames > 0 ||
+      actor.diving ||
+      actor.landLagFrames > 0 ||
+      this.hasStatus(actor, 'stun')
+    );
+  }
+
+  /** Só se defende (e só faz parry) quem está solto e fora de um golpe ou Dash. */
+  private canGuard(actor: FighterActor): boolean {
+    return !this.isStuck(actor) && !isCommitted(actor.state);
+  }
+
   /**
    * Defesa Ativa & Parry: segurar DEF protege (75% menos dano); ativar nos 10 frames antes do golpe faz PARRY!
    * Pressionar DEF no ar após o hitstun inicial aciona Air Tech!
@@ -962,7 +987,7 @@ export class PixelCombatEngine {
     const actor = this.actorOf(player);
     if (held && !target.blockHeld && !this.paused) {
       target.blockJustPressed = INPUT_BUFFER_SEC;
-      if (actor && actor.blockCooldown <= 0 && actor.guardCrushFrames <= 0) {
+      if (actor && actor.blockCooldown <= 0 && this.canGuard(actor)) {
         actor.parryWindowFrames = PARRY_WINDOW_FRAMES;
         actor.blockCooldown = 0.25;
         actor.chargeTime = 0;
@@ -1056,6 +1081,7 @@ export class PixelCombatEngine {
     actor.comboResetTimer = 0;
     actor.deathHoldTimer = 0.75;
     actor.statuses = [];
+    actor.activeDashRush = null;
     this.setActorState(actor, 'idle', true);
   }
 
@@ -1069,6 +1095,7 @@ export class PixelCombatEngine {
     this.fightPhaseTimer = 1.68;
     this.fightGoAnnounced = false;
     this.fightRoundPerfect = false;
+    this.p1HurtThisRound = false;
     const isFinal = this.p1RoundWins === 1 && this.p2RoundWins === 1;
     this.fightBannerTitle = isFinal ? 'FINAL ROUND' : `ROUND ${roundNum}`;
     this.fightBannerSubtitle = isFinal
@@ -1119,6 +1146,10 @@ export class PixelCombatEngine {
     actor.frameTimer = 0;
     actor.stateTriggerFired = false;
     actor.telegraphHeld = 0;
+    const interrupted = next === 'hit' || next === 'death';
+    if (interrupted || isCommitted(next)) actor.parryWindowFrames = 0;
+    if (interrupted) actor.throwStartupFrames = 0;
+    if (interrupted || next === 'dash') actor.activeDashRush = null;
   }
 
   private applyStatus(
@@ -1141,6 +1172,12 @@ export class PixelCombatEngine {
       target.hitstunFrames = Math.max(target.hitstunFrames, Math.round(duration * 60));
       this.setActorState(target, 'hit', true);
     }
+  }
+
+  /** Tira vida. O boneco de treino nunca chega a zero. */
+  private loseHp(target: FighterActor, amount: number): void {
+    target.hp = Math.max(target.isTrainingDummy ? 1 : 0, target.hp - amount);
+    if (target === this.p1) this.p1HurtThisRound = true;
   }
 
   private hasStatus(actor: FighterActor, type: StatusEffectType): boolean {
@@ -1424,11 +1461,9 @@ export class PixelCombatEngine {
     }
 
     // Coyote Time (no chão OU em cima de plataforma!)
-    const p1Grounded = this.isActorGrounded(this.p1, hazardCfg.platforms);
-    this.p1CoyoteTimer = p1Grounded ? COYOTE_TIME_SEC : Math.max(0, this.p1CoyoteTimer - dt);
+    this.p1CoyoteTimer = this.coyoteLeft(this.p1, this.p1CoyoteTimer, dt, hazardCfg.platforms);
     if (this.enemies[0]) {
-      const p2Grounded = this.isActorGrounded(this.enemies[0], hazardCfg.platforms);
-      this.p2CoyoteTimer = p2Grounded ? COYOTE_TIME_SEC : Math.max(0, this.p2CoyoteTimer - dt);
+      this.p2CoyoteTimer = this.coyoteLeft(this.enemies[0], this.p2CoyoteTimer, dt, hazardCfg.platforms);
     }
 
     this.applyPlayerControls(this.p1, this.p1Input, this.p1CoyoteTimer > 0, dt);
@@ -1641,6 +1676,12 @@ export class PixelCombatEngine {
     return false;
   }
 
+  /** Tolerância para pular logo depois de sair da beirada. Quem está subindo já pulou: não pula de novo. */
+  private coyoteLeft(actor: FighterActor, left: number, dt: number, platforms: StagePlatform[]): number {
+    if (actor.vy < 0) return 0;
+    return this.isActorGrounded(actor, platforms) ? COYOTE_TIME_SEC : Math.max(0, left - dt);
+  }
+
   private findActorByUid(uid: string): FighterActor | null {
     if (this.p1.uid === uid) return this.p1;
     const ally = this.allies.find((a) => a.uid === uid);
@@ -1820,9 +1861,7 @@ export class PixelCombatEngine {
       ? 95
       : Math.round(115 * (attacker.team === 'p1' ? this.p1DamageBonus : this.waveDamage(attacker)) * (armorGrabbed ? 1.35 : 1));
     const dir = attacker.facing;
-    grabbed.hp = grabbed.isTrainingDummy
-      ? Math.max(1, grabbed.hp - throwDmg)
-      : Math.max(0, grabbed.hp - throwDmg);
+    this.loseHp(grabbed, throwDmg);
     if (grabbed.isTrainingDummy) {
       grabbed.dummyRegenTimer = 2.2;
       this.trainingLastHit = throwDmg;
@@ -1932,15 +1971,7 @@ export class PixelCombatEngine {
       return;
     }
 
-    if (
-      actor.hitstunFrames > 0 ||
-      actor.guardCrushFrames > 0 ||
-      actor.throwStartupFrames > 0 ||
-      actor.throwWhiffFrames > 0 ||
-      actor.diving ||
-      actor.landLagFrames > 0 ||
-      this.hasStatus(actor, 'stun')
-    ) {
+    if (this.isStuck(actor)) {
       actor.isBlocking = false;
       return;
     }
@@ -1964,12 +1995,7 @@ export class PixelCombatEngine {
     }
 
     // 0B. Bloqueio / Defesa Ativa (segurar DEF ou S/Baixo — usa animação real `block`!)
-    const canBlock =
-      actor.state !== 'dash' &&
-      !actor.state.startsWith('special') &&
-      actor.state !== 'attack' &&
-      actor.state !== 'heavy';
-    if (buf.blockHeld && canBlock) {
+    if (buf.blockHeld && this.canGuard(actor)) {
       // Descer de plataforma elevada ao apertar Baixo/DEF + Pulo!
       if (buf.jump > 0 && actor.y < 0) {
         buf.jump = 0;
@@ -2031,11 +2057,7 @@ export class PixelCombatEngine {
       }
     }
 
-    const busy =
-      actor.state === 'attack' ||
-      actor.state === 'heavy' ||
-      actor.state === 'dash' ||
-      actor.state.startsWith('special');
+    const busy = isCommitted(actor.state);
 
     // 4A. Soltar Golpe Carregado (Socão)
     if (buf.attackReleasePending) {
@@ -2780,16 +2802,17 @@ export class PixelCombatEngine {
         if (st.tickTimer <= 0) {
           st.tickTimer = 0.6;
           const dotDmg = Math.max(6, Math.round(st.power));
-          actor.hp = actor.isTrainingDummy
-            ? Math.max(1, actor.hp - dotDmg)
-            : Math.max(0, actor.hp - dotDmg);
+          this.loseHp(actor, dotDmg);
           this.vfx.spawnDamageNumber(
             actor.x,
             actor.y - 52,
             `${st.type === 'poison' ? '☠' : '🔥'}${dotDmg}`,
             st.type === 'poison' ? '#3BFF6F' : '#FF6E0F'
           );
-          if (!actor.isTrainingDummy && actor.hp <= 0) this.handleActorDeath(actor, 0);
+          if (!actor.isTrainingDummy && actor.hp <= 0) {
+            this.handleActorDeath(actor, 0);
+            break; // caiu, ou voltou pela relíquia com a lista de efeitos já limpa
+          }
         }
       }
       if (st.remaining <= 0) {
@@ -2926,6 +2949,7 @@ export class PixelCombatEngine {
 
       const targets = actor.team === 'p1' ? this.enemies : [this.p1, ...this.allies];
       for (const t of targets) {
+        if (actor.activeDashRush !== rush) break; // parry: a investida acabou aqui
         if (t.state === 'death' || t.invulnFrames > 0 || rush.hitCooldowns.has(t.uid)) continue;
         const dx = (t.x - actor.x) * actor.facing;
         if (dx >= -20 && dx <= rush.range + hurtBonus(t) && Math.abs(t.y - actor.y) <= 58) {
@@ -2942,15 +2966,18 @@ export class PixelCombatEngine {
             true,
             false
           );
-          if (rush.onHitStatus) {
+          // Invulnerável logo depois do golpe: fez parry, escapou ou voltou pela relíquia
+          if (rush.onHitStatus && t.invulnFrames <= 0) {
             this.applyStatus(t, rush.onHitStatus.effect, rush.onHitStatus.duration, rush.onHitStatus.power ?? 12);
           }
         }
       }
 
       const hitWall = Math.abs(actor.x + actor.facing * 26) >= ARENA_HALF_WIDTH;
-      const rushEnded = rush.remaining <= 0 || hitWall || actor.state === 'hit';
-      if (rushEnded && rush.finalExplosionRadius <= 0) {
+      const rushEnded = rush.remaining <= 0 || hitWall;
+      if (actor.activeDashRush !== rush) {
+        // interrompida: sem explosão no fim
+      } else if (rushEnded && rush.finalExplosionRadius <= 0) {
         actor.activeDashRush = null;
         actor.vx *= 0.28;
       } else if (rushEnded) {
@@ -3407,7 +3434,7 @@ export class PixelCombatEngine {
         return;
       }
 
-      target.hp = target.isTrainingDummy ? Math.max(1, target.hp - chip) : Math.max(0, target.hp - chip);
+      this.loseHp(target, chip);
       target.vx = resolved.knockbackX * 0.28;
       this.hitPause(2, attacker, target);
       this.vfx.spawnBurst(target.x, target.y - 32, '#8CE7FF', '#FFFFFF', 6);
@@ -3431,9 +3458,7 @@ export class PixelCombatEngine {
       this.rumble('guardBreak', attacker, target);
     }
 
-    target.hp = target.isTrainingDummy
-      ? Math.max(1, target.hp - resolved.damage)
-      : Math.max(0, target.hp - resolved.damage);
+    this.loseHp(target, resolved.damage);
     if (target.isTrainingDummy) {
       target.dummyRegenTimer = 2.2;
       this.trainingLastHit = resolved.damage;
@@ -3631,6 +3656,7 @@ export class PixelCombatEngine {
       target.hitstunFrames = 0;
       target.guardCrushFrames = 0;
       target.isBlocking = false;
+      target.statuses = target.statuses.filter((s) => s.type === 'superArmor' || s.type === 'lifesteal');
       target.vx = 0;
       target.invulnFrames = Math.round(HORDE_RELICS.reviveInvulnSec * 60);
       this.setActorState(target, 'idle', true);
@@ -3891,7 +3917,7 @@ export class PixelCombatEngine {
         this.fightBannerTitle = 'DOUBLE K.O.!';
         this.fightBannerSubtitle = t`EMPATE NO ROUND ${this.fightRoundNumber}`;
       } else if (p2Dead) {
-        const isPerfect = this.p1.hp >= this.p1.maxHp;
+        const isPerfect = !this.p1HurtThisRound;
         this.fightRoundPerfect = isPerfect;
         this.p1RoundWins += 1;
         this.p1Score += isPerfect ? 1500 : 1000;

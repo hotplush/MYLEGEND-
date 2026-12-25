@@ -25,6 +25,7 @@ const VERSOES = {
   '2026-12-24-itch-y8': (ok, m) => { campanha(ok, m); ok(m.getSkillPoints('curupira') > 0, 'não ganhou os pontos dos níveis que já tinha'); },
   '2026-12-25-equipe': campanha,
   '2026-12-25-evolucao': (ok, m) => { campanha(ok, m); ok(String(m.getSkillRanks('curupira')) === '1,2,0,0', `evoluções: ${m.getSkillRanks('curupira')}`); },
+  '2026-12-25-infinita': (ok, m) => { campanha(ok, m); ok(m.getSave().campaign.endless.bestWave === 14, 'recorde da infinita mudou'); },
 };
 
 export default {
