@@ -15,9 +15,18 @@ import type {
 } from '../types/game';
 import { HORDE_BIOMES, HORDE_CHESTS, HORDE_DIFFICULTIES, HORDE_LEVELS, getLevelInfo } from '../data/hordeConfig';
 import { NO_RANKS, getSkillTracks, nextStepCost, skillPointsFor, spentPoints, type SkillRanks } from '../data/skillEvolution';
+import { CHARACTERS_DB } from '../data/charactersDb';
+import { SAVE_DAMAGED_KEY, SAVE_STORAGE_KEY, readRev, writeNativeSave } from '../platform/nativeSave';
 import { ACHIEVEMENT_MAP, evaluateUnlockedAchievements } from '../data/achievements';
 
-const SAVE_STORAGE_KEY = 'grimm_mara_save_v2';
+/**
+ * Formato do save. Campo novo não muda este número: basta um valor padrão em `makeDefaultSave` e a
+ * conferência em `hydrateV2`. Só aumente se um campo antigo mudar de nome ou de sentido, e aí escreva
+ * a conversão. `tests/fixtures/saves` guarda um save de cada versão lançada; todos precisam abrir.
+ */
+const SAVE_VERSION = 2;
+/** Contadores do meio da luta esperam isto para gravar juntos, em vez de travar o quadro a cada golpe */
+const LAZY_WRITE_MS = 2000;
 /** Cópia do último progresso que abriu sem erro. Entra em cena se o principal estragar. */
 const SAVE_BACKUP_KEY = 'grimm_mara_save_v2_backup';
 /** Guarda o que estava salvo antes de um RESTAURAR, para nunca perder nada. */
@@ -29,23 +38,8 @@ const LEGACY_CONTROLS_KEY = 'esoteric_battle_controls_v1';
 
 const BASE_PALETTES: PaletteId[] = ['original', 'eclipse', 'solar'];
 const ALL_VALID_PALETTES: PaletteId[] = ['original', 'eclipse', 'solar', 'astral', 'nebula'];
-const VALID_CHARACTER_IDS: CharacterId[] = [
-  'neon_crab',
-  'soul_reaper',
-  'musg',
-  'curupira',
-  'cuca',
-  'crab_drone',
-  'crab_medium',
-  'crab_giant',
-  'reaper_boss',
-  'bucha',
-  'corredor',
-  'guarda_lamina',
-  'bruto',
-  'atirador',
-  'urubu',
-];
+/** Sai da ficha dos lutadores: quem for criado lá já tem o progresso salvo, sem lista para lembrar. */
+const VALID_CHARACTER_IDS = Object.keys(CHARACTERS_DB) as CharacterId[];
 
 const VALID_TOUCH_SCALES = new Set(['xs', 'sm', 'md', 'lg', 'xl', 'xxl']);
 
@@ -321,6 +315,7 @@ function sanitizePreferences(raw: unknown, fallback: PlayerPreferences): PlayerP
 function makeDefaultSave(): SaveDataV2 {
   return {
     version: 2,
+    rev: 0,
     hordeHighScore: 0,
     hordeMaxStage: 1,
     hordeMaxWave: 1,
@@ -424,6 +419,7 @@ function migrateFromV1(rawV1: Partial<SaveDataV1>, fallback: SaveDataV2): SaveDa
 function hydrateV2(parsed: Partial<SaveDataV2>, fallback: SaveDataV2): SaveDataV2 {
   const hydrated: SaveDataV2 = {
     version: 2,
+    rev: typeof parsed.rev === 'number' && Number.isFinite(parsed.rev) ? Math.max(0, Math.floor(parsed.rev)) : 0,
     hordeHighScore:
       typeof parsed.hordeHighScore === 'number' && Number.isFinite(parsed.hordeHighScore)
         ? Math.max(0, Math.floor(parsed.hordeHighScore))
@@ -482,6 +478,21 @@ function readV2(raw: string | null, fallback: SaveDataV2): SaveDataV2 | null {
   }
 }
 
+/** Save feito por uma versão do jogo mais nova que esta. */
+function isNewer(raw: string | null): boolean {
+  try {
+    return Number((JSON.parse(raw ?? '{}') as { version?: unknown } | null)?.version) > SAVE_VERSION;
+  } catch {
+    return false;
+  }
+}
+
+/** O que contar ao jogador: não gravou, save de versão mais nova, voltou para a cópia ou perdeu a leitura. */
+export type SaveProblem = 'full' | 'newer' | 'recovered' | 'damaged';
+let loadProblem: SaveProblem | null = null;
+/** Havia progresso para ler (jogo novo não grava nada até a primeira mudança) */
+let hadSave = false;
+
 function loadValidatedSave(): SaveDataV2 {
   const fallback = makeDefaultSave();
   if (typeof window === 'undefined') return fallback;
@@ -490,6 +501,7 @@ function loadValidatedSave(): SaveDataV2 {
     const rawV2 = window.localStorage.getItem(SAVE_STORAGE_KEY);
     const main = readV2(rawV2, fallback);
     if (main && rawV2) {
+      hadSave = true;
       try {
         window.localStorage.setItem(SAVE_BACKUP_KEY, rawV2);
       } catch {
@@ -497,9 +509,25 @@ function loadValidatedSave(): SaveDataV2 {
       }
       return main;
     }
-    // Principal estragado ou sumido: volta para a cópia
+    if (isNewer(rawV2)) {
+      loadProblem = 'newer';
+      return fallback;
+    }
+    // Principal estragado ou sumido: guarda o que sobrou dele e volta para a cópia
+    if (rawV2) {
+      loadProblem = 'damaged';
+      try {
+        window.localStorage.setItem(SAVE_DAMAGED_KEY, rawV2);
+      } catch {
+        // Sem espaço: a cópia boa vem primeiro
+      }
+    }
     const spare = readV2(window.localStorage.getItem(SAVE_BACKUP_KEY), fallback);
-    if (spare) return spare;
+    if (spare) {
+      hadSave = true;
+      loadProblem = 'recovered';
+      return spare;
+    }
 
     // Migração automática do save v1 sem perda de progresso
     const rawV1 = window.localStorage.getItem(LEGACY_V1_SAVE_KEY);
@@ -544,6 +572,42 @@ class VersionedSaveManager {
   private data: SaveDataV2 = loadValidatedSave();
   private listeners = new Set<(save: SaveDataV2) => void>();
   private achievementListeners = new Set<(achievementId: AchievementId) => void>();
+  private problem: SaveProblem | null = loadProblem;
+  private lazyTimer: number | undefined;
+
+  constructor() {
+    if (typeof window === 'undefined') return;
+    // O Android pode fechar o app sem avisar assim que ele sai da tela
+    window.addEventListener('pagehide', () => this.flush());
+    document.addEventListener('visibilitychange', () => document.hidden && this.flush());
+    // Já deixa a cópia do aplicativo em dia, mesmo que o jogador só abra e feche
+    if (hadSave) this.write();
+  }
+
+  public getProblem(): SaveProblem | null {
+    return this.problem;
+  }
+
+  /** Grava agora o que estiver esperando. */
+  public flush(): void {
+    if (this.lazyTimer !== undefined) this.write();
+  }
+
+  private write(): void {
+    window.clearTimeout(this.lazyTimer);
+    this.lazyTimer = undefined;
+    // Nunca grava por cima de um progresso que esta versão não sabe ler
+    if (this.problem === 'newer') return;
+    this.data = { ...this.data, rev: this.data.rev + 1 };
+    const text = JSON.stringify(this.data);
+    const inApp = writeNativeSave(text);
+    try {
+      window.localStorage.setItem(SAVE_STORAGE_KEY, text);
+      if (this.problem === 'full') this.problem = null;
+    } catch {
+      if (!inApp) this.problem = 'full';
+    }
+  }
 
   public getSave(): SaveDataV2 {
     return this.data;
@@ -559,7 +623,7 @@ class VersionedSaveManager {
   public importBackup(code: string): { ok: true } | { ok: false; error: BackupError } {
     const [prefix, version, sum, body] = code.replace(/\s+/g, '').split('.');
     if (prefix !== BACKUP_PREFIX || !body) return { ok: false, error: 'invalid' };
-    if (Number(version) > 2) return { ok: false, error: 'newer' };
+    if (Number(version) > SAVE_VERSION) return { ok: false, error: 'newer' };
     if (checksum(body) !== sum) return { ok: false, error: 'damaged' };
     let next: SaveDataV2 | null = null;
     try {
@@ -569,13 +633,24 @@ class VersionedSaveManager {
     }
     if (!next) return { ok: false, error: 'damaged' };
     try {
-      window.localStorage.setItem(SAVE_BEFORE_IMPORT_KEY, JSON.stringify(this.data));
+      const before = this.problem === 'newer' ? window.localStorage.getItem(SAVE_STORAGE_KEY) : null;
+      window.localStorage.setItem(SAVE_BEFORE_IMPORT_KEY, before ?? JSON.stringify(this.data));
     } catch {
       // Sem espaço para guardar o anterior: a troca continua valendo
     }
-    this.data = next;
+    // O número da gravação só cresce, senão a cópia do aplicativo desfaria a troca
+    this.data = { ...next, rev: Math.max(next.rev, this.savedRev()) };
+    this.problem = null;
     this.persistAndNotify();
     return { ok: true };
+  }
+
+  private savedRev(): number {
+    try {
+      return Math.max(this.data.rev, readRev(window.localStorage.getItem(SAVE_STORAGE_KEY)) ?? 0);
+    } catch {
+      return this.data.rev;
+    }
   }
 
   public subscribe(cb: (save: SaveDataV2) => void): () => void {
@@ -592,17 +667,14 @@ class VersionedSaveManager {
     };
   }
 
-  private persistAndNotify(): AchievementId[] {
+  private persistAndNotify(when: 'now' | 'soon' = 'now'): AchievementId[] {
     const prevAchievements = new Set<AchievementId>(this.data.unlockedAchievements);
     this.data = reconcileDerivedUnlocks(this.data);
     const newlyUnlocked = this.data.unlockedAchievements.filter((id) => !prevAchievements.has(id));
 
     if (typeof window !== 'undefined') {
-      try {
-        window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(this.data));
-      } catch {
-        // Fallback silencioso em WebViews restritas / modo privado sem cota
-      }
+      if (when === 'now') this.write();
+      else this.lazyTimer ??= window.setTimeout(() => this.write(), LAZY_WRITE_MS);
     }
 
     const snapshot = { ...this.data };
@@ -836,7 +908,7 @@ class VersionedSaveManager {
         },
       },
     };
-    this.persistAndNotify();
+    this.persistAndNotify('soon');
   }
 
   public recordParry(): void {
@@ -844,7 +916,7 @@ class VersionedSaveManager {
       ...this.data,
       totalParries: this.data.totalParries + 1,
     };
-    this.persistAndNotify();
+    this.persistAndNotify('soon');
   }
 
   public recordGuardCrush(): void {
@@ -852,7 +924,7 @@ class VersionedSaveManager {
       ...this.data,
       totalGuardCrushes: this.data.totalGuardCrushes + 1,
     };
-    this.persistAndNotify();
+    this.persistAndNotify('soon');
   }
 
   public recordPerfectRound(): void {

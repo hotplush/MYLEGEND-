@@ -22,6 +22,7 @@ import {
   StoryDialogueBox,
 } from './components/pixel-ui/StoryDialogueBox';
 import { AchievementToast } from './components/pixel-ui/AchievementToast';
+import { SaveNotice } from './components/pixel-ui/SaveNotice';
 import { SettingsModal } from './components/pixel-ui/SettingsModal';
 import type { SquadMember } from './engine/combatEngine';
 import { saveManager } from './engine/saveManager';
@@ -246,6 +247,7 @@ export const App: React.FC = () => {
 
         <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
         <AchievementToast active={scene === 'combat'} />
+        {scene !== 'combat' && <SaveNotice />}
         {prefs.crtEnabled && <div className="crt-scanlines" aria-hidden="true" />}
       </div>
     </main>

@@ -790,4 +790,9 @@ export const EN: Record<string, string> = {
   'Ganhe 1 ponto a cada nível deste lutador e 1 a cada {} estrelas do mapa. Vale só na Horda.': 'Earn 1 point per level of this fighter and 1 for every {0} map stars. Horde only.',
   'Inimigos: +{}% em número, +{}% de vida · ': 'Enemies: +{0}% in number, +{1}% health · ',
   ' · ◆ {} para evoluir': ' · ◆ {0} to evolve',
+  'Não consegui gravar seu progresso. Libere espaço no aparelho e guarde uma cópia em Configurações.': 'Your progress could not be saved. Free up space on the device and keep a copy in Settings.',
+  'Este progresso é de uma versão mais nova. Atualize o jogo: até lá, nada novo será gravado.': 'This progress is from a newer version. Update the game: until then, nothing new will be saved.',
+  'O progresso salvo estava com defeito. Voltei para a última cópia boa.': 'The saved progress was damaged. The last good copy was restored.',
+  'Não consegui ler o progresso salvo. Se você guardou um código, use RESTAURAR em Configurações.': 'The saved progress could not be read. If you kept a code, use RESTORE in Settings.',
+  'ENTENDI': 'GOT IT',
 };

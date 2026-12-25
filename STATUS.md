@@ -11,7 +11,7 @@
 - **Status das Builds CI (GitHub Actions):**
   - `Build HTML5 Compact (Y8 / Portals)` (`.github/workflows/build-html5-y8.yml`) → **VERDE** · Pacote `grimm-mara-html5-y8.zip`: **18.76 MB**
   - `Android APK Builder (Capacitor)` (`.github/workflows/android-apk.yml`) → **VERDE** · APK: **28 MB** (antes 52)
-  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 59 testes
+  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 66 testes
 
 ---
 
@@ -189,6 +189,21 @@ Robôs, não pessoas: servem para comparar, não para dizer a dificuldade exata.
   - Medição no Insano, bioma 05, nível 10: sozinho vence 8% sem evoluir e 33% completo; com 4, 58% e 100%.
   - Só vale na Horda. 1x1, Arcade e Boss Rush continuam sem evolução, para a luta ser justa.
 - [ ] Testar no Galaxy Tab: a dificuldade com pessoas de verdade em cada vaga, a vibração por controle e a sensação da pausa de impacto em equipe.
+
+---
+
+## 3.4 Save e versão prontos para virar aplicativo (`2026-12-25`, Claude)
+
+- [x] **O progresso fica em dois lugares no APK:** navegador interno e área de dados do app (`@capacitor/preferences`, em `src/platform/nativeSave.ts`). Cada gravação tem um número (`rev`); ao abrir, vale a mais nova. Site, itch.io e Y8 seguem como eram.
+- [x] **Nada é apagado em silêncio:** save de versão mais nova não é regravado; save ilegível fica guardado em `..._damaged`; se não der para gravar, o menu avisa (`SaveNotice.tsx`).
+- [x] **Menos gravação no meio da luta:** parry, quebra de defesa e recorde de combo gravam juntos a cada 2 s, e na hora se o app sair da tela.
+- [x] **Saves de verdade de 5 versões** (14/12 até a de evolução) em `tests/fixtures/saves`: todos abrem com o progresso inteiro. **Ao lançar versão nova, acrescente um save dela.**
+- [x] **Lutador novo salva sozinho:** a lista de ids sai de `charactersDb.ts` (antes era uma segunda lista, fácil de esquecer).
+- [x] **Número do app cresce a cada APK** (`versionCode`): não dá para instalar uma versão antiga por cima da nova. A versão mostrada vem do `package.json` (2.3.0).
+- **Regras para não quebrar o progresso:** não mude o id de lutador; bioma, trilha de evolução e baú novos entram sempre no FIM da lista; se mudar custo ou quantidade de passos e os pontos não fecharem, o jogo devolve os pontos daquele lutador.
+- [ ] Decidir antes da Play Store: o id do app (`com.hotplush.mylegend`) não muda depois de publicado; e a chave de assinatura da loja, que é outra. Como a chave muda, quem joga o APK de teste precisa levar o progresso pelo código (GUARDAR / RESTAURAR).
+- [ ] Freemium: compra e item pago não podem depender deste save, que fica no aparelho e pode ser editado. Use a confirmação da própria Play Store.
+- [ ] Conferir no Galaxy Tab: atualizar por cima do APK atual e ver o progresso no lugar. A cópia do app foi testada com um aparelho simulado, não num Android de verdade.
 
 ---
 

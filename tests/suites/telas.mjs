@@ -97,6 +97,19 @@ testes['evoluir um golpe pela tela'] = async (ok, amb) => {
     ok(p.erros.length === 0, p.erros.join(' | '));
   }));
 };
+testes['progresso com problema avisa no menu e fecha com um toque'] = async (ok, amb) => {
+  const p = await amb.pagina();
+  await p.goto(amb.url + 'package.json');
+  await p.evaluate(() => localStorage.setItem('grimm_mara_save_v2', '{"version":3}'));
+  await p.goto(amb.url);
+  const aviso = p.locator('.gm-save-notice');
+  await aviso.waitFor();
+  if (amb.fotos) await p.screenshot({ path: `${amb.fotos}/aviso-save.png` });
+  await aviso.click();
+  ok((await aviso.count()) === 0, 'não fechou');
+  ok((await p.evaluate(() => localStorage.getItem('grimm_mara_save_v2'))) === '{"version":3}', 'gravou por cima');
+  ok(p.erros.length === 0, p.erros.join(' | '));
+};
 testes['guardar e restaurar o progresso pelas configurações'] = async (ok, amb) => {
   const p = await abrirJogo(amb);
   await p.evaluate(async () => { const { saveManager: s } = await import('/src/engine/saveManager.ts'); s.getSave().campaign.xp.musg = 777; });

@@ -6,6 +6,7 @@ import { spriteNormalizer } from '/src/engine/spriteNormalizer.ts';
 import { PixelCombatEngine } from '/src/engine/combatEngine.ts';
 import { CHARACTERS_DB } from '/src/data/charactersDb.ts';
 import { saveManager } from '/src/engine/saveManager.ts';
+import { soundEngine } from '/src/audio/soundEngine.ts';
 
 export { CHARACTERS_DB, PixelCombatEngine, saveManager, spriteNormalizer };
 export const PASSO = 1 / 60;
@@ -19,6 +20,8 @@ export function preparar() {
     await spriteNormalizer.prepare(todos);
     // Sem as animações o motor usa tempos de reserva e metade dos especiais não sai: a medida mentiria
     const faltam = todos.filter((id) => !spriteNormalizer.isReady([id]));
+    // O som sorteia tons com o mesmo Math.random da luta: calado, a mesma semente dá a mesma luta
+    for (const k of Object.getOwnPropertyNames(Object.getPrototypeOf(soundEngine))) if (/^play/.test(k)) soundEngine[k] = () => {};
     if (faltam.length) throw new Error(`Sprites que não carregaram: ${faltam.join(', ')}`);
   })();
   return pronto;

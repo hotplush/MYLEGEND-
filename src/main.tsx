@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import App from './App';
+import { openNativeSave } from './platform/nativeSave';
 import './styles/pixel-arcade.css';
 
 document.addEventListener('gesturestart', (e) => e.preventDefault());
@@ -49,8 +49,20 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   }
 }
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
+async function start() {
+  if (isNativeApp) {
+    await openNativeSave(async () => {
+      const { Preferences } = await import('@capacitor/preferences');
+      // Objeto simples: o plugin é um Proxy, e uma Promise chamaria `then` nele
+      return { get: (o) => Preferences.get(o), set: (o) => Preferences.set(o) };
+    });
+  }
+  // Só agora: o progresso é lido no instante em que o jogo carrega
+  const { default: App } = await import('./App');
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>
+  );
+}
+void start();

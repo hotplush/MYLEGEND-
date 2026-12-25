@@ -1,7 +1,7 @@
 {
   "name": "mylegend",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.3.0",
   "type": "module",
   "description": "ESOTERIC BATTLE — 2D Gothic-Futuristic 32-Bit Pixel Art Action Fighter with Capacitor Android & PWA Deploy",
   "scripts": {
@@ -17,6 +17,7 @@
   "dependencies": {
     "@capacitor/android": "^6.1.2",
     "@capacitor/core": "^6.1.2",
+    "@capacitor/preferences": "^6.0.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

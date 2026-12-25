@@ -258,6 +258,8 @@ export interface SaveDataV1 {
 
 export interface SaveDataV2 {
   version: 2;
+  /** Cresce a cada gravação: diz qual de duas cópias é a mais nova */
+  rev: number;
   hordeHighScore: number;
   hordeMaxStage: number;
   hordeMaxWave: number;
