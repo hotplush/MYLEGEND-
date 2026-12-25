@@ -120,7 +120,7 @@
 - [x] Hitbox corpo a corpo soma a largura do alvo (`HURT_BONUS` em `combatEngine.ts`); `reaper_boss.attackRange` 76 → 62.
 - [x] **Só Horda/Boss Rush:** inimigo comum fica preso no combo (≥22 quadros), é arremessado no 3º golpe e na morte.
 - [x] **Só Horda/Boss Rush:** golpe básico avança até o alvo e vira para quem está colado nas costas (quando o direcional está solto).
-- [x] **Só Horda:** drones em dobro, surgem 38% mais rápido, até 7 na tela (Boss Rush mantém o ritmo).
+- [x] **Só Horda:** inimigos surgem 38% mais rápido, até 7 na tela (Boss Rush mantém o ritmo). O bando em dobro foi retirado em 25/12.
 - [x] Ataque básico de Ceifador, Caboclo e Cuca de 18 para 22 fps.
 - [ ] Teste do dono no Galaxy Tab: sensação e dificuldade. Em teste automático a fase 1 ficou bem mais fácil.
 - [x] Som: efeitos trocados por gravações CC0 do Kenney (82 arquivos `.ogg` em `public/audio/sfx/`), com um som próprio para cada um dos 27 golpes especiais e um para cada um dos 6 inimigos novos da Horda. Para ajustar, editar `scripts/build_sfx.py` e gerar de novo. O sintetizador continua só como reserva se um arquivo não carregar. Não usar Sonniss/GDC no repositório: ele é público.
