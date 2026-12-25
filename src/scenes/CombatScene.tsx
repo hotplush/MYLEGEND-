@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ArenaTheme,
   CharacterId,
@@ -8,6 +8,7 @@ import type {
   DifficultyLevel,
   FightOpponentType,
   GameMode,
+  HordeResult,
   InputDeviceType,
   PaletteId,
   SkillModule,
@@ -18,9 +19,12 @@ import { PixelCombatEngine } from '../engine/combatEngine';
 import { inputManager } from '../engine/inputManager';
 import { saveManager } from '../engine/saveManager';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, RENDER_SCALE } from '../renderer/pixelArenaRenderer';
+import { RewardReveal, getHordeRewards } from '../components/pixel-ui/RewardReveal';
 import { ArcadeHud } from '../components/pixel-ui/ArcadeHud';
 import { SettingsPanels, type SettingsCategory } from '../components/pixel-ui/SettingsModal';
+import { isAdBreakBusy, runAfterAdBreak } from '../platform/adBreak';
 import { soundEngine } from '../audio/soundEngine';
+import { t } from '../i18n';
 
 interface CombatSceneProps {
   mode: GameMode;
@@ -35,6 +39,7 @@ interface CombatSceneProps {
   onArcadeAdvance?: () => void;
   onCycleTrainingFighter?: () => void;
   onExitToSelect: () => void;
+  onExitToMap: () => void;
   onExitToTitle: () => void;
 }
 
@@ -48,50 +53,50 @@ const TUTORIAL_MILESTONES: CombatMilestoneEvent[] = [
 function formatSkillModuleTag(mod: SkillModule): string {
   switch (mod.kind) {
     case 'melee_launcher':
-      return mod.armorBreak ? 'LANÇADOR · QUEBRA GUARDA' : 'LANÇADOR AÉREO';
+      return mod.armorBreak ? t('LANÇADOR · QUEBRA GUARDA') : t('LANÇADOR AÉREO');
     case 'projectile':
-      if (mod.bilateral) return 'ONDAS BILATERAIS (ESQ + DIR)';
-      if (mod.explosiveRadius) return 'PROJÉTIL EXPLOSIVO';
+      if (mod.bilateral) return t('ONDAS BILATERAIS (ESQ + DIR)');
+      if (mod.explosiveRadius) return t('PROJÉTIL EXPLOSIVO');
       return mod.trajectory === 'homing'
-        ? 'PROJÉTIL TELEGUIADO'
+        ? t('PROJÉTIL TELEGUIADO')
         : mod.trajectory === 'arc'
-          ? 'PROJÉTIL EM ARCO'
+          ? t('PROJÉTIL EM ARCO')
           : mod.piercing
-            ? 'PROJÉTIL PERFURANTE'
-            : 'PROJÉTIL';
+            ? t('PROJÉTIL PERFURANTE')
+            : t('PROJÉTIL');
     case 'dash_attack':
-      return 'AVANÇO + EXPLOSÃO FINAL';
+      return t('AVANÇO + EXPLOSÃO FINAL');
     case 'ground_eruptions':
-      return 'ERUPÇÕES NO SOLO';
+      return t('ERUPÇÕES NO SOLO');
     case 'multi_slash':
-      return mod.hits > 1 ? `SEQUÊNCIA ${mod.hits}× GOLPES` : 'IMPACTO COLOSSAL';
+      return mod.hits > 1 ? t`SEQUÊNCIA ${mod.hits}× GOLPES` : t('IMPACTO COLOSSAL');
     case 'beam':
-      return 'FEIXE CONTÍNUO';
+      return t('FEIXE CONTÍNUO');
     case 'ground_hazard':
       return mod.hazardKind === 'lava_pool'
-        ? 'ZONA LAVA'
+        ? t('ZONA LAVA')
         : mod.hazardKind === 'toxic_mist'
-          ? 'NÉVOA TÓXICA'
-          : 'ESPINHOS SOLO';
+          ? t('NÉVOA TÓXICA')
+          : t('ESPINHOS SOLO');
     case 'status_effect': {
       const lbl =
         mod.effect === 'burn'
-          ? 'QUEIMADURA'
+          ? t('QUEIMADURA')
           : mod.effect === 'slow'
-            ? 'LENTIDÃO'
+            ? t('LENTIDÃO')
             : mod.effect === 'stun'
-              ? 'ATORDOA'
+              ? t('ATORDOA')
               : mod.effect === 'superArmor'
                 ? 'SUPER ARMOR'
                 : mod.effect === 'lifesteal'
-                  ? 'ROUBO VIDA'
-                  : 'VENENO';
+                  ? t('ROUBO VIDA')
+                  : t('VENENO');
       return mod.target === 'self' ? `BUFF: ${lbl}` : `DEBUFF: ${lbl}`;
     }
     case 'summon':
-      return 'INVOCAÇÃO';
+      return t('INVOCAÇÃO');
     case 'screen_smoke':
-      return 'FUMAÇA DE TELA';
+      return t('FUMAÇA DE TELA');
   }
 }
 
@@ -132,12 +137,13 @@ function makeInitialSnapshot(
       comboCount: 0,
       comboRank: 'D',
       score: 0,
+      specialLocks: [0, 0, 0],
     },
     p2:
       mode === 'fight' || mode === 'arcade' || mode === 'training'
         ? {
             characterId: p2Id,
-            name: mode === 'training' ? 'BONECO DE TESTES' : CHARACTERS_DB[p2Id].name,
+            name: mode === 'training' ? t('BONECO DE TESTES') : CHARACTERS_DB[p2Id].name,
             hp: mode === 'training' ? 9999 : 1000,
             trailHp: mode === 'training' ? 9999 : 1000,
             maxHp: mode === 'training' ? 9999 : 1000,
@@ -158,20 +164,21 @@ function makeInitialSnapshot(
             p2Wins: 0,
             phase: 'intro',
             bannerTitle: 'ROUND 1',
-            bannerSubtitle: 'MELHOR DE 3 · PLACAR 0 - 0',
+            bannerSubtitle: t('MELHOR DE 3 · PLACAR 0 - 0'),
             bannerTimer: 1.68,
             perfectRound: false,
           }
         : undefined,
     horde: {
       stageIndex: 0,
-      stageName: mode === 'boss_rush' ? 'DESAFIO I: GUARDIÕES DA MATA' : 'FASE 1: SELVA GÓTICA',
-      totalStages: mode === 'boss_rush' ? 4 : 7,
+      stageName: mode === 'boss_rush' ? t('DESAFIO I: GUARDIÕES DA MATA') : t('FASE 1: SELVA GÓTICA'),
+      totalStages: mode === 'boss_rush' ? 4 : 1,
+      hurtFlash: 0,
       waveIndex: 0,
       totalWaves: mode === 'boss_rush' ? 1 : 3,
       kills: 0,
       remainingEnemies: mode === 'boss_rush' ? 2 : 3,
-      bannerText: mode === 'boss_rush' ? 'CHEFE! FASE 1 · ONDA 1/1' : 'FASE 1 · ONDA 1/3',
+      bannerText: mode === 'boss_rush' ? t('CHEFE! FASE 1 · ONDA 1/1') : t('FASE 1 · ONDA 1/3'),
       bannerTimer: 2,
       pendingUpgrade: false,
       upgradeChoices: [],
@@ -184,6 +191,44 @@ function makeInitialSnapshot(
     matchSeconds: 0,
     outcome: null,
   };
+}
+
+/** Linha de XP do resultado: nível, barra enchendo e o que melhorou. */
+const LevelRow: React.FC<Pick<HordeResult, 'level' | 'difficulty'>> = ({ level, difficulty }) => {
+  const up = level.after > level.before;
+  return (
+    <div className={`gm-level-row ${up ? 'is-up' : ''}`}>
+      <strong className="tabular-nums">
+        {up ? t`NÍVEL ${level.before} › ${level.after}` : t`NÍVEL ${level.after}`}
+      </strong>
+      <span className="gm-level-bar" aria-hidden="true">
+        <span
+          style={
+            {
+              width: `${level.progressAfter * 100}%`,
+              '--from': `${up ? 0 : level.progressBefore * 100}%`,
+            } as React.CSSProperties
+          }
+        />
+      </span>
+      <span className="gm-level-gain tabular-nums">
+        +{level.gained} XP
+        {difficulty.xpBonusPct > 0 && ` (${difficulty.name} +${difficulty.xpBonusPct}%)`}
+      </span>
+      <span className="gm-level-note tabular-nums">
+        {up
+          ? t`Vida ${level.hp[0]} › ${level.hp[1]} · Ataque +${level.attackPct[1]}%`
+          : level.nextMove
+            ? t`${level.nextMove.name} no nível ${level.nextMove.level}`
+            : t('Todos os golpes liberados')}
+      </span>
+    </div>
+  );
+};
+
+function formatClock(sec: number): string {
+  const whole = Math.floor(sec);
+  return `${String(Math.floor(whole / 60)).padStart(2, '0')}:${String(whole % 60).padStart(2, '0')}`;
 }
 
 export const CombatScene: React.FC<CombatSceneProps> = ({
@@ -199,6 +244,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
   onArcadeAdvance,
   onCycleTrainingFighter,
   onExitToSelect,
+  onExitToMap,
   onExitToTitle,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -211,6 +257,8 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>('controls');
   const [pauseFocusIdx, setPauseFocusIdx] = useState(0);
   const [outcomeFocusIdx, setOutcomeFocusIdx] = useState(0);
+  /** Partida (rematchId) cujos prêmios já foram vistos */
+  const [seenRewards, setSeenRewards] = useState(-1);
   const [tutorialStepIndex, setTutorialStepIndex] = useState<number | null>(() =>
     saveManager.getSave().preferences.tutorialCompleted ? null : 0
   );
@@ -452,10 +500,57 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     handleCombatMilestone,
   ]);
 
+  // Botões do resultado, na ordem da tela (o primeiro é o principal)
+  const outcomeActions = useMemo(() => {
+    const go = (label: string, run: () => void, confirm = false) => ({
+      label,
+      run: () => {
+        if (isAdBreakBusy()) return;
+        if (confirm) soundEngine.playUiConfirm();
+        else soundEngine.playUiClick();
+        run();
+      },
+    });
+    const replay = () => runAfterAdBreak(() => setRematchId((n) => n + 1));
+    const horde = snapshot.outcome?.horde;
+    if (horde) {
+      const next = horde.nextBiome;
+      return next !== null
+        ? [
+            go(
+              t('PRÓXIMA FASE'),
+              () => {
+                saveManager.selectBiome(next);
+                replay();
+              },
+              true
+            ),
+            go(t('REFAZER'), replay),
+            go(t('MAPA'), onExitToMap),
+          ]
+        : [go(t('JOGAR DE NOVO'), replay, true), go(t('MAPA'), onExitToMap), go(t('TÍTULO'), onExitToTitle)];
+    }
+    const advance = mode === 'arcade' && snapshot.outcome?.victory ? onArcadeAdvance : undefined;
+    return [
+      advance
+        ? go(arcadeIsFinal ? t('VER EPÍLOGO') : t('PRÓXIMA LUTA'), () => runAfterAdBreak(advance), true)
+        : go(t('REVANCHE'), replay, true),
+      go(t('LUTADORES'), onExitToSelect),
+      go(t('TÍTULO'), onExitToTitle),
+    ];
+  }, [snapshot.outcome, mode, arcadeIsFinal, onArcadeAdvance, onExitToMap, onExitToSelect, onExitToTitle]);
+
+  // Prêmios em tela cheia antes do resultado
+  const rewards = useMemo(
+    () => getHordeRewards(snapshot.outcome?.horde, p1Id),
+    [snapshot.outcome, p1Id]
+  );
+  const revealing = rewards.length > 0 && seenRewards !== rematchId;
+
   // Navegação completa via Teclado e Gamepad nos modais de Pause e Vitória/Derrota
   useEffect(() => {
     const inPause = paused && !snapshot.outcome;
-    const inOutcome = Boolean(snapshot.outcome);
+    const inOutcome = Boolean(snapshot.outcome) && !revealing;
     if (!inPause && !inOutcome) return;
 
     const executePauseAction = (idx: number) => {
@@ -473,25 +568,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       }
     };
 
-    const arcadeWinAdvance = Boolean(
-      mode === 'arcade' && snapshot.outcome?.victory && onArcadeAdvance
-    );
-    const executeOutcomeAction = (idx: number) => {
-      if (idx === 0) {
-        soundEngine.playUiConfirm();
-        if (arcadeWinAdvance && onArcadeAdvance) {
-          onArcadeAdvance();
-        } else {
-          setRematchId((n) => n + 1);
-        }
-      } else if (idx === 1) {
-        soundEngine.playUiClick();
-        onExitToSelect();
-      } else {
-        soundEngine.playUiClick();
-        onExitToTitle();
-      }
-    };
+    const executeOutcomeAction = (idx: number) => outcomeActions[idx]?.run();
 
     const onModalKey = (e: KeyboardEvent) => {
       if (inPause) {
@@ -538,7 +615,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         } else if (e.code === 'Enter' || e.code === 'Space') {
           e.preventDefault();
           executeOutcomeAction(outcomeFocusIdx);
-        } else if (e.code === 'Escape') {
+        } else if (e.code === 'Escape' && !isAdBreakBusy()) {
           e.preventDefault();
           soundEngine.playUiClick();
           onExitToSelect();
@@ -573,7 +650,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
           setOutcomeFocusIdx((p) => (p + 1) % 3);
         } else if (act === 'confirm' || act === 'pause') {
           executeOutcomeAction(outcomeFocusIdx);
-        } else if (act === 'back') {
+        } else if (act === 'back' && !isAdBreakBusy()) {
           soundEngine.playUiClick();
           onExitToSelect();
         }
@@ -587,14 +664,27 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
   }, [
     paused,
     snapshot.outcome,
-    mode,
-    onArcadeAdvance,
+    revealing,
+    outcomeActions,
     pauseFocusIdx,
     outcomeFocusIdx,
     togglePause,
     onExitToSelect,
+  onExitToMap,
     onExitToTitle,
   ]);
+
+  // Um toque de som para cada estrela nova, junto com a animação
+  const hordeResult = snapshot.outcome?.horde;
+  const newStarKey = revealing
+    ? ''
+    : (hordeResult?.goals.map((g) => (g.isNew ? '1' : '0')).join('') ?? '');
+  useEffect(() => {
+    const timers = [...newStarKey].flatMap((flag, i) =>
+      flag === '1' ? [window.setTimeout(() => soundEngine.playLootPickup('star'), 450 + i * 350)] : []
+    );
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [newStarKey]);
 
   const launchCombatGuide = () => {
     soundEngine.playUiConfirm();
@@ -644,16 +734,16 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
           className="gm-settings-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="Jogo Pausado"
+          aria-label={t('Jogo Pausado')}
         >
           <div className="gm-settings-sheet gm-pause-sheet">
             <div className="gm-settings-header">
               <div className="gm-settings-title-block">
-                <h2 className="gm-settings-title">JOGO PAUSADO</h2>
+                <h2 className="gm-settings-title">{t('JOGO PAUSADO')}</h2>
                 <div className="gm-settings-hairline" aria-hidden="true" />
               </div>
 
-              <div className="gm-pause-top-tabs" role="tablist" aria-label="Abas do Menu de Pause">
+              <div className="gm-pause-top-tabs" role="tablist" aria-label={t('Abas do Menu de Pause')}>
                 <button
                   type="button"
                   role="tab"
@@ -666,7 +756,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                     setPauseTab('settings');
                   }}
                 >
-                  CONFIGURAÇÕES
+                  {t('CONFIGURAÇÕES')}
                 </button>
                 <button
                   type="button"
@@ -680,7 +770,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                     setPauseTab('movelist');
                   }}
                 >
-                  LISTA DE GOLPES
+                  {t('LISTA DE GOLPES')}
                 </button>
               </div>
             </div>
@@ -696,7 +786,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                 onLaunchCombatGuide={launchCombatGuide}
               />
             ) : (
-              <div className="gm-settings-scroll gm-pause-movelist" aria-label="Lista de Golpes do Lutador">
+              <div className="gm-settings-scroll gm-pause-movelist" aria-label={t('Lista de Golpes do Lutador')}>
                 {(() => {
                   const activeIcons = getFighterActionIcons(activeFighterSpec.id);
                   const activeSpIcons: [string, string, string] = [
@@ -707,32 +797,32 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                   return (
                     <>
                       <div className="gm-movelist-head">
-                        {activeFighterSpec.name} · FUNDAMENTOS ({activeDevice.toUpperCase()})
+                        {activeFighterSpec.name} {t('· FUNDAMENTOS (')}{activeDevice.toUpperCase()})
                       </div>
                       <div className="gm-movelist-basics">
                         <div className="gm-movelist-row">
                           <img src={activeIcons.atk} alt="" aria-hidden="true" className="gm-movelist-icon" />
                           <kbd className="gm-movelist-key">{hints.attack}</kbd>
-                          <span>Combo 3× · Segure para Golpe Carregado (Super Armor)</span>
+                          <span>{t('Combo 3× · Segure para Golpe Carregado (Super Armor)')}</span>
                         </div>
                         <div className="gm-movelist-row">
                           <img src={COMMON_ACTION_ICONS.dash} alt="" aria-hidden="true" className="gm-movelist-icon" />
                           <kbd className="gm-movelist-key">{hints.dash}</kbd>
-                          <span>Dash Cancel &amp; Esquiva Perfeita (+22 Energia)</span>
+                          <span>{t('Dash Cancel & Esquiva Perfeita (+22 Energia)')}</span>
                         </div>
                         <div className="gm-movelist-row">
                           <img src={COMMON_ACTION_ICONS.def} alt="" aria-hidden="true" className="gm-movelist-icon" />
                           <kbd className="gm-movelist-key">{hints.block}</kbd>
-                          <span>Defesa · No impacto = Parry Ciano (+15 Guarda)</span>
+                          <span>{t('Defesa · No impacto = Parry Ciano (+15 Guarda)')}</span>
                         </div>
                         <div className="gm-movelist-row">
                           <img src={COMMON_ACTION_ICONS.grab} alt="" aria-hidden="true" className="gm-movelist-icon" />
                           <kbd className="gm-movelist-key">{hints.throwKey}</kbd>
-                          <span>Agarrão (quebra defesa) · Pulo no ar = Air Tech</span>
+                          <span>{t('Agarrão (quebra defesa) · Pulo no ar = Air Tech')}</span>
                         </div>
                       </div>
 
-                      <div className="gm-movelist-head">ESPECIAIS</div>
+                      <div className="gm-movelist-head">{t('ESPECIAIS')}</div>
                       <div className="gm-movelist-specials">
                         {activeFighterSpec.specials.map((sp, i) => (
                           <div key={sp.id} className="gm-movelist-sp-row">
@@ -787,7 +877,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                   togglePause();
                 }}
               >
-                RETOMAR LUTA
+                {t('RETOMAR LUTA')}
               </button>
               <div className="gm-pause-footer-links">
                 <button
@@ -799,7 +889,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                     onExitToSelect();
                   }}
                 >
-                  LUTADORES
+                  {t('LUTADORES')}
                 </button>
                 <button
                   type="button"
@@ -810,7 +900,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                     onExitToTitle();
                   }}
                 >
-                  TÍTULO
+                  {t('TÍTULO')}
                 </button>
               </div>
             </div>
@@ -819,34 +909,112 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       )}
 
       {/* GAME OVER / VITÓRIA EDITORIAL */}
-      {snapshot.outcome && (
+      {revealing && <RewardReveal rewards={rewards} onDone={() => setSeenRewards(rematchId)} />}
+
+      {snapshot.outcome && !revealing && (
         <div className="gm-outcome-overlay" role="dialog" aria-modal="true" aria-label={snapshot.outcome.headline}>
           <div
             className={`gm-outcome-title ${snapshot.outcome.victory ? 'is-victory' : 'is-defeat'}`}
           >
-            {snapshot.outcome.victory ? 'VITÓRIA' : 'GAME OVER'}
+            {snapshot.outcome.victory
+              ? snapshot.outcome.horde
+                ? snapshot.outcome.horde.isFinal
+                  ? t('HORDA CONCLUÍDA')
+                  : t('FASE CONCLUÍDA')
+                : t('VITÓRIA')
+              : 'GAME OVER'}
           </div>
 
-          <div className="gm-outcome-sub">{snapshot.outcome.detail}</div>
-
-          <div className="gm-outcome-rule" aria-hidden="true">
-            <span />
-            <div className="gm-outcome-gem" />
-            <span />
+          <div className="gm-outcome-sub">
+            {snapshot.outcome.horde && `${snapshot.outcome.horde.biomeLabel} — `}
+            {snapshot.outcome.horde && !snapshot.outcome.victory
+              ? snapshot.horde.isBossWave
+                ? t('o desafiante venceu desta vez')
+                : t`Onda ${snapshot.horde.waveIndex + 1}, faltavam ${snapshot.outcome.horde.enemiesLeft}`
+              : snapshot.outcome.detail}
           </div>
+          {snapshot.outcome.horde &&
+            (snapshot.outcome.horde.news || snapshot.outcome.horde.level.newMove) && (
+              <div className="gm-outcome-news">
+                {[
+                  snapshot.outcome.horde.level.newMove &&
+                    t`GOLPE NOVO: ${snapshot.outcome.horde.level.newMove}`,
+                  snapshot.outcome.horde.news,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </div>
+            )}
+
+          {snapshot.outcome.horde ? (
+            <div className="gm-star-row">
+              {snapshot.outcome.horde.goals.map((goal, i) => (
+                <div
+                  key={goal.label}
+                  className={`gm-star-goal ${goal.owned ? 'is-owned' : ''} ${goal.isNew ? 'is-new' : ''}`}
+                  style={{ animationDelay: `${0.35 + i * 0.35}s` }}
+                >
+                  <span className="gm-star-glyph" aria-hidden="true">
+                    ★
+                  </span>
+                  <span className="gm-star-label">{goal.label}</span>
+                  <span className="gm-star-progress tabular-nums">
+                    {goal.isNew ? t('NOVA!') : goal.done || goal.owned ? t('Conquistada') : goal.progress}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="gm-outcome-rule" aria-hidden="true">
+              <span />
+              <div className="gm-outcome-gem" />
+              <span />
+            </div>
+          )}
+
+          {snapshot.outcome.horde && <LevelRow {...snapshot.outcome.horde} />}
 
           <div className="gm-outcome-metrics">
-            <div className="gm-outcome-metric">
-              <span className="gm-outcome-metric-lbl">RANK</span>
-              <span className="gm-outcome-metric-val">{snapshot.outcome.rank}</span>
-            </div>
+            {snapshot.outcome.horde ? (
+              <div className="gm-outcome-metric">
+                <span className="gm-outcome-metric-lbl">{t('TEMPO')}</span>
+                <span className="gm-outcome-metric-val tabular-nums">
+                  {formatClock(snapshot.outcome.horde.timeSec)}
+                </span>
+                <span
+                  className={`gm-outcome-best ${snapshot.outcome.horde.newBestTime ? 'is-record' : ''}`}
+                >
+                  {snapshot.outcome.horde.newBestTime
+                    ? t('NOVO RECORDE')
+                    : snapshot.outcome.horde.record.bestTimeSec !== null
+                      ? t`melhor ${formatClock(snapshot.outcome.horde.record.bestTimeSec)}`
+                      : t('sem recorde')}
+                </span>
+              </div>
+            ) : (
+              <div className="gm-outcome-metric">
+                <span className="gm-outcome-metric-lbl">RANK</span>
+                <span className="gm-outcome-metric-val">{snapshot.outcome.rank}</span>
+              </div>
+            )}
             <div className="gm-outcome-metric">
               <span className="gm-outcome-metric-lbl">SCORE</span>
               <span className="gm-outcome-metric-val tabular-nums">{snapshot.outcome.score}</span>
+              {snapshot.outcome.horde && (
+                <span
+                  className={`gm-outcome-best ${snapshot.outcome.horde.newBestScore ? 'is-record' : ''}`}
+                >
+                  {snapshot.outcome.horde.newBestScore
+                    ? t('NOVO RECORDE')
+                    : snapshot.outcome.horde.record.bestScore > 0
+                      ? t`melhor ${snapshot.outcome.horde.record.bestScore}`
+                      : t('sem recorde')}
+                </span>
+              )}
             </div>
             {snapshot.mode === 'horde' || snapshot.mode === 'boss_rush' ? (
               <div className="gm-outcome-metric">
-                <span className="gm-outcome-metric-lbl">ABATES</span>
+                <span className="gm-outcome-metric-lbl">{t('ABATES')}</span>
                 <span className="gm-outcome-metric-val tabular-nums">{snapshot.horde.kills}</span>
               </div>
             ) : snapshot.fight ? (
@@ -857,47 +1025,29 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                 </span>
               </div>
             ) : null}
+            {snapshot.outcome.horde && (
+              <div className="gm-outcome-metric">
+                <span className="gm-outcome-metric-lbl">{t('COMBO MÁX.')}</span>
+                <span className="gm-outcome-metric-val tabular-nums">
+                  {snapshot.outcome.horde.maxCombo}
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="gm-outcome-actions">
-            <button
-              type="button"
-              className={`gm-outcome-primary-cta ${outcomeFocusIdx === 0 ? 'is-focused' : ''}`}
-              onClick={() => {
-                soundEngine.playUiConfirm();
-                if (mode === 'arcade' && snapshot.outcome?.victory && onArcadeAdvance) {
-                  onArcadeAdvance();
-                } else {
-                  setRematchId((n) => n + 1);
-                }
-              }}
-            >
-              {mode === 'arcade' && snapshot.outcome?.victory && onArcadeAdvance
-                ? arcadeIsFinal
-                  ? 'VER EPÍLOGO'
-                  : 'PRÓXIMA LUTA'
-                : 'REVANCHE'}
-            </button>
-            <button
-              type="button"
-              className={`gm-outcome-ghost-cta ${outcomeFocusIdx === 1 ? 'is-focused' : ''}`}
-              onClick={() => {
-                soundEngine.playUiClick();
-                onExitToSelect();
-              }}
-            >
-              LUTADORES
-            </button>
-            <button
-              type="button"
-              className={`gm-outcome-ghost-cta ${outcomeFocusIdx === 2 ? 'is-focused' : ''}`}
-              onClick={() => {
-                soundEngine.playUiClick();
-                onExitToTitle();
-              }}
-            >
-              TÍTULO
-            </button>
+            {outcomeActions.map((action, i) => (
+              <button
+                key={action.label}
+                type="button"
+                className={`${i === 0 ? 'gm-outcome-primary-cta' : 'gm-outcome-ghost-cta'} ${
+                  outcomeFocusIdx === i ? 'is-focused' : ''
+                }`}
+                onClick={action.run}
+              >
+                {action.label}
+              </button>
+            ))}
           </div>
         </div>
       )}

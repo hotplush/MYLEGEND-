@@ -2,15 +2,10 @@ import React, { useEffect, useState } from 'react';
 import type { AchievementId } from '../../types/game';
 import { ACHIEVEMENT_MAP } from '../../data/achievements';
 import { saveManager } from '../../engine/saveManager';
+import { t } from '../../i18n';
 
-const RARITY_LABELS: Record<string, string> = {
-  bronze: 'BRONZE',
-  silver: 'PRATA',
-  gold: 'OURO',
-  crimson: 'CARMESIM',
-};
-
-export const AchievementToast: React.FC = () => {
+/** Faixa fina no rodapé da luta. Fora dela a fila espera, para não cobrir os menus. */
+export const AchievementToast: React.FC<{ active: boolean }> = ({ active }) => {
   const [queue, setQueue] = useState<AchievementId[]>([]);
 
   useEffect(() => {
@@ -23,14 +18,14 @@ export const AchievementToast: React.FC = () => {
   const currentId = queue[0];
 
   useEffect(() => {
-    if (!currentId) return;
+    if (!currentId || !active) return;
     const timer = window.setTimeout(() => {
       setQueue((prev) => prev.slice(1));
     }, 3800);
     return () => window.clearTimeout(timer);
-  }, [currentId]);
+  }, [currentId, active]);
 
-  if (!currentId) return null;
+  if (!currentId || !active) return null;
   const spec = ACHIEVEMENT_MAP[currentId];
   if (!spec) return null;
 
@@ -41,20 +36,13 @@ export const AchievementToast: React.FC = () => {
       role="status"
       aria-live="polite"
     >
-      <div className="gm-ed-toast-emblem" aria-hidden="true">
-        <span className="gm-ed-toast-diamond" />
-        <span className="gm-ed-toast-glyph">{spec.glyph}</span>
-      </div>
-      <div className="gm-ed-toast-copy">
-        <div className="gm-ed-toast-meta">
-          <span className="gm-ed-toast-kicker">TROFÉU DESBLOQUEADO</span>
-          <span className={`gm-ed-toast-rarity is-${spec.rarity}`}>
-            {RARITY_LABELS[spec.rarity] ?? spec.rarity.toUpperCase()}
-          </span>
-        </div>
-        <div className="gm-ed-toast-title">{spec.title}</div>
-        <div className="gm-ed-toast-desc">{spec.description}</div>
-      </div>
+      <span className="gm-ed-toast-glyph" aria-hidden="true">
+        {`${spec.glyph}\uFE0E`}
+      </span>
+      <span className={`gm-ed-toast-rarity is-${spec.rarity}`}>
+        {t('TROFÉU')}
+      </span>
+      <strong className="gm-ed-toast-title">{spec.title}</strong>
     </div>
   );
 };

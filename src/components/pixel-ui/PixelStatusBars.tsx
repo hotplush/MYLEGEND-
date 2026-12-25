@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { CharacterId, PaletteId } from '../../types/game';
 import { FIGHTER_MEDIA } from '../../data/fighterMedia';
 import { PixelPortrait } from './PixelPortrait';
+import { t } from '../../i18n';
 
 interface GothicCombatHudPlateProps {
   characterId: CharacterId;
@@ -19,6 +20,8 @@ interface GothicCombatHudPlateProps {
   roundsToWin?: number;
   overdriveReady?: boolean;
   reversed?: boolean;
+  /** Só na Horda: nível e quanto falta para o próximo (0-1) */
+  level?: { level: number; progress: number };
 }
 
 /**
@@ -44,6 +47,7 @@ export const GothicCombatHudPlate: React.FC<GothicCombatHudPlateProps> = ({
   roundsToWin = 0,
   overdriveReady = false,
   reversed = false,
+  level,
 }) => {
   const hpPct = Math.max(0, Math.min(100, (hp / Math.max(1, maxHp)) * 100));
   const trailPct = Math.max(hpPct, Math.min(100, (trailHp / Math.max(1, maxHp)) * 100));
@@ -92,8 +96,8 @@ export const GothicCombatHudPlate: React.FC<GothicCombatHudPlateProps> = ({
 
         <div
           className={`gm-hud-guard-bar ${guardCrushed ? 'is-crushed' : guardLow ? 'is-low' : ''}`}
-          aria-label={`Guarda ${guardPct}%`}
-          title={`Guarda: ${guardPct}%`}
+          aria-label={t`Guarda ${guardPct}%`}
+          title={t`Guarda: ${guardPct}%`}
         >
           <span className="gm-hud-guard-fill" style={{ width: `${guardPct}%` }} />
         </div>
@@ -103,11 +107,12 @@ export const GothicCombatHudPlate: React.FC<GothicCombatHudPlateProps> = ({
       <div className="gm-hud-bars-col">
         <div className="gm-hud-name-row">
           <span className="gm-hud-fighter-name">{label}</span>
+          {level && <span className="gm-hud-level tabular-nums">{t('NV')} {level.level}</span>}
 
           {roundsToWin > 0 && (
             <div
               className="gm-hud-round-pips"
-              aria-label={`Vitórias de round: ${roundWins} de ${roundsToWin}`}
+              aria-label={t`Vitórias de round: ${roundWins} de ${roundsToWin}`}
             >
               {Array.from({ length: roundsToWin }).map((_, idx) => {
                 const won = idx < roundWins;
@@ -139,11 +144,17 @@ export const GothicCombatHudPlate: React.FC<GothicCombatHudPlateProps> = ({
           <span className="gm-hud-fill is-en" style={{ width: `${enPct}%` }} />
         </div>
 
+        {level && (
+          <div className="gm-hud-xp" aria-label={`XP ${Math.round(level.progress * 100)}%`}>
+            <span style={{ width: `${level.progress * 100}%` }} />
+          </div>
+        )}
+
         {/* Aviso discreto abaixo das barras */}
         {guardCrushed ? (
-          <span className="gm-hud-status-tag is-crush">GUARDA QUEBRADA!</span>
+          <span className="gm-hud-status-tag is-crush">{t('GUARDA QUEBRADA!')}</span>
         ) : overdriveReady ? (
-          <span className="gm-hud-status-tag is-overdrive">OVERDRIVE MÁX!</span>
+          <span className="gm-hud-status-tag is-overdrive">{t('OVERDRIVE MÁX!')}</span>
         ) : null}
       </div>
     </div>

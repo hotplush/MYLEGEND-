@@ -1,4 +1,5 @@
 import type { ExpansionPackSpec, PaletteId } from '../types/game';
+import { t } from '../i18n';
 
 /**
  * ============================================================================
@@ -15,40 +16,44 @@ import type { ExpansionPackSpec, PaletteId } from '../types/game';
  */
 export const EXPANSION_PACKS: ExpansionPackSpec[] = [
   {
+    id: 'brazil_legends',
+    code: t('LOTE 01'),
+    title: t('LENDAS DO BRASIL'),
+    subtitle: t('ATIVO'),
+    visualDna: t('Encantados das matas, rios e igapós do folclore brasileiro'),
+    biomeRule: t('Folclore brasileiro + o Ceifador como chefe final até o Modo História'),
+    bannerBg: '#1F5B34',
+    bannerAccent: '#8FE36B',
+    rowTint: 'rgba(98, 200, 90, 0.18)',
+    crestSrc: './ui/crests/crest_cyber_arcane.png',
+    maxSlots: 6,
+    // Quem libera quem na Horda: ver `unlocks` em data/hordeConfig.ts
+    characterIds: ['curupira', 'musg', 'cuca', 'soul_reaper'],
+    upcoming: ['CAIPORA', 'CORPO SECO'],
+  },
+  {
     id: 'abyss_forge',
-    code: 'LOTE 01',
-    title: 'ABISMO NEON',
-    subtitle: 'EXPANSÃO BASE',
-    visualDna: 'Quitina bioluminescente rosa + plasma elétrico de águas profundas',
-    biomeRule: 'Criaturas bioluminescentes de pressão extrema e monstros abissais',
+    code: t('LOTE 02'),
+    title: t('ABISMO NEON'),
+    subtitle: t('EXPANSÃO FUTURA'),
+    visualDna: t('Bloqueado · expansão futura'),
+    biomeRule: t('Criaturas bioluminescentes de pressão extrema e senhores das foices'),
     bannerBg: '#9E1B5E',
     bannerAccent: '#FF70C2',
     rowTint: 'rgba(255, 42, 157, 0.22)',
     crestSrc: './ui/crests/crest_abyss_forge.png',
     maxSlots: 5,
-    characterIds: ['neon_crab'],
-  },
-  {
-    id: 'cyber_arcane',
-    code: 'LOTE 02',
-    title: 'CYBER-ARCANO',
-    subtitle: 'NOVO · ATIVO',
-    visualDna: 'Chamas espectrais ciano + armaduras de obsidiana e entidades místicas',
-    biomeRule: 'Senhores das foices, monstros de lodo e lendas do folclore arcano',
-    bannerBg: '#0E5866',
-    bannerAccent: '#54FFE8',
-    rowTint: 'rgba(46, 232, 232, 0.16)',
-    crestSrc: './ui/crests/crest_cyber_arcane.png',
-    maxSlots: 5,
-    characterIds: ['soul_reaper', 'musg', 'curupira', 'cuca'],
+    // Lançamento futuro: 'neon_crab' com sprite novo. Até lá só aparece como mini-vilão e chefe.
+    characterIds: [],
+    upcoming: [t('CARANGUEJO')],
   },
   {
     id: 'stellar_ruins',
-    code: 'LOTE 03',
-    title: 'RUÍNAS ESTELARES',
-    subtitle: 'EXPANSÃO ASTRAL',
-    visualDna: 'Pedra crepuscular dourada + silhuetas astrais e mantos rasgados',
-    biomeRule: 'Guardiões antigos da Cidadela sob a Lua Dourada',
+    code: t('LOTE 03'),
+    title: t('RUÍNAS ESTELARES'),
+    subtitle: t('EXPANSÃO ASTRAL'),
+    visualDna: t('Pedra crepuscular dourada + silhuetas astrais e mantos rasgados'),
+    biomeRule: t('Guardiões antigos da Cidadela sob a Lua Dourada'),
     bannerBg: '#4A2B82',
     bannerAccent: '#FFD166',
     rowTint: 'rgba(180, 92, 255, 0.18)',
@@ -56,10 +61,10 @@ export const EXPANSION_PACKS: ExpansionPackSpec[] = [
     maxSlots: 5,
     characterIds: [],
     unlockRequirement: {
-      label: 'VENÇA A HORDA, ZERE O MODO ARCADE OU ACUMULE 3 VITÓRIAS 1x1',
+      label: t('VENÇA A HORDA, ZERE O MODO ARCADE OU ACUMULE 3 VITÓRIAS 1x1'),
       targetFightWins: 3,
       orHordeClear: true,
-      rewardSummary: 'LIBERA BOSS RUSH, SELEÇÃO DAS 7 ARENAS NO 1x1 & PALETAS ASTRAIS (ESTELAR / NEBULOSA)',
+      rewardSummary: t('LIBERA BOSS RUSH, SELEÇÃO DAS 7 ARENAS NO 1x1 & PALETAS ASTRAIS (ESTELAR / NEBULOSA)'),
       unlockedPalettes: ['astral', 'nebula'],
     },
   },
@@ -95,19 +100,19 @@ export const PALETTE_OPTIONS: Array<{
   },
   {
     id: 'astral',
-    label: 'ESTELAR',
+    label: t('ESTELAR'),
     swatch: '#C98BFF',
     filterCss: 'hue-rotate(245deg) saturate(1.38) brightness(1.06)',
     afterimageOverride: '#C98BFF',
-    unlockHint: '1 vitória 1x1 ou 1.500 pts no Modo Horda',
+    unlockHint: t('1 vitória 1x1 ou 1.500 pts no Modo Horda'),
   },
   {
     id: 'nebula',
-    label: 'NEBULOSA',
+    label: t('NEBULOSA'),
     swatch: '#4DFFF0',
     filterCss: 'hue-rotate(190deg) contrast(1.12) saturate(1.42)',
     afterimageOverride: '#4DFFF0',
-    unlockHint: 'Desbloqueie o Lote 03 (Horda ou 3 vitórias 1x1)',
+    unlockHint: t('Desbloqueie o Lote 03 (Horda ou 3 vitórias 1x1)'),
   },
 ];
 

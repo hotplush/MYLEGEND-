@@ -52,17 +52,6 @@ const BGM_CLIMAX_LEAD = [
 
 const MAX_ACTIVE_VOICES = 14;
 
-const EXTERNAL_BGM_TRACKS = [
-  'menu',
-  'gothic_castle',
-  'gothic_jungle',
-  'gothic_oasis',
-  'crimson_citadel',
-  'crystal_cavern',
-  'enchanted_igapo',
-  'sunset_abyss',
-  'victory',
-] as const;
 /** Efeitos gravados (Kenney, CC0). Gerados por `scripts/build_sfx.py`. */
 const SFX_VARIANTS: Record<string, number> = {
   hit_light: 4,
@@ -87,12 +76,15 @@ const SPECIAL_CHARACTERS = [
   'soul_reaper', 'musg', 'curupira', 'cuca', 'neon_crab', 'reaper_boss',
   'crab_drone', 'crab_medium', 'crab_giant',
 ];
+/** Inimigos da Horda repetem o mesmo golpe nos três espaços: um som cada (`sp_<inimigo>`). */
+const HORDE_ENEMIES = ['bucha', 'corredor', 'atirador', 'urubu', 'guarda_lamina', 'bruto'];
 const EXTERNAL_SFX_KEYS: string[] = [
   ...SFX_SINGLES,
   ...Object.entries(SFX_VARIANTS).flatMap(([base, n]) =>
     Array.from({ length: n }, (_, i) => `${base}_${i + 1}`)
   ),
   ...SPECIAL_CHARACTERS.flatMap((id) => [1, 2, 3].map((tier) => `sp_${id}_${tier}`)),
+  ...HORDE_ENEMIES.map((id) => `sp_${id}`),
 ];
 
 export type VoiceCue = 'intro' | 'win' | 'lose';
@@ -136,6 +128,7 @@ class VisceralSoundEngine {
   private voiceBufferCache = new Map<string, AudioBuffer>();
   private announcerBufferCache = new Map<AnnouncerCue, AudioBuffer>();
   private probedUrls = new Set<string>();
+  private pendingAudio = new Map<string, Promise<AudioBuffer | null>>();
   private externalAssetsBootstrapped = false;
 
   private activeExternalBgm: ActiveExternalBgm | null = null;
@@ -151,6 +144,8 @@ class VisceralSoundEngine {
   private sfxVolume: number;
 
   private paused = false;
+  private away = false;
+  private adPlaying = false;
   private musicIntensity: 0 | 1 | 2 = 0;
   private bgmBiome: string = 'gothic_castle';
 
@@ -168,6 +163,31 @@ class VisceralSoundEngine {
     this.hapticsEnabled = prefs.hapticsEnabled;
     this.bgmVolume = prefs.bgmVolume;
     this.sfxVolume = prefs.sfxVolume;
+
+    // Jogo fora da tela (outra aba, outro app): a música para e volta sozinha
+    // ou sem foco (toque fora do jogo na página do portal, exigência do Y8)
+    const setAway = (away: boolean) => {
+      this.away = away;
+      this.syncContextState();
+    };
+    document.addEventListener('visibilitychange', () => setAway(document.hidden));
+    window.addEventListener('blur', () => setAway(true));
+    window.addEventListener('focus', () => setAway(document.hidden));
+    // Um toque no jogo sempre devolve o som, mesmo se o navegador não avisar o foco
+    window.addEventListener('pointerdown', () => this.away && setAway(false), true);
+  }
+
+  private syncContextState(): void {
+    if (!this.ctx) return;
+    if (this.away || this.adPlaying) void this.ctx.suspend().catch(() => {});
+    else if (!this.paused) void this.ctx.resume().catch(() => {});
+  }
+
+  /** O jogo fica mudo enquanto um anúncio do portal está na tela. */
+  public setAdPlaying(playing: boolean): void {
+    if (this.adPlaying === playing) return;
+    this.adPlaying = playing;
+    this.syncContextState();
   }
 
   private ensureContext(): AudioContext | null {
@@ -207,7 +227,7 @@ class VisceralSoundEngine {
         this.bgmBus = bgmBus;
       }
     }
-    if (this.ctx && this.ctx.state === 'suspended' && !this.paused) {
+    if (this.ctx && this.ctx.state === 'suspended' && !this.paused && !this.away && !this.adPlaying && !document.hidden) {
       void this.ctx.resume().catch(() => {});
     }
     if (this.ctx && !this.externalAssetsBootstrapped) {
@@ -331,7 +351,18 @@ class VisceralSoundEngine {
     return [key];
   }
 
-  private async loadHybridKey(
+  /** Dois pedidos ao mesmo tempo dividem o mesmo carregamento */
+  private loadHybridKey(folder: 'bgm' | 'sfx', key: string): Promise<AudioBuffer | null> {
+    const id = `${folder}/${key}`;
+    let pending = this.pendingAudio.get(id);
+    if (!pending) {
+      pending = this.fetchHybridKey(folder, key).finally(() => this.pendingAudio.delete(id));
+      this.pendingAudio.set(id, pending);
+    }
+    return pending;
+  }
+
+  private async fetchHybridKey(
     folder: 'bgm' | 'sfx',
     key: string
   ): Promise<AudioBuffer | null> {
@@ -503,16 +534,9 @@ class VisceralSoundEngine {
 
   private async preloadHybridAudioAssets(): Promise<void> {
     // Pré-carrega em segundo plano sem bloquear o frame inicial nem o sintetizador zero-latência
-    const bgmPromises = EXTERNAL_BGM_TRACKS.map(async (track) => {
-      const buf = await this.loadHybridKey('bgm', track);
-      if (!buf) return;
-      if (this.paused || !this.bgmEnabled) return;
-      if (this.bgmPlaying && this.resolveBgmTrackKey(this.bgmBiome) === track) {
-        this.crossfadeToExternalBgm(track, 0.55);
-      } else if (!this.bgmPlaying && this.menuBgmWanted && track === 'menu') {
-        this.crossfadeToExternalBgm('menu', 0.6);
-      }
-    });
+    // Música: só a faixa em uso (cada uma ocupa dezenas de MB depois de aberta)
+    if (this.bgmPlaying) this.requestBgm(this.resolveBgmTrackKey(this.bgmBiome));
+    else if (this.menuBgmWanted) this.requestBgm('menu');
 
     const sfxPromises = EXTERNAL_SFX_KEYS.map((key) => this.loadHybridKey('sfx', key));
     const voicePromises = VOICE_CHARACTERS.flatMap((charId) =>
@@ -520,11 +544,27 @@ class VisceralSoundEngine {
     );
     const announcerPromises = ANNOUNCER_CUES.map((cue) => this.loadAnnouncerClip(cue));
     await Promise.allSettled([
-      ...bgmPromises,
       ...sfxPromises,
       ...voicePromises,
       ...announcerPromises,
     ]);
+  }
+
+  /** Carrega a faixa e entra com ela, se ainda for a desejada quando terminar. */
+  private requestBgm(track: string): void {
+    void this.loadHybridKey('bgm', track).then((buf) => {
+      if (!buf || this.paused || !this.bgmEnabled) return;
+      const wanted = this.bgmPlaying
+        ? this.resolveBgmTrackKey(this.bgmBiome)
+        : this.menuBgmWanted
+          ? 'menu'
+          : null;
+      if (wanted !== track) return;
+      if (!this.crossfadeToExternalBgm(track, 0.55)) return;
+      for (const key of this.bgmBufferCache.keys()) {
+        if (key !== track && key !== 'menu') this.bgmBufferCache.delete(key);
+      }
+    });
   }
 
   private resolveBgmTrackKey(biome: string): string {
@@ -700,7 +740,7 @@ class VisceralSoundEngine {
     } else if (this.bgmPlaying && !this.paused) {
       this.startBgmLoop();
     } else if (this.menuBgmWanted && !this.paused) {
-      this.crossfadeToExternalBgm('menu', 0.45);
+      this.requestBgm('menu');
     }
     return this.bgmEnabled;
   }
@@ -747,6 +787,8 @@ class VisceralSoundEngine {
     this.ensureContext();
     if (this.bgmBufferCache.has('menu')) {
       this.crossfadeToExternalBgm('menu', 0.6);
+    } else {
+      this.requestBgm('menu');
     }
   }
 
@@ -804,6 +846,8 @@ class VisceralSoundEngine {
       const targetKey = this.resolveBgmTrackKey(theme);
       if (this.bgmBufferCache.has(targetKey)) {
         this.crossfadeToExternalBgm(targetKey, 0.65);
+      } else {
+        this.requestBgm(targetKey);
       }
     }
   }
@@ -823,6 +867,7 @@ class VisceralSoundEngine {
     if (this.bgmBufferCache.has(targetTrack) && this.crossfadeToExternalBgm(targetTrack, 0.55)) {
       return;
     }
+    this.requestBgm(targetTrack);
     if (this.bgmTimer !== null || typeof window === 'undefined') return;
     this.bgmTimer = window.setInterval(() => {
       if (!this.bgmEnabled || this.sfxMuted || this.paused || this.activeExternalBgm) return;
@@ -1144,11 +1189,11 @@ class VisceralSoundEngine {
     this.duckBgm(tier === 3 || overdrive ? 0.2 : 0.45, 0.18, 0.36);
 
     if (this.sfxMuted) return;
-    if (
-      characterId &&
-      this.tryPlaySample(`sp_${characterId}_${tier}`, overdrive ? 0.85 : tier === 3 ? 0.75 : 0.65, 0.02, pan)
-    ) {
-      return;
+    const volume = overdrive ? 0.85 : tier === 3 ? 0.75 : 0.65;
+    if (characterId) {
+      const own = `sp_${characterId}_${tier}`;
+      const key = this.sampleCache.has(own) ? own : `sp_${characterId}`;
+      if (this.tryPlaySample(key, volume, 0.02, pan)) return;
     }
 
     if (this.sfxMuted || !this.claimVoice(0.55, true)) return;

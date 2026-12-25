@@ -1,4 +1,7 @@
 import type {
+  DifficultyLevel,
+  BiomeRecord,
+  CampaignProgress,
   AchievementId,
   CharacterId,
   CharacterProgressStats,
@@ -10,6 +13,7 @@ import type {
   SaveDataV2,
   SavedGamepadMap,
 } from '../types/game';
+import { HORDE_BIOMES, HORDE_CHESTS, HORDE_DIFFICULTIES } from '../data/hordeConfig';
 import { ACHIEVEMENT_MAP, evaluateUnlockedAchievements } from '../data/achievements';
 
 const SAVE_STORAGE_KEY = 'grimm_mara_save_v2';
@@ -28,6 +32,12 @@ const VALID_CHARACTER_IDS: CharacterId[] = [
   'crab_medium',
   'crab_giant',
   'reaper_boss',
+  'bucha',
+  'corredor',
+  'guarda_lamina',
+  'bruto',
+  'atirador',
+  'urubu',
 ];
 
 const VALID_TOUCH_SCALES = new Set(['xs', 'sm', 'md', 'lg', 'xl', 'xxl']);
@@ -195,6 +205,53 @@ function sanitizeAchievements(raw: unknown): AchievementId[] {
   return Array.from(set);
 }
 
+const emptyRecord = (): BiomeRecord => ({
+  stars: [false, false, false],
+  bestTimeSec: null,
+  bestScore: 0,
+  topDifficulty: null,
+});
+
+function sanitizeRecord(raw: unknown, cleared: boolean): BiomeRecord {
+  const obj = (raw && typeof raw === 'object' ? raw : {}) as Partial<BiomeRecord>;
+  const st: unknown[] = Array.isArray(obj.stars) ? obj.stars : [];
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
+  return {
+    stars: [cleared, cleared && st[1] === true, cleared && st[2] === true],
+    bestTimeSec: num(obj.bestTimeSec) || null,
+    bestScore: Math.floor(num(obj.bestScore)),
+    // Vitória de antes das dificuldades conta como Normal
+    topDifficulty: cleared
+      ? (HORDE_DIFFICULTIES.find((d) => d.id === obj.topDifficulty)?.id ?? 'normal')
+      : null,
+  };
+}
+
+function sanitizeCampaign(raw: unknown): CampaignProgress {
+  const obj = (raw && typeof raw === 'object' ? raw : {}) as Partial<CampaignProgress>;
+  const list: unknown[] = Array.isArray(obj.cleared) ? obj.cleared : [];
+  const cleared = HORDE_BIOMES.map((_, i) => list[i] === true);
+  const wanted =
+    typeof obj.selected === 'number' && Number.isFinite(obj.selected)
+      ? clamp(Math.floor(obj.selected), 0, HORDE_BIOMES.length - 1)
+      : 0;
+  const playable =
+    HORDE_BIOMES[wanted].waves.length > 0 && (wanted === 0 || cleared[wanted - 1]);
+  const recs: unknown[] = Array.isArray(obj.records) ? obj.records : [];
+  const records = cleared.map((done, i) => sanitizeRecord(recs[i], done));
+  const xp: CampaignProgress['xp'] = {};
+  const rawXp = (obj.xp && typeof obj.xp === 'object' ? obj.xp : {}) as Record<string, unknown>;
+  for (const id of VALID_CHARACTER_IDS) {
+    const v = rawXp[id];
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) xp[id] = Math.floor(v);
+  }
+  const chests =
+    typeof obj.chests === 'number' && Number.isFinite(obj.chests)
+      ? clamp(Math.floor(obj.chests), 0, HORDE_CHESTS.length)
+      : 0;
+  return { selected: playable ? wanted : 0, cleared, records, xp, chests };
+}
+
 function sanitizeUiScale(raw: unknown, fallback: number): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
   if (raw <= 0) return 0; // 0 = AUTO
@@ -259,6 +316,7 @@ function makeDefaultSave(): SaveDataV2 {
     characterStats: {},
     unlockedPalettes: [...BASE_PALETTES],
     lote03Unlocked: false,
+    campaign: { selected: 0, cleared: HORDE_BIOMES.map(() => false), records: HORDE_BIOMES.map(emptyRecord), xp: {}, chests: 0 },
     preferences: {
       bgmVolume: 0.78,
       sfxVolume: 0.92,
@@ -394,6 +452,7 @@ function loadValidatedSave(): SaveDataV2 {
           characterStats: sanitizeCharacterStats(parsed.characterStats),
           unlockedPalettes: sanitizePalettes(parsed.unlockedPalettes),
           lote03Unlocked: Boolean(parsed.lote03Unlocked),
+          campaign: sanitizeCampaign(parsed.campaign),
           preferences: sanitizePreferences(parsed.preferences, fallback.preferences),
         };
         return reconcileDerivedUnlocks(hydrated);
@@ -486,6 +545,95 @@ class VersionedSaveManager {
   public isPaletteUnlocked(palette: PaletteId): boolean {
     if (BASE_PALETTES.includes(palette)) return true;
     return this.data.unlockedPalettes.includes(palette);
+  }
+
+  /** O 1º bioma é sempre aberto; os outros abrem ao concluir o anterior, se já tiverem ondas. */
+  public isBiomeOpen(index: number): boolean {
+    const biome = HORDE_BIOMES[index];
+    if (!biome || biome.waves.length === 0) return false;
+    return index === 0 || this.data.campaign.cleared[index - 1];
+  }
+
+  public selectBiome(index: number): void {
+    if (!this.isBiomeOpen(index)) return;
+    this.data = { ...this.data, campaign: { ...this.data.campaign, selected: index } };
+    this.persistAndNotify();
+  }
+
+  /** Guarda a vitória: estrelas somam entre partidas; tempo e score só melhoram. */
+  public recordBiomeClear(
+    index: number,
+    run: {
+      stars: BiomeRecord['stars'];
+      timeSec: number;
+      score: number;
+      difficulty: DifficultyLevel;
+    }
+  ): { before: BiomeRecord; after: BiomeRecord } {
+    const { campaign } = this.data;
+    const before = campaign.records[index];
+    const rank = (d: DifficultyLevel | null) => HORDE_DIFFICULTIES.findIndex((x) => x.id === d);
+    const after: BiomeRecord = {
+      topDifficulty:
+        rank(run.difficulty) > rank(before.topDifficulty) ? run.difficulty : before.topDifficulty,
+      stars: [
+        before.stars[0] || run.stars[0],
+        before.stars[1] || run.stars[1],
+        before.stars[2] || run.stars[2],
+      ],
+      bestTimeSec: before.bestTimeSec === null ? run.timeSec : Math.min(before.bestTimeSec, run.timeSec),
+      bestScore: Math.max(before.bestScore, Math.floor(run.score)),
+    };
+    this.data = {
+      ...this.data,
+      campaign: {
+        ...campaign,
+        cleared: campaign.cleared.map((done, i) => done || i === index),
+        records: campaign.records.map((rec, i) => (i === index ? after : rec)),
+      },
+    };
+    this.persistAndNotify();
+    return { before, after };
+  }
+
+  public getTotalStars(): number {
+    return this.data.campaign.records.reduce((sum, r) => sum + r.stars.filter(Boolean).length, 0);
+  }
+
+  /** Há um baú fechado com estrelas suficientes para abrir. */
+  public isChestReady(): boolean {
+    const chest = HORDE_CHESTS[this.data.campaign.chests];
+    return Boolean(chest) && this.getTotalStars() >= chest.stars;
+  }
+
+  /** Abre o próximo baú e devolve o índice da relíquia (-1 se nenhum está pronto). */
+  public openChest(): number {
+    if (!this.isChestReady()) return -1;
+    const { campaign } = this.data;
+    this.data = { ...this.data, campaign: { ...campaign, chests: campaign.chests + 1 } };
+    this.persistAndNotify();
+    return campaign.chests;
+  }
+
+  public getHordeXp(charId: CharacterId): number {
+    return this.data.campaign.xp[charId] ?? 0;
+  }
+
+  public addHordeXp(charId: CharacterId, amount: number): void {
+    const { campaign } = this.data;
+    const xp = { ...campaign.xp, [charId]: this.getHordeXp(charId) + Math.max(0, Math.round(amount)) };
+    this.data = { ...this.data, campaign: { ...campaign, xp } };
+    this.persistAndNotify();
+  }
+
+  /** Bioma da Horda que libera o lutador em todos os modos (-1 = livre desde o início, como o Curupira). */
+  public getUnlockBiome(charId: CharacterId): number {
+    return HORDE_BIOMES.findIndex((b) => b.unlocks === charId);
+  }
+
+  public isFighterUnlocked(charId: CharacterId): boolean {
+    const idx = this.getUnlockBiome(charId);
+    return idx < 0 || this.data.campaign.cleared[idx];
   }
 
   public isLote03Unlocked(): boolean {

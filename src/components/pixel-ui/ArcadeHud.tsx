@@ -12,6 +12,7 @@ import { inputManager } from '../../engine/inputManager';
 import { GothicCombatHudPlate } from './PixelStatusBars';
 import { getTouchScaleMultiplier } from './SettingsModal';
 import { soundEngine } from '../../audio/soundEngine';
+import { t } from '../../i18n';
 
 const CARD_ART_SRC: Record<HordeUpgradeId, string> = {
   power_surge: './ui/cards/card_power_surge.png',
@@ -23,7 +24,7 @@ type BannerTone = 'fight' | 'ko' | 'perfect' | 'boss' | 'round';
 
 function resolveBannerTone(title: string, isBoss?: boolean, isKo?: boolean): BannerTone {
   const upper = title.toUpperCase();
-  if (isBoss || upper.includes('CHEFE') || upper.includes('BOSS') || upper.includes('PERIGO')) {
+  if (isBoss || upper.includes('CHEFE') || upper.includes('BOSS') || upper.includes('PERIGO') || upper.includes('DANGER')) {
     return 'boss';
   }
   if (upper.includes('PERFECT') || upper.includes('IMPECÁVEL')) {
@@ -109,19 +110,19 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
   const tutorialSteps = [
     {
       title: '1/4 · COMBO & DASH CANCEL',
-      body: `Acerte 3x [${hints.attack}] e cancele no meio com [${hints.dash}]!`,
+      body: t`Acerte 3x [${hints.attack}] e cancele no meio com [${hints.dash}]!`,
     },
     {
-      title: '2/4 · GOLPE CARREGADO (SUPER ARMOR)',
-      body: `Segure [${hints.attack}] até brilhar dourado e solte para quebrar guarda!`,
+      title: t('2/4 · GOLPE CARREGADO (SUPER ARMOR)'),
+      body: t`Segure [${hints.attack}] até brilhar dourado e solte para quebrar guarda!`,
     },
     {
-      title: '3/4 · PARRY CIANO PERFEITO',
-      body: `Aperte [${hints.block}] no momento exato do impacto (+15 Guarda & Stun)!`,
+      title: t('3/4 · PARRY CIANO PERFEITO'),
+      body: t`Aperte [${hints.block}] no momento exato do impacto (+15 Guarda & Stun)!`,
     },
     {
-      title: '4/4 · AGARRÃO & ESPECIAIS',
-      body: `Quebre defesa com [${hints.throwKey}] de perto ou use [${hints.sp1} / ${hints.sp2} / ${hints.sp3}]!`,
+      title: t('4/4 · AGARRÃO & ESPECIAIS'),
+      body: t`Quebre defesa com [${hints.throwKey}] de perto ou use [${hints.sp1} / ${hints.sp2} / ${hints.sp3}]!`,
     },
   ];
   const activeTutorialStep =
@@ -319,6 +320,15 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
         <div className="hud-critical-vignette" aria-hidden="true" />
       )}
 
+      {/* Horda: borda vermelha a cada golpe recebido */}
+      {snapshot.mode === 'horde' && snapshot.horde.hurtFlash > 0 && !snapshot.outcome && (
+        <div
+          className="hud-hurt-vignette"
+          style={{ opacity: snapshot.horde.hurtFlash }}
+          aria-hidden="true"
+        />
+      )}
+
       {/* TOP BAR EDITORIAL (Sem caixas roxas) */}
       <div className="hud-top gm-hud-top">
         <div className="hud-meter-block">
@@ -337,6 +347,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             roundWins={snapshot.fight?.p1Wins ?? 0}
             roundsToWin={isDuel ? 2 : 0}
             overdriveReady={snapshot.p1.overdriveReady}
+            level={snapshot.p1.level}
           />
           {snapshot.p1.comboCount > 1 && (
             <div className="gm-hud-combo tabular-nums" aria-live="polite">
@@ -352,9 +363,26 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             <>
               <div className="gm-hud-score-big tabular-nums">{snapshot.p1.score}</div>
               <div className="gm-hud-score-sub tabular-nums">
-                KO {String(snapshot.horde.kills).padStart(2, '0')} · ONDA{' '}
-                {snapshot.horde.waveIndex + 1}/{snapshot.horde.totalWaves}
+                KO {String(snapshot.horde.kills).padStart(2, '0')} {t('· ONDA')}{' '}
+                {Math.min(snapshot.horde.waveIndex + 1, snapshot.horde.totalWaves)}/
+                {snapshot.horde.totalWaves}
               </div>
+              {snapshot.mode === 'horde' && (
+                <div className="gm-hud-wave-track" aria-hidden="true">
+                  {Array.from({ length: snapshot.horde.totalWaves }, (_, i) => (
+                    <span
+                      key={i}
+                      className={
+                        i < snapshot.horde.waveIndex
+                          ? 'is-done'
+                          : i === snapshot.horde.waveIndex
+                            ? 'is-now'
+                            : ''
+                      }
+                    />
+                  ))}
+                </div>
+              )}
             </>
           ) : snapshot.mode === 'training' ? (
             <>
@@ -362,12 +390,12 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                 {snapshot.training?.comboDamage ?? 0}
               </div>
               <div className="gm-hud-score-sub tabular-nums">
-                TREINO · HIT {snapshot.training?.lastHitDamage ?? 0}
+                {t('TREINO · HIT')} {snapshot.training?.lastHitDamage ?? 0}
               </div>
               <button
                 type="button"
                 className="gm-hud-pause-btn is-mini"
-                aria-label={isPaused ? 'Retomar' : 'Pausar'}
+                aria-label={isPaused ? t('Retomar') : t('Pausar')}
                 onClick={() => {
                   soundEngine.playUiClick();
                   onTogglePause();
@@ -392,7 +420,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
               <button
                 type="button"
                 className="gm-hud-pause-btn is-mini"
-                aria-label={isPaused ? 'Retomar' : 'Pausar'}
+                aria-label={isPaused ? t('Retomar') : t('Pausar')}
                 onClick={() => {
                   soundEngine.playUiClick();
                   onTogglePause();
@@ -410,7 +438,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             <GothicCombatHudPlate
               characterId={snapshot.p2.characterId}
               palette={p2Palette}
-              label={snapshot.mode === 'training' ? 'BONECO (∞)' : snapshot.p2.name}
+              label={snapshot.mode === 'training' ? t('BONECO (∞)') : snapshot.p2.name}
               hp={snapshot.p2.hp}
               trailHp={snapshot.p2.trailHp}
               maxHp={snapshot.p2.maxHp}
@@ -430,13 +458,13 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             <div className="gm-hud-stage-meta">
               <div className="gm-hud-stage-name">{snapshot.horde.stageName}</div>
               <div className="gm-hud-stage-rem tabular-nums">
-                restantes {snapshot.horde.remainingEnemies}
+                {t('restantes')} {snapshot.horde.remainingEnemies}
               </div>
             </div>
             <button
               type="button"
               className="gm-hud-pause-btn"
-              aria-label={isPaused ? 'Retomar jogo' : 'Pausar jogo'}
+              aria-label={isPaused ? t('Retomar jogo') : t('Pausar jogo')}
               onClick={() => {
                 soundEngine.playUiClick();
                 onTogglePause();
@@ -476,7 +504,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                 onAdvanceTutorial?.();
               }}
             >
-              {tutorialStepIndex === tutorialSteps.length - 1 ? 'OK ✓' : 'PRÓX ›'}
+              {tutorialStepIndex === tutorialSteps.length - 1 ? 'OK ✓' : t('PRÓX ›')}
             </button>
             <button
               type="button"
@@ -486,7 +514,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                 onDismissTutorial?.();
               }}
             >
-              PULAR
+              {t('PULAR')}
             </button>
           </div>
         </div>
@@ -503,7 +531,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             className="gm-training-btn"
             onClick={() => onTrainingResetCd?.()}
           >
-            ZERA CD
+            {t('ZERA CD')}
           </button>
           <button
             type="button"
@@ -517,7 +545,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             className="gm-training-btn"
             onClick={() => onTrainingSpawnCrystal?.()}
           >
-            CRISTAL
+            {t('CRISTAL')}
           </button>
           {onCycleTrainingFighter && (
             <button
@@ -528,7 +556,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                 onCycleTrainingFighter();
               }}
             >
-              ↻ LUTADOR
+              {t('↻ LUTADOR')}
             </button>
           )}
         </div>
@@ -561,6 +589,30 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           </div>
         )}
 
+      {/* Barra do desafiante da Horda (o chefe final tem três trechos, um por fase) */}
+      {snapshot.horde.boss && !snapshot.horde.pendingUpgrade && !isPaused && !snapshot.outcome && (
+        <div
+          className={`gm-boss-bar is-phase-${snapshot.horde.boss.phase ?? 1}`}
+          aria-label={t`Vida de ${snapshot.horde.boss.name}`}
+        >
+          <div>
+            <strong>{snapshot.horde.boss.name}</strong>
+            <span className="tabular-nums">
+              {snapshot.horde.boss.phase ? t`FASE ${snapshot.horde.boss.phase}/3` : t('DESAFIO')}
+            </span>
+          </div>
+          <span className="gm-boss-track">
+            <span style={{ width: `${snapshot.horde.boss.hp * 100}%` }} />
+            {snapshot.horde.boss.phase && (
+              <>
+                <i style={{ left: '30%' }} />
+                <i style={{ left: '60%' }} />
+              </>
+            )}
+          </span>
+        </div>
+      )}
+
       {/* WAVE / CHEFE BANNER LIMPO (Modo Horda & Boss Rush) */}
       {isWave &&
         snapshot.horde.bannerTimer > 0 &&
@@ -568,8 +620,18 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
         !isPaused && (
           <div className="hud-banner-wrap">
             <EditorialCombatBanner
-              title={snapshot.horde.isBossWave ? 'CHEFE · PERIGO' : snapshot.horde.bannerText}
-              subtitle={snapshot.horde.isBossWave ? snapshot.horde.stageName : undefined}
+              title={
+                snapshot.horde.isBossWave && snapshot.mode !== 'horde'
+                  ? t('CHEFE · PERIGO')
+                  : snapshot.horde.bannerText
+              }
+              subtitle={
+                snapshot.horde.isBossWave
+                  ? snapshot.mode === 'horde'
+                    ? snapshot.horde.boss && t`${snapshot.horde.boss.name} TE DESAFIA`
+                    : snapshot.horde.stageName
+                  : undefined
+              }
               tone={snapshot.horde.isBossWave ? 'boss' : 'fight'}
               size="header"
             />
@@ -580,9 +642,9 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
       {snapshot.mode === 'horde' && snapshot.horde.pendingUpgrade && !isPaused && (
         <div className="gm-outcome-overlay">
           <div className="gm-upgrade-editorial">
-            <div className="gm-upgrade-eyebrow">FASE CONCLUÍDA · ESCOLHA SUA BÊNÇÃO</div>
+            <div className="gm-upgrade-eyebrow">{t('ONDA VENCIDA · ESCOLHA SUA BÊNÇÃO')}</div>
             <div className="gm-upgrade-sub">
-              Respiro tático antes do próximo bioma de Grimm Marã
+              {t('Vale até o fim desta fase')}
             </div>
             <div className="gm-outcome-rule" aria-hidden="true">
               <span />
@@ -639,7 +701,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             <button
               type="button"
               className="touch-jump-orb is-left-dock has-icon"
-              aria-label="Pular ou Air Tech"
+              aria-label={t('Pular ou Air Tech')}
               onPointerDown={(e) => {
                 e.preventDefault();
                 onActionP1('jump');
@@ -652,7 +714,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                 className="rad-icon"
                 draggable={false}
               />
-              <span className="rad-sub-tag">PULO</span>
+              <span className="rad-sub-tag">{t('PULO')}</span>
             </button>
           )}
 
@@ -662,7 +724,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                 slideDir === -1 ? 'is-left' : slideDir === 1 ? 'is-right' : ''
               } ${joyKnob.upHot ? 'is-up' : ''}`}
               role="group"
-              aria-label="Joystick analógico de movimento e pulo"
+              aria-label={t('Joystick analógico de movimento e pulo')}
               onPointerDown={(e) => {
                 e.preventDefault();
                 joyPointerIdRef.current = e.pointerId;
@@ -710,7 +772,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                 slideDir === -1 ? 'is-left' : slideDir === 1 ? 'is-right' : ''
               }`}
               role="group"
-              aria-label="Controle direcional deslizante"
+              aria-label={t('Controle direcional deslizante')}
               onPointerDown={(e) => {
                 e.preventDefault();
                 try {
@@ -746,12 +808,12 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             fighterIcons.special3,
           ];
           return (
-            <div className="touch-radial-cluster" aria-label="Botões de Ação e Habilidades">
+            <div className="touch-radial-cluster" aria-label={t('Botões de Ação e Habilidades')}>
               {showRightJump && (
                 <button
                   type="button"
                   className="rad-btn is-sat has-icon rad-slot-jump"
-                  aria-label="Pular ou Air Tech"
+                  aria-label={t('Pular ou Air Tech')}
                   onPointerDown={(e) => {
                     e.preventDefault();
                     onActionP1('jump');
@@ -764,7 +826,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                     className="rad-icon"
                     draggable={false}
                   />
-                  <span className="rad-sub-tag">PULO</span>
+                  <span className="rad-sub-tag">{t('PULO')}</span>
                 </button>
               )}
 
@@ -774,7 +836,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                 className={`rad-btn is-sat has-icon rad-slot-def ${
                   snapshot.p1.blocking ? 'is-active-def' : ''
                 }`}
-                aria-label="Defesa e Parry"
+                aria-label={t('Defesa e Parry')}
                 onPointerDown={(e) => {
                   e.preventDefault();
                   onBlockHoldP1(true);
@@ -790,14 +852,14 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                   className="rad-icon"
                   draggable={false}
                 />
-                <span className="rad-sub-tag">DEF</span>
+                <span className="rad-sub-tag">{t('DEF')}</span>
               </button>
 
               {/* AGARRÃO / THROW */}
               <button
                 type="button"
                 className="rad-btn is-sat has-icon rad-slot-throw"
-                aria-label="Agarrão (Quebra Defesa)"
+                aria-label={t('Agarrão (Quebra Defesa)')}
                 onPointerDown={(e) => {
                   e.preventDefault();
                   onActionP1('throw');
@@ -810,7 +872,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                   className="rad-icon"
                   draggable={false}
                 />
-                <span className="rad-sub-tag">AGAR</span>
+                <span className="rad-sub-tag">{t('AGAR')}</span>
               </button>
 
               {/* ESPECIAIS (SP1, SP2, ULT) COM ÍCONES DE CADA PERSONAGEM */}
@@ -820,6 +882,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                 const pct = Math.min(100, (cd / Math.max(0.01, maxCd)) * 100);
                 const actionName = i === 0 ? 'special1' : i === 1 ? 'special2' : 'special3';
                 const slotCls = i === 0 ? 'rad-slot-sp1' : i === 1 ? 'rad-slot-sp2' : 'rad-slot-sp3';
+                const lockLevel = snapshot.p1.specialLocks[i];
                 const onCd = cd > 0.08;
                 return (
                   <button
@@ -827,11 +890,11 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                     type="button"
                     className={`rad-btn is-sat has-icon is-skill-orb ${slotCls} ${
                       i === 2 ? 'is-ult-slot' : ''
-                    } ${snapshot.p1.overdriveReady && !onCd ? 'is-overdrive-orb' : ''} ${
+                    } ${snapshot.p1.overdriveReady && !onCd && !lockLevel ? 'is-overdrive-orb' : ''} ${
                       onCd ? 'is-on-cd' : ''
-                    }`}
+                    } ${lockLevel ? 'is-level-locked' : ''}`}
                     style={{ '--sp-accent': sp.primaryColor } as React.CSSProperties}
-                    aria-label={sp.name}
+                    aria-label={lockLevel ? t`${sp.name}, libera no nível ${lockLevel}` : sp.name}
                     onPointerDown={(e) => {
                       e.preventDefault();
                       onActionP1(actionName);
@@ -849,7 +912,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                       <span className="rad-cd-num tabular-nums">{cd.toFixed(1)}</span>
                     ) : (
                       <span className={`rad-sub-tag ${i === 2 ? 'is-gold' : ''}`}>
-                        {i === 2 ? 'ULT' : sp.shortLabel}
+                        {lockLevel ? t`NV ${lockLevel}` : i === 2 ? 'ULT' : sp.shortLabel}
                       </span>
                     )}
                   </button>
@@ -862,7 +925,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                 className={`rad-btn is-sat has-icon rad-slot-dash ${
                   snapshot.p1.dashCd > 0.08 ? 'is-on-cd' : ''
                 }`}
-                aria-label="Dash e Esquiva"
+                aria-label={t('Dash e Esquiva')}
                 onPointerDown={(e) => {
                   e.preventDefault();
                   onActionP1('dash');
@@ -890,7 +953,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                   chargeMax ? 'is-charge-max' : chargePct > 0 ? 'is-charging' : ''
                 }`}
                 style={{ '--sp-accent': p1Spec.primaryColor } as React.CSSProperties}
-                aria-label="Ataque Básico ou Segure para Golpe Carregado"
+                aria-label={t('Ataque Básico ou Segure para Golpe Carregado')}
                 onPointerDown={(e) => {
                   e.preventDefault();
                   onAttackHoldP1(true);
@@ -913,7 +976,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                   />
                 )}
                 {chargePct > 0 ? (
-                  <span className="rad-atk-charge-tag">{chargeMax ? 'MAX!' : 'SOLTE'}</span>
+                  <span className="rad-atk-charge-tag">{chargeMax ? 'MAX!' : t('SOLTE')}</span>
                 ) : (
                   <span className="rad-sub-tag is-gold">ATK</span>
                 )}
@@ -933,7 +996,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             fighterIcons.special3,
           ];
           return (
-            <div className="hud-compact-bar" aria-label="Atalhos e Recargas">
+            <div className="hud-compact-bar" aria-label={t('Atalhos e Recargas')}>
               <span className="hud-device-pill">
                 {activeDevice === 'gamepad' ? 'PAD' : 'PC'}
               </span>

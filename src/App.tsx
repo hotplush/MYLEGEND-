@@ -12,6 +12,7 @@ import type {
 import { getArcadeRoute } from './data/arcadeStory';
 import { PLAYABLE_CHARACTERS } from './data/charactersDb';
 import { TitleScene } from './scenes/TitleScene';
+import { HordeMapScene } from './scenes/HordeMapScene';
 import { SelectScene } from './scenes/SelectScene';
 import { VsScene } from './scenes/VsScene';
 import { CombatScene } from './scenes/CombatScene';
@@ -23,6 +24,9 @@ import {
 import { AchievementToast } from './components/pixel-ui/AchievementToast';
 import { SettingsModal } from './components/pixel-ui/SettingsModal';
 import { saveManager } from './engine/saveManager';
+import { HORDE_BIOMES } from './data/hordeConfig';
+import { PixelArenaRenderer } from './renderer/pixelArenaRenderer';
+import { t } from './i18n';
 
 function computeEffectiveUiScale(prefUiScale: number, vw: number, vh: number): number {
   if (prefUiScale > 0) return prefUiScale;
@@ -39,8 +43,8 @@ export const App: React.FC = () => {
   const [opponentType, setOpponentType] = useState<FightOpponentType>('cpu');
   const [difficulty, setDifficulty] = useState<DifficultyLevel>('normal');
   const [fightTheme, setFightTheme] = useState<ArenaTheme>('gothic_castle');
-  const [p1Id, setP1Id] = useState<CharacterId>('soul_reaper');
-  const [p2Id, setP2Id] = useState<CharacterId>('neon_crab');
+  const [p1Id, setP1Id] = useState<CharacterId>('curupira');
+  const [p2Id, setP2Id] = useState<CharacterId>('cuca');
   const [p1Palette, setP1Palette] = useState<PaletteId>('original');
   const [p2Palette, setP2Palette] = useState<PaletteId>('original');
   const [arcadeStageIdx, setArcadeStageIdx] = useState<number>(0);
@@ -66,11 +70,19 @@ export const App: React.FC = () => {
     };
   }, []);
 
+  // O cenário da luta carrega durante a tela de VS
+  useEffect(() => {
+    if (scene !== 'vs') return;
+    PixelArenaRenderer.preload(
+      mode === 'horde' ? HORDE_BIOMES[saveManager.getSave().campaign.selected].theme : fightTheme
+    );
+  }, [scene, mode, fightTheme]);
+
   const effectiveUiScale = computeEffectiveUiScale(prefs.uiScale, viewport.w, viewport.h);
 
   const cycleTrainingFighter = () => {
-    const idx = PLAYABLE_CHARACTERS.findIndex((c) => c.id === p1Id);
-    const next = PLAYABLE_CHARACTERS[(idx + 1) % PLAYABLE_CHARACTERS.length];
+    const pool = PLAYABLE_CHARACTERS.filter((c) => saveManager.isFighterUnlocked(c.id));
+    const next = pool[(pool.findIndex((c) => c.id === p1Id) + 1) % pool.length];
     if (next) setP1Id(next.id);
   };
 
@@ -96,6 +108,15 @@ export const App: React.FC = () => {
 
   return (
     <main className="letterbox-root" onContextMenu={(e) => e.preventDefault()}>
+      {/* Só aparece em celular ou tablet na vertical (ver .gm-rotate) */}
+      <div className="gm-rotate" role="status">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <rect x="21" y="8" width="22" height="38" rx="3" />
+          <path d="M10 40 A25 25 0 0 0 40 56 M40 56 L34 50 M40 56 L33 60" />
+        </svg>
+        <strong>{t('Vire o aparelho')}</strong>
+        <span>{t('Grimm Marã é jogado na horizontal')}</span>
+      </div>
       <div
         className={`arcade-stage ${prefs.lowFxMode ? 'is-low-fx' : ''} ${
           viewport.h <= 460 ? 'is-compact-mobile' : ''
@@ -106,7 +127,7 @@ export const App: React.FC = () => {
           <TitleScene
             onChooseMode={(chosen) => {
               setMode(chosen);
-              setScene('select');
+              setScene(chosen === 'horde' ? 'horde_map' : 'select');
             }}
             onOpenGallery={() => setScene('gallery')}
             onOpenSettings={() => setSettingsOpen(true)}
@@ -115,6 +136,10 @@ export const App: React.FC = () => {
         )}
 
         {scene === 'gallery' && <GalleryScene onBack={() => setScene('title')} />}
+
+        {scene === 'horde_map' && (
+          <HordeMapScene onBack={() => setScene('title')} onPlay={() => setScene('select')} />
+        )}
 
         {scene === 'select' && (
           <SelectScene
@@ -126,7 +151,7 @@ export const App: React.FC = () => {
             initialOpponentType={opponentType}
             initialDifficulty={difficulty}
             initialFightTheme={fightTheme}
-            onBack={() => setScene('title')}
+            onBack={() => setScene(mode === 'horde' ? 'horde_map' : 'title')}
             onStart={(chosenP1, chosenP2, chosenP1Pal, chosenP2Pal, oppType, diff, theme) => {
               setP1Id(chosenP1);
               setP1Palette(chosenP1Pal);
@@ -173,7 +198,7 @@ export const App: React.FC = () => {
             fightTheme={fightTheme}
             arcadeStageLabel={
               mode === 'arcade'
-                ? `LUTA ${arcadeStageIdx + 1}/${arcadeRoute.stages.length}`
+                ? t`LUTA ${arcadeStageIdx + 1}/${arcadeRoute.stages.length}`
                 : undefined
             }
             p1Id={p1Id}
@@ -198,6 +223,7 @@ export const App: React.FC = () => {
             onArcadeAdvance={mode === 'arcade' ? handleArcadeVictoryAdvance : undefined}
             onCycleTrainingFighter={cycleTrainingFighter}
             onExitToSelect={() => setScene('select')}
+            onExitToMap={() => setScene('horde_map')}
             onExitToTitle={() => setScene('title')}
           />
         )}
@@ -212,7 +238,7 @@ export const App: React.FC = () => {
         )}
 
         <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-        <AchievementToast />
+        <AchievementToast active={scene === 'combat'} />
         {prefs.crtEnabled && <div className="crt-scanlines" aria-hidden="true" />}
       </div>
     </main>

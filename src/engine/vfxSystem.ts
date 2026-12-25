@@ -355,7 +355,7 @@ export class PixelVfxSystem {
     // Cores das ondas de poder seguem a PALETA escolhida do lutador
     const primary = tintForPalette(spec.primaryColor, caster.palette);
     const secondary = tintForPalette(spec.secondaryColor, caster.palette);
-    const paletteFilter = paletteCanvasFilter(caster.palette);
+    const paletteFilter = paletteCanvasFilter(caster.palette) ?? caster.tintFilter;
 
     const projMod = spec.modules?.find((m) => m.kind === 'projectile');
     const beamMod = spec.modules?.find((m) => m.kind === 'beam');
@@ -499,6 +499,7 @@ export class PixelVfxSystem {
               maxLife: spec.vfxKind === 'crescent_wave' ? 0.92 : 1.05,
               piercing:
                 projMod && projMod.kind === 'projectile' ? Boolean(projMod.piercing) : true,
+              reflectable: Boolean(projMod && projMod.kind === 'projectile' && projMod.reflectable),
               hitUids: new Set(),
               paletteFilter,
             });
@@ -571,14 +572,26 @@ export class PixelVfxSystem {
   }
 
   public spawnDamageNumber(x: number, y: number, text: string, color: string): void {
+    // Frases ficam mais tempo e sobem devagar; números continuam rápidos
+    const isWord = /[A-Za-zÀ-ú]{3}/.test(text);
+    let startY = Math.round(y);
+    if (isWord) {
+      // Empilha em vez de escrever uma frase por cima da outra
+      for (const other of this.floats) {
+        if (other.maxLife > 0.7 && Math.abs(other.x - x) < 90 && Math.abs(other.y - startY) < 13) {
+          startY = other.y - 13;
+        }
+      }
+    }
+    const life = isWord ? 0.95 : 0.68;
     this.floats.push({
       x: Math.round(x),
-      y: Math.round(y),
-      vy: -44,
+      y: startY,
+      vy: isWord ? -24 : -44,
       text,
       color,
-      life: 0.68,
-      maxLife: 0.68,
+      life,
+      maxLife: life,
     });
   }
 
@@ -746,6 +759,7 @@ export class PixelVfxSystem {
           Math.abs(t.x - p.x) <= p.width * 0.5 + 18 &&
           Math.abs(t.y - 32 - p.y) <= p.height * 0.5 + 32
         ) {
+          const reflected = Boolean(p.reflectable) && t.parryWindowFrames > 0;
           p.hitUids.add(t.uid);
           hitTriggered = true;
           const dir = p.vx >= 0 ? 1 : -1;
@@ -760,6 +774,17 @@ export class PixelVfxSystem {
             armorBreak: p.armorBreak,
             onHitStatus: p.onHitStatus,
           });
+          if (reflected) {
+            // PARRY devolve o tiro mais rápido e mais forte
+            p.team = t.team;
+            p.ownerUid = t.uid;
+            p.vx *= -1.3;
+            p.damage = Math.round(p.damage * 2);
+            p.life = p.maxLife;
+            p.hitUids.clear();
+            p.reflectable = false;
+            break;
+          }
           if (!p.piercing) {
             remove = true;
             break;
@@ -1277,16 +1302,22 @@ export class PixelVfxSystem {
     }
 
     // 6. Floating Damage Numbers
-    ctx.font = 'bold 9px "Press Start 2P", monospace';
+    // Mesma letra dos menus (Cinzel), com contorno escuro fino e saída suave
     ctx.textAlign = 'center';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = 'rgba(8, 4, 16, 0.85)';
     for (const fl of this.floats) {
       const sx = toScreenX(fl.x);
       const sy = Math.round(GROUND_Y + fl.y);
-      ctx.fillStyle = '#000000';
-      ctx.fillText(fl.text, sx + 1, sy + 1);
+      const isWord = fl.maxLife > 0.7;
+      ctx.font = `700 ${isWord ? 10 : 12}px "Cinzel", Georgia, serif`;
+      ctx.globalAlpha = Math.max(0, Math.min(1, fl.life / (fl.maxLife * 0.35)));
+      ctx.strokeText(fl.text, sx, sy);
       ctx.fillStyle = fl.color;
       ctx.fillText(fl.text, sx, sy);
     }
+    ctx.globalAlpha = 1;
     ctx.textAlign = 'start';
   }
 

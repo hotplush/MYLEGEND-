@@ -4,11 +4,11 @@ import { ACHIEVEMENTS } from '../data/achievements';
 import { ARCADE_ROUTES } from '../data/arcadeStory';
 import { CHARACTERS_DB } from '../data/charactersDb';
 import { CLASH_ARTWORK_PAIRS } from '../data/fighterMedia';
-import { PixelArenaRenderer } from '../renderer/pixelArenaRenderer';
 import { saveManager } from '../engine/saveManager';
 import { inputManager } from '../engine/inputManager';
 import { PixelPortrait } from '../components/pixel-ui/PixelPortrait';
 import { soundEngine } from '../audio/soundEngine';
+import { t } from '../i18n';
 
 interface GallerySceneProps {
   onBack: () => void;
@@ -25,63 +25,47 @@ const BIOMES_SHOWCASE: Array<{
 }> = [
   {
     theme: 'gothic_jungle',
-    name: 'SELVA GÓTICA',
-    subtitle: 'Ruínas antigas e cristais ciano',
+    name: t('SELVA GÓTICA'),
+    subtitle: t('Ruínas antigas e cristais ciano'),
     imgSrc: './backgrounds/gothic_jungle.jpg',
   },
   {
     theme: 'enchanted_igapo',
-    name: 'IGAPÓ ASSOMBRADO',
-    subtitle: 'Águas negras e névoa do folclore',
+    name: t('IGAPÓ ASSOMBRADO'),
+    subtitle: t('Águas negras e névoa do folclore'),
     imgSrc: './backgrounds/enchanted_igapo.jpg',
   },
   {
     theme: 'gothic_oasis',
-    name: 'OÁSIS CREPUSCULAR',
-    subtitle: 'Cascatas douradas da cidadela',
+    name: t('OÁSIS CREPUSCULAR'),
+    subtitle: t('Cascatas douradas da cidadela'),
     imgSrc: './backgrounds/gothic_oasis.jpg',
   },
   {
     theme: 'crystal_cavern',
-    name: 'CAVERNA DE CRISTAIS',
-    subtitle: 'Gruta de ametista e energia pura',
+    name: t('CAVERNA DE CRISTAIS'),
+    subtitle: t('Gruta de ametista e energia pura'),
     imgSrc: './backgrounds/crystal_cavern.jpg',
   },
   {
     theme: 'crimson_citadel',
-    name: 'CIDADELA CARMESIM',
-    subtitle: 'Bastião de ferro e sangue',
+    name: t('CIDADELA CARMESIM'),
+    subtitle: t('Bastião de ferro e sangue'),
     imgSrc: './backgrounds/crimson_citadel.jpg',
   },
   {
     theme: 'sunset_abyss',
-    name: 'ABISMO CREPUSCULAR',
-    subtitle: 'Rochas flutuantes do ocaso',
+    name: t('ABISMO CREPUSCULAR'),
+    subtitle: t('Rochas flutuantes do ocaso'),
     imgSrc: './backgrounds/sunset_abyss.jpg',
   },
   {
     theme: 'gothic_castle',
-    name: 'CASTELO ARCANO',
-    subtitle: 'Trono do Titã de Obsidiana',
+    name: t('CASTELO ARCANO'),
+    subtitle: t('O trono do Ceifador'),
     imgSrc: './backgrounds/gothic_castle.jpg',
   },
 ];
-
-const BiomeMiniCanvas: React.FC<{ theme: ArenaTheme }> = ({ theme }) => {
-  const ref = useRef<HTMLCanvasElement | null>(null);
-
-  useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const renderer = new PixelArenaRenderer();
-    ctx.imageSmoothingEnabled = false;
-    renderer.renderBackground(ctx, 0, 0.016, theme, [], 0);
-  }, [theme]);
-
-  return <canvas ref={ref} width={640} height={360} className="gm-biome-canvas" />;
-};
 
 export const GalleryScene: React.FC<GallerySceneProps> = ({ onBack }) => {
   const [tab, setTab] = useState<GalleryTab>('trophies');
@@ -154,7 +138,10 @@ export const GalleryScene: React.FC<GallerySceneProps> = ({ onBack }) => {
   }, [onBack]);
 
   const unlockedSet = new Set(saveData.unlockedAchievements);
-  const epilogueIds: CharacterId[] = Object.keys(ARCADE_ROUTES) as CharacterId[];
+  const epilogueIds: CharacterId[] = (Object.keys(ARCADE_ROUTES) as CharacterId[]).filter(
+    // Epílogo de lutador fora do elenco só aparece para quem já o desbloqueou
+    (id) => CHARACTERS_DB[id].playable || saveData.arcadeClearedCharacters.includes(id)
+  );
 
   return (
     <div className="gm-ed-gallery-screen" onPointerDown={() => soundEngine.startMenuBgm()}>
@@ -177,35 +164,35 @@ export const GalleryScene: React.FC<GallerySceneProps> = ({ onBack }) => {
               onBack();
             }}
           >
-            ‹ &nbsp;VOLTAR
+            ‹ &nbsp;{t('VOLTAR')}
           </button>
 
           <div className="gm-ed-gal-title-wrap">
-            <h1 className="gm-ed-gal-title">GALERIA &amp; TROFÉUS</h1>
+            <h1 className="gm-ed-gal-title">{t('GALERIA & TROFÉUS')}</h1>
             <div className="gm-ed-gal-sub tabular-nums">
-              Troféus {saveData.unlockedAchievements.length}/{ACHIEVEMENTS.length} · Epílogos{' '}
+              {t('Troféus')} {saveData.unlockedAchievements.length}/{ACHIEVEMENTS.length} {t('· Epílogos')}{' '}
               {saveData.arcadeClearedCharacters.length}/{epilogueIds.length}
             </div>
           </div>
 
           <div className="gm-ed-gal-right tabular-nums">
-            {saveData.lote03Unlocked ? 'LOTE 03 ★' : `${saveData.totalFightWins}/3 · 1×1`}
+            {saveData.lote03Unlocked ? t('LOTE 03 ★') : `${saveData.totalFightWins}/3 · 1×1`}
           </div>
         </header>
 
-        <nav className="gm-ed-gal-tabs" role="tablist" aria-label="Seções da Galeria">
+        <nav className="gm-ed-gal-tabs" role="tablist" aria-label={t('Seções da Galeria')}>
           {(
             [
               {
                 id: 'trophies',
-                label: `TROFÉUS ${saveData.unlockedAchievements.length}/${ACHIEVEMENTS.length}`,
+                label: t`TROFÉUS ${saveData.unlockedAchievements.length}/${ACHIEVEMENTS.length}`,
               },
               {
                 id: 'epilogues',
-                label: `EPÍLOGOS ${saveData.arcadeClearedCharacters.length}/${epilogueIds.length}`,
+                label: t`EPÍLOGOS ${saveData.arcadeClearedCharacters.length}/${epilogueIds.length}`,
               },
-              { id: 'clashes', label: 'CONFRONTOS' },
-              { id: 'biomes', label: '7 BIOMAS' },
+              { id: 'clashes', label: t('CONFRONTOS') },
+              { id: 'biomes', label: t('7 BIOMAS') },
             ] as Array<{ id: GalleryTab; label: string }>
           ).map((item) => (
             <button
@@ -276,7 +263,7 @@ export const GalleryScene: React.FC<GallerySceneProps> = ({ onBack }) => {
                           {spec.name}
                         </span>
                         <span className={`gm-ed-tr-rarity ${unlocked ? 'is-gold' : ''}`}>
-                          {unlocked ? '★ DESBLOQUEADO' : 'ARCADE'}
+                          {unlocked ? t('★ DESBLOQUEADO') : 'ARCADE'}
                         </span>
                       </div>
                       {unlocked && route ? (
@@ -292,7 +279,7 @@ export const GalleryScene: React.FC<GallerySceneProps> = ({ onBack }) => {
                         </>
                       ) : (
                         <p className="gm-ed-tr-desc">
-                          Conclua a Torre Arcade (5 lutas) com {spec.name} para liberar este final.
+                          {t('Conclua a Torre Arcade (5 lutas) com')} {spec.name} {t('para liberar este final.')}
                         </p>
                       )}
                     </div>
@@ -324,11 +311,7 @@ export const GalleryScene: React.FC<GallerySceneProps> = ({ onBack }) => {
               {BIOMES_SHOWCASE.map((b, idx) => (
                 <div key={b.theme} className="gm-ed-biome-card">
                   <div className="gm-biome-thumb">
-                    {b.imgSrc ? (
-                      <img src={b.imgSrc} alt={b.name} className="gm-ed-media-img" />
-                    ) : (
-                      <BiomeMiniCanvas theme={b.theme} />
-                    )}
+                    <img src={b.imgSrc} alt={b.name} className="gm-ed-media-img" />
                     <span className="gm-ed-biome-idx">0{idx + 1}</span>
                   </div>
                   <div className="gm-ed-biome-meta">

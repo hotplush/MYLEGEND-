@@ -1,228 +1,19 @@
-import type { CharacterId, HordeUpgradeChoice, StageConfig } from '../types/game';
+import type { CharacterId, HordeBiome, HordeUpgradeChoice, StageConfig } from '../types/game';
+import { HORDE_RULES, countWaves } from '../data/hordeConfig';
+import { t } from '../i18n';
 
-/**
- * ============================================================================
- * STAGES — MODO HORDA COM 7 BIOMAS PROGRESSIVOS & PACING TÁTICO
- * Selva Gótica -> Igapó Assombrado -> Oásis Crepuscular -> Caverna de Cristais
- * -> Cidadela Carmesim -> Abismo Crepuscular -> Castelo Arcano (Obsidian Titan)
- * ============================================================================
- */
-export const STAGES: StageConfig[] = [
-  {
-    id: 1,
-    name: 'FASE 1: SELVA GÓTICA',
-    subtitle: 'RUÍNAS ANTIGAS & CRISTAIS CIANO',
-    arenaTheme: 'gothic_jungle',
-    clearHealRatio: 0.3,
-    waves: [
-      {
-        spawnInterval: 1.35,
-        enemies: [{ characterId: 'crab_drone', count: 3, side: 'both' }],
-      },
-      {
-        spawnInterval: 1.15,
-        enemies: [
-          { characterId: 'crab_drone', count: 3, side: 'both' },
-          { characterId: 'crab_medium', count: 1, side: 'right' },
-        ],
-      },
-      {
-        spawnInterval: 1.15,
-        enemies: [
-          { characterId: 'crab_drone', count: 2, side: 'left' },
-          { characterId: 'crab_giant', count: 1, side: 'right', isBoss: true },
-        ],
-      },
-    ],
-  },
-  {
-    id: 2,
-    name: 'FASE 2: IGAPÓ ASSOMBRADO',
-    subtitle: 'ÁGUAS NEGRAS & NÉVOA FOLCLÓRICA',
-    arenaTheme: 'enchanted_igapo',
-    clearHealRatio: 0.32,
-    waves: [
-      {
-        spawnInterval: 1.2,
-        enemies: [
-          { characterId: 'crab_drone', count: 3, side: 'both' },
-          { characterId: 'crab_medium', count: 1, side: 'right' },
-        ],
-      },
-      {
-        spawnInterval: 1.08,
-        enemies: [
-          { characterId: 'crab_drone', count: 2, side: 'both' },
-          { characterId: 'musg', count: 1, side: 'left' },
-          { characterId: 'cuca', count: 1, side: 'right' },
-        ],
-      },
-      {
-        spawnInterval: 1.1,
-        enemies: [
-          { characterId: 'curupira', count: 1, side: 'left', isBoss: true },
-          { characterId: 'cuca', count: 1, side: 'right' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 3,
-    name: 'FASE 3: OÁSIS CREPUSCULAR',
-    subtitle: 'CASCATAS DOURADAS DO CREPÚSCULO',
-    arenaTheme: 'gothic_oasis',
-    clearHealRatio: 0.32,
-    waves: [
-      {
-        spawnInterval: 1.08,
-        enemies: [
-          { characterId: 'crab_drone', count: 3, side: 'both' },
-          { characterId: 'crab_medium', count: 2, side: 'both' },
-        ],
-      },
-      {
-        spawnInterval: 1.0,
-        enemies: [
-          { characterId: 'crab_drone', count: 2, side: 'both' },
-          { characterId: 'crab_giant', count: 1, side: 'left' },
-          { characterId: 'soul_reaper', count: 1, side: 'right' },
-        ],
-      },
-      {
-        spawnInterval: 1.05,
-        enemies: [
-          { characterId: 'crab_medium', count: 1, side: 'left' },
-          { characterId: 'reaper_boss', count: 1, side: 'right', isBoss: true },
-        ],
-      },
-    ],
-  },
-  {
-    id: 4,
-    name: 'FASE 4: CAVERNA DE CRISTAIS',
-    subtitle: 'GRUTA DE AMETISTA & MINÉRIO VIVO',
-    arenaTheme: 'crystal_cavern',
-    clearHealRatio: 0.34,
-    waves: [
-      {
-        spawnInterval: 1.0,
-        enemies: [
-          { characterId: 'crab_drone', count: 4, side: 'both' },
-          { characterId: 'crab_medium', count: 2, side: 'both' },
-        ],
-      },
-      {
-        spawnInterval: 0.96,
-        enemies: [
-          { characterId: 'crab_medium', count: 2, side: 'left' },
-          { characterId: 'crab_giant', count: 1, side: 'right' },
-          { characterId: 'crab_drone', count: 3, side: 'both' },
-        ],
-      },
-      {
-        spawnInterval: 1.0,
-        enemies: [
-          { characterId: 'crab_giant', count: 1, side: 'left', isBoss: true },
-          { characterId: 'musg', count: 1, side: 'right', isBoss: true },
-        ],
-      },
-    ],
-  },
-  {
-    id: 5,
-    name: 'FASE 5: CIDADELA CARMESIM',
-    subtitle: 'BASTIÃO DE FERRO E SANGUE',
-    arenaTheme: 'crimson_citadel',
-    clearHealRatio: 0.35,
-    waves: [
-      {
-        spawnInterval: 0.96,
-        enemies: [
-          { characterId: 'crab_drone', count: 3, side: 'both' },
-          { characterId: 'crab_medium', count: 2, side: 'left' },
-          { characterId: 'soul_reaper', count: 1, side: 'right' },
-        ],
-      },
-      {
-        spawnInterval: 0.92,
-        enemies: [
-          { characterId: 'curupira', count: 1, side: 'left' },
-          { characterId: 'crab_giant', count: 1, side: 'right' },
-          { characterId: 'cuca', count: 1, side: 'right' },
-        ],
-      },
-      {
-        spawnInterval: 0.98,
-        enemies: [
-          { characterId: 'crab_medium', count: 2, side: 'both' },
-          { characterId: 'soul_reaper', count: 1, side: 'right', isBoss: true },
-        ],
-      },
-    ],
-  },
-  {
-    id: 6,
-    name: 'FASE 6: ABISMO CREPUSCULAR',
-    subtitle: 'ROCHAS FLUTUANTES DO OCASO',
-    arenaTheme: 'sunset_abyss',
-    clearHealRatio: 0.38,
-    waves: [
-      {
-        spawnInterval: 0.92,
-        enemies: [
-          { characterId: 'crab_medium', count: 2, side: 'both' },
-          { characterId: 'curupira', count: 1, side: 'left' },
-          { characterId: 'musg', count: 1, side: 'right' },
-        ],
-      },
-      {
-        spawnInterval: 0.88,
-        enemies: [
-          { characterId: 'crab_drone', count: 3, side: 'both' },
-          { characterId: 'crab_giant', count: 2, side: 'both' },
-        ],
-      },
-      {
-        spawnInterval: 0.95,
-        enemies: [
-          { characterId: 'musg', count: 1, side: 'left', isBoss: true },
-          { characterId: 'soul_reaper', count: 1, side: 'right', isBoss: true },
-        ],
-      },
-    ],
-  },
-  {
-    id: 7,
-    name: 'FASE 7: CASTELO ARCANO',
-    subtitle: 'TRONO DO CEIFADOR ANTIGO',
-    arenaTheme: 'gothic_castle',
-    clearHealRatio: 0.4,
-    waves: [
-      {
-        spawnInterval: 0.9,
-        enemies: [
-          { characterId: 'crab_drone', count: 3, side: 'both' },
-          { characterId: 'crab_medium', count: 2, side: 'left' },
-          { characterId: 'crab_giant', count: 1, side: 'right' },
-        ],
-      },
-      {
-        spawnInterval: 0.86,
-        enemies: [
-          { characterId: 'crab_giant', count: 2, side: 'both' },
-          { characterId: 'soul_reaper', count: 1, side: 'right' },
-        ],
-      },
-      {
-        spawnInterval: 0.95,
-        enemies: [
-          { characterId: 'crab_giant', count: 1, side: 'left', isBoss: true },
-          { characterId: 'reaper_boss', count: 1, side: 'right', isBoss: true },
-        ],
-      },
-    ],
-  },
-];
+/** Transforma um bioma de `data/hordeConfig.ts` na fase que o motor joga. */
+export function biomeToStage(biome: HordeBiome): StageConfig {
+  return {
+    id: biome.id,
+    name: biome.name,
+    subtitle: biome.subtitle,
+    arenaTheme: biome.theme,
+    clearHealRatio: HORDE_RULES.waveHealRatio,
+    enemyHpMult: biome.enemyHpMult,
+    waves: biome.waves,
+  };
+}
 
 /**
  * BOSS RUSH (Modo Extra desbloqueado com o Lote 03):
@@ -231,8 +22,8 @@ export const STAGES: StageConfig[] = [
 export const BOSS_RUSH_STAGES: StageConfig[] = [
   {
     id: 1,
-    name: 'DESAFIO I: GUARDIÕES DA MATA',
-    subtitle: 'IGAPÓ ASSOMBRADO · DUPLA FOLCLÓRICA',
+    name: t('DESAFIO I: GUARDIÕES DA MATA'),
+    subtitle: t('IGAPÓ ASSOMBRADO · DUPLA FOLCLÓRICA'),
     arenaTheme: 'enchanted_igapo',
     clearHealRatio: 0.25,
     waves: [
@@ -247,8 +38,8 @@ export const BOSS_RUSH_STAGES: StageConfig[] = [
   },
   {
     id: 2,
-    name: 'DESAFIO II: ENXAME ABISSAL',
-    subtitle: 'CAVERNA DE CRISTAIS · COLOSSO CARANGUEJO',
+    name: t('DESAFIO II: ENXAME ABISSAL'),
+    subtitle: t('CAVERNA DE CRISTAIS · CARANGUEJO NEON'),
     arenaTheme: 'crystal_cavern',
     clearHealRatio: 0.25,
     waves: [
@@ -257,15 +48,15 @@ export const BOSS_RUSH_STAGES: StageConfig[] = [
         enemies: [
           { characterId: 'crab_drone', count: 2, side: 'left' },
           { characterId: 'crab_medium', count: 1, side: 'left' },
-          { characterId: 'crab_giant', count: 1, side: 'right', isBoss: true },
+          { characterId: 'neon_crab', count: 1, side: 'right', isBoss: true },
         ],
       },
     ],
   },
   {
     id: 3,
-    name: 'DESAFIO III: ARCANO DA MORTE',
-    subtitle: 'CIDADELA CARMESIM · CEIFADOR ESPECTRAL',
+    name: t('DESAFIO III: ARCANO DA MORTE'),
+    subtitle: t('CIDADELA CARMESIM · CEIFADOR ESPECTRAL'),
     arenaTheme: 'crimson_citadel',
     clearHealRatio: 0.25,
     waves: [
@@ -277,8 +68,8 @@ export const BOSS_RUSH_STAGES: StageConfig[] = [
   },
   {
     id: 4,
-    name: 'DESAFIO FINAL: CEIFADOR ANTIGO',
-    subtitle: 'CASTELO ARCANO · APOCALIPSE ESPECTRAL',
+    name: t('DESAFIO FINAL: CEIFADOR ANTIGO'),
+    subtitle: t('CASTELO ARCANO · APOCALIPSE ESPECTRAL'),
     arenaTheme: 'gothic_castle',
     clearHealRatio: 0.25,
     waves: [
@@ -293,20 +84,20 @@ export const BOSS_RUSH_STAGES: StageConfig[] = [
 export const HORDE_UPGRADES: HordeUpgradeChoice[] = [
   {
     id: 'power_surge',
-    title: 'FÚRIA RUBI',
-    subtitle: '+25% DANO EM GOLPES E ESPECIAIS',
+    title: t('FÚRIA RUBI'),
+    subtitle: t('+25% DANO EM GOLPES E ESPECIAIS'),
     accent: '#FF4E78',
   },
   {
     id: 'swift_flow',
-    title: 'FLUXO ARCANO',
-    subtitle: '-20% RECARGA · +15% VELOCIDADE',
+    title: t('FLUXO ARCANO'),
+    subtitle: t('-20% RECARGA · +15% VELOCIDADE'),
     accent: '#FFBE33',
   },
   {
     id: 'vital_heart',
-    title: 'CORAÇÃO ANCESTRAL',
-    subtitle: '+220 HP MÁXIMO · CURA TOTAL',
+    title: t('CORAÇÃO ANCESTRAL'),
+    subtitle: t('+220 HP MÁXIMO · CURA TOTAL'),
     accent: '#54FFE8',
   },
 ];
@@ -315,6 +106,7 @@ export interface SpawnInstruction {
   characterId: CharacterId;
   side: 'left' | 'right';
   isBoss: boolean;
+  elite: boolean;
 }
 
 export class StageManager {
@@ -333,8 +125,8 @@ export class StageManager {
   private spawnTimer = 0;
   private currentInterval = 1.1;
 
-  constructor(stages: StageConfig[] = STAGES, skipUpgrades = false) {
-    this.stages = stages.length > 0 ? stages : STAGES;
+  constructor(stages: StageConfig[], skipUpgrades = false) {
+    this.stages = stages;
     this.skipUpgrades = skipUpgrades;
     this.loadStage(0, 0);
   }
@@ -359,36 +151,56 @@ export class StageManager {
     const stage = this.currentStage;
     const wave = stage.waves[waveIdx];
 
-    // Horda rápida: enxame maior e mais junto. O Boss Rush (skipUpgrades) mantém o ritmo original.
+    // Horda rápida: inimigos chegam mais juntos. O Boss Rush (skipUpgrades) mantém o ritmo original.
     this.currentInterval = wave.spawnInterval * (this.skipUpgrades ? 1 : 0.62);
     this.spawnTimer = this.skipUpgrades ? 0.55 : 0.35;
     this.spawnQueue = [];
 
+    // O bando fraco (bucha) vem em dobro na Horda
+    this.enqueue(
+      this.skipUpgrades
+        ? wave.enemies
+        : wave.enemies.map((g) => (g.characterId === 'bucha' ? { ...g, count: g.count * 2 } : g))
+    );
+
+    const hasBoss = this.spawnQueue.some((s) => s.isBoss);
+    this.currentWaveHasBoss = hasBoss;
+    // Boss Rush conta fases; a Horda joga um bioma por vez e conta ondas
+    const step = this.skipUpgrades
+      ? t`FASE ${stage.id}/${this.stages.length}`
+      : t`ONDA ${waveIdx + 1}/${countWaves(stage.waves)}`;
+    this.bannerText = hasBoss ? (this.skipUpgrades ? t`CHEFE! ${step}` : t('DESAFIO')) : step;
+    this.bannerTimer = 2.4;
+  }
+
+  private enqueue(groups: StageConfig['waves'][number]['enemies']): void {
     let sideToggle = 0;
-    for (const group of wave.enemies) {
-      const swarm = !this.skipUpgrades && group.characterId === 'crab_drone' ? 2 : 1;
-      for (let i = 0; i < group.count * swarm; i++) {
+    for (const group of groups) {
+      for (let i = 0; i < group.count; i++) {
         const resolvedSide: 'left' | 'right' =
           group.side === 'both' ? (sideToggle++ % 2 === 0 ? 'right' : 'left') : group.side;
         this.spawnQueue.push({
           characterId: group.characterId,
           side: resolvedSide,
           isBoss: Boolean(group.isBoss),
+          elite: Boolean(group.elite),
         });
       }
     }
+  }
 
-    const hasBoss = this.spawnQueue.some((s) => s.isBoss);
-    this.currentWaveHasBoss = hasBoss;
-    this.bannerText = hasBoss
-      ? `CHEFE! FASE ${stage.id} · ONDA ${waveIdx + 1}/${stage.waves.length}`
-      : `FASE ${stage.id} · ONDA ${waveIdx + 1}/${stage.waves.length}`;
-    this.bannerTimer = 2.4;
+  /** Reforços chamados pelo chefe no meio da onda. */
+  public callReinforcements(groups: StageConfig['waves'][number]['enemies']): void {
+    this.enqueue(groups);
+  }
+
+  public clearQueue(): void {
+    this.spawnQueue = [];
   }
 
   public advanceAfterUpgrade(): void {
     if (!this.pendingStageUpgrade) return;
-    this.loadStage(this.stageIndex + 1, 0);
+    this.loadStage(this.stageIndex, this.waveIndex + 1);
   }
 
   public tickSpawn(dt: number, activeEnemyCount: number): SpawnInstruction | null {
@@ -425,23 +237,28 @@ export class StageManager {
 
     const stage = this.currentStage;
     if (this.waveIndex + 1 < stage.waves.length) {
-      this.loadStage(this.stageIndex, this.waveIndex + 1);
-      return { advanced: true, healRatio: 0.16, openedUpgradeBeat: false, completedAll: false };
-    }
-
-    if (this.stageIndex + 1 < this.stages.length) {
-      if (this.skipUpgrades) {
-        this.loadStage(this.stageIndex + 1, 0);
+      if (!this.skipUpgrades && HORDE_RULES.blessingBetweenWaves) {
+        // Respiro entre ondas: o jogador escolhe uma bênção antes da próxima
+        this.pendingStageUpgrade = true;
         return {
           advanced: true,
-          healRatio: stage.clearHealRatio || 0.25,
-          openedUpgradeBeat: false,
+          healRatio: HORDE_RULES.waveHealRatio,
+          openedUpgradeBeat: true,
           completedAll: false,
         };
       }
-      // Rest Beat + Meaningful Choice entre Fases
-      this.pendingStageUpgrade = true;
-      return { advanced: true, healRatio: 0, openedUpgradeBeat: true, completedAll: false };
+      this.loadStage(this.stageIndex, this.waveIndex + 1);
+      return { advanced: true, healRatio: HORDE_RULES.waveHealRatio, openedUpgradeBeat: false, completedAll: false };
+    }
+
+    if (this.stageIndex + 1 < this.stages.length) {
+      this.loadStage(this.stageIndex + 1, 0);
+      return {
+        advanced: true,
+        healRatio: stage.clearHealRatio || 0.25,
+        openedUpgradeBeat: false,
+        completedAll: false,
+      };
     }
 
     this.allStagesCleared = true;

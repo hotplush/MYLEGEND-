@@ -1,5 +1,6 @@
 export type GameScene =
   | 'title'
+  | 'horde_map'
   | 'select'
   | 'vs'
   | 'combat'
@@ -38,7 +39,7 @@ export type PaletteId = 'original' | 'eclipse' | 'solar' | 'astral' | 'nebula';
 
 export type ComboRank = 'D' | 'C' | 'B' | 'A' | 'S' | 'SS';
 
-export type AiProfileId = 'rushdown' | 'zoner' | 'bruiser' | 'boss_multiphase';
+export type AiProfileId = 'rushdown' | 'zoner' | 'bruiser' | 'boss_multiphase' | 'flyer';
 
 export type StatusEffectType = 'burn' | 'slow' | 'stun' | 'superArmor' | 'lifesteal' | 'poison';
 
@@ -62,6 +63,7 @@ export type SkillModule =
       trajectory: 'straight' | 'arc' | 'homing';
       speed: number;
       piercing?: boolean;
+      reflectable?: boolean;
       count?: number;
       bilateral?: boolean;
       explosiveRadius?: number;
@@ -78,6 +80,7 @@ export type SkillModule =
       duration: number;
       hitInterval: number;
       range: number;
+      /** 0 = investida simples, sem explosão no fim */
       finalExplosionRadius: number;
       vfxSrc?: string;
       vfxCols?: number;
@@ -182,6 +185,8 @@ export interface ExpansionPackSpec {
   crestSrc?: string;
   maxSlots: number;
   characterIds: CharacterId[];
+  /** Nomes anunciados: ocupam slots bloqueados depois dos lutadores já lançados */
+  upcoming?: string[];
   unlockRequirement?: ExpansionPackUnlockSpec;
 }
 
@@ -267,6 +272,7 @@ export interface SaveDataV2 {
   characterStats: Record<string, CharacterProgressStats>;
   unlockedPalettes: PaletteId[];
   lote03Unlocked: boolean;
+  campaign: CampaignProgress;
   preferences: PlayerPreferences;
 }
 
@@ -296,7 +302,13 @@ export type CharacterId =
   | 'crab_drone'
   | 'crab_medium'
   | 'crab_giant'
-  | 'reaper_boss';
+  | 'reaper_boss'
+  | 'bucha'
+  | 'corredor'
+  | 'guarda_lamina'
+  | 'bruto'
+  | 'atirador'
+  | 'urubu';
 
 export type ArenaTheme =
   | 'gothic_castle'
@@ -329,6 +341,8 @@ export interface SpriteSheetSpec {
   loop: boolean;
   /** Quadro exato (0-indexed) em que o ataque/feixe/projétil dispara sua hitbox ou BeamVFX */
   triggerFrame?: number;
+  /** Aviso do golpe (só inimigos): congela no quadro `frameIndex` (0-indexed) por `holdMs` brilhando em `flashColor` */
+  telegraph?: { frameIndex: number; holdMs: number; flashColor: string };
   /** Ajuste fino opcional de escala relativo ao idle (ex: 0.85 se a animação foi desenhada maior) */
   scaleOverride?: number;
 }
@@ -404,6 +418,14 @@ export interface CharacterSpec {
   winQuote: string;
   loseQuote: string;
   isBoss: boolean;
+  /** Voa: sem gravidade nem âncora de chão, ataca em mergulho (perfil de IA `flyer`) */
+  isFlying?: boolean;
+  /** Congelamento mínimo (ms) do impacto quando este inimigo é atingido */
+  hitstopMs?: number;
+  /** Filtro de cor por módulo do jogo (1 Mata, 2 Águas, 3 Bruxa, 4 Juízo Final) */
+  moduleTints?: Partial<Record<1 | 2 | 3 | 4, string>>;
+  /** Inimigo que levanta a guarda quando atacado. Exige ficha `block` de 4 quadros: 0-1 guarda, 2-3 guarda quebrada. */
+  aiGuard?: { chance: number; duration: number; guardMax: number };
   canUseSpecialsInHorde: boolean;
   allowedHordeSpecials: Array<'special1' | 'special2' | 'special3'>;
   sheets: Record<AnimationState, SpriteSheetSpec>;
@@ -511,6 +533,8 @@ export interface PixelProjectile {
   maxLife: number;
   piercing: boolean;
   hitUids: Set<string>;
+  /** Parry devolve o projétil para quem atirou */
+  reflectable?: boolean;
   /** Filtro CSS da paleta do lutador aplicado a sprites de VFX. */
   paletteFilter?: string;
 }
@@ -660,6 +684,18 @@ export interface FighterActor {
   allowedHordeSpecials: Array<'special1' | 'special2' | 'special3'>;
   aiProfile: AiProfileId;
   bossPhase: 1 | 2 | 3;
+  /** Tempo restante (s) da guarda levantada pela IA */
+  aiGuardTimer: number;
+  /** A CPU já decidiu se reage ao golpe em andamento */
+  aiReadSwing: boolean;
+  /** A CPU acabou de se defender e vai revidar */
+  aiCounter: boolean;
+  /** Tempo (s) já segurado no quadro de aviso do golpe atual */
+  telegraphHeld: number;
+  /** Filtro CSS de cor do módulo (inimigos da Horda) */
+  tintFilter?: string;
+  /** Escala visual (mini-chefes) */
+  drawScale: number;
   isSummon?: boolean;
   summonLife?: number;
   isTrainingDummy?: boolean;
@@ -681,6 +717,10 @@ export interface FighterActor {
   stateTriggerFired: boolean;
   moveHoldTime: number;
   comboStep: number;
+  /** Ataques comuns seguidos, sem variar o golpe */
+  repeatedAttacks: number;
+  /** Rival da CPU que acabou de ser agarrado escapa do próximo agarrão, em segundos */
+  throwEscapeTimer: number;
   comboResetTimer: number;
   hitstunChainCount: number;
   hitstunChainResetTimer: number;
@@ -758,6 +798,8 @@ export interface StageWaveConfig {
     count: number;
     side: 'left' | 'right' | 'both';
     isBoss?: boolean;
+    /** Mini-chefe: 1,2x maior e 1,5x mais vida */
+    elite?: boolean;
   }>;
   spawnInterval: number;
 }
@@ -769,6 +811,87 @@ export interface StageConfig {
   arenaTheme: ArenaTheme;
   waves: StageWaveConfig[];
   clearHealRatio: number;
+  /** Multiplicador de vida dos inimigos comuns da fase */
+  enemyHpMult?: number;
+}
+
+export interface HordeBiome {
+  /** 1-7, na ordem do mapa */
+  id: number;
+  name: string;
+  subtitle: string;
+  theme: ArenaTheme;
+  /** Lutador liberado (só na Horda) ao concluir o bioma */
+  /** Dica curta do desafio, mostrada no mapa */
+  tip: string;
+  unlocks?: CharacterId;
+  enemyHpMult: number;
+  /** Metas das 3 estrelas; a 1ª é sempre concluir a fase */
+  stars: { minHpRatio: number; minCombo: number };
+  /** Vazio = bioma ainda não lançado */
+  waves: StageConfig['waves'];
+}
+
+export interface CampaignProgress {
+  /** Índice (0-6) do bioma escolhido */
+  selected: number;
+  /** Biomas já concluídos, na ordem do mapa */
+  cleared: boolean[];
+  /** Estrelas e recordes, na ordem do mapa */
+  records: BiomeRecord[];
+  /** XP total de cada lutador na Horda */
+  xp: Partial<Record<CharacterId, number>>;
+  /** Quantos baús já foram abertos (0-3, sempre em ordem) */
+  chests: number;
+}
+
+export interface BiomeRecord {
+  /** [concluir, vida, combo] — meta conquistada não se perde */
+  stars: [boolean, boolean, boolean];
+  bestTimeSec: number | null;
+  bestScore: number;
+  /** Maior dificuldade vencida */
+  topDifficulty: DifficultyLevel | null;
+}
+
+export interface HordeResult {
+  biomeLabel: string;
+  timeSec: number;
+  maxCombo: number;
+  /** Quantos inimigos faltavam na onda em que o jogador caiu */
+  enemiesLeft: number;
+  goals: Array<{ label: string; done: boolean; owned: boolean; isNew: boolean; progress: string }>;
+  record: BiomeRecord;
+  newBestTime: boolean;
+  newBestScore: boolean;
+  /** Novidades da 1ª vitória: lutador liberado e bioma aberto */
+  news: string | null;
+  nextBiome: number | null;
+  /** Último bioma da Horda */
+  isFinal: boolean;
+  /** Bioma aberto agora (só na primeira vitória) */
+  openedBiome: number | null;
+  /** Lutador liberado agora */
+  newFighter: CharacterId | null;
+  /** Esta vitória juntou as estrelas de um baú */
+  chestReady: boolean;
+  /** Nome da dificuldade e XP extra em % */
+  difficulty: { name: string; xpBonusPct: number };
+  level: {
+    before: number;
+    after: number;
+    gained: number;
+    progressBefore: number;
+    progressAfter: number;
+    /** [antes, depois] */
+    hp: [number, number];
+    attackPct: [number, number];
+    /** Golpe liberado agora */
+    newMove: string | null;
+    /** 0 = SP1, 1 = SP2, 2 = ULT */
+    newMoveSlots: number[];
+    nextMove: { name: string; level: number } | null;
+  };
 }
 
 export type HordeUpgradeId = 'power_surge' | 'swift_flow' | 'vital_heart';
@@ -819,6 +942,10 @@ export interface CombatSnapshot {
     comboCount: number;
     comboRank: ComboRank;
     score: number;
+    /** Só na Horda; o XP ganho na luta já conta na barra */
+    level?: { level: number; progress: number };
+    /** Nível que falta para cada especial (0 = liberado) */
+    specialLocks: [number, number, number];
   };
   p2?: {
     characterId: CharacterId;
@@ -847,6 +974,10 @@ export interface CombatSnapshot {
     pendingUpgrade: boolean;
     upgradeChoices: HordeUpgradeChoice[];
     isBossWave?: boolean;
+    /** Desafiante da Horda: vida (0-1) e fase (só o chefe final tem fases) */
+    boss?: { name: string; hp: number; phase: 1 | 2 | 3 | null };
+    /** 1 → 0 logo depois de levar dano (borda vermelha) */
+    hurtFlash: number;
   };
   training?: {
     lastHitDamage: number;
@@ -861,5 +992,7 @@ export interface CombatSnapshot {
     detail: string;
     rank: ComboRank;
     score: number;
+    /** Só na Horda: detalhes da fase */
+    horde?: HordeResult;
   };
 }

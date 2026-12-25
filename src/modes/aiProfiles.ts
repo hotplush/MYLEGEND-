@@ -1,7 +1,40 @@
-import type { FighterActor } from '../types/game';
+import type { DifficultyLevel, FighterActor } from '../types/game';
 import { CHARACTERS_DB } from '../data/charactersDb';
 
+export interface AiSkill {
+  /** Chance de reagir a cada golpe do jogador, antes de ele acertar */
+  react: number;
+  /** Somado à chance a cada golpe seguido que já levou: quem só aperta rápido é lido */
+  reactPerHit: number;
+  maxReact: number;
+  /** Quando reage: parte que vira esquiva; o resto vira defesa */
+  dodgeShare: number;
+  /** Chance de a defesa sair perfeita (PARRY) */
+  parry: number;
+  /** Multiplica a chance de esquivar de projéteis e especiais */
+  dodgeShots: number;
+  /** Segundos até revidar depois de esquivar ou defender */
+  counterDelay: number;
+  /** Quadros em que o revide não é interrompido por golpe comum */
+  counterArmor: number;
+  /** Chance de o revide ser um especial, se houver um pronto */
+  counterSpecial: number;
+}
+
+/** Defesa da CPU por dificuldade (valores provisórios). Vida e dano ficam em DIFFICULTY_TUNING. */
+export const AI_SKILLS: Record<DifficultyLevel, AiSkill> = {
+  normal: { react: 0.3, reactPerHit: 0.12, maxReact: 0.6, dodgeShare: 0, parry: 0.12, dodgeShots: 0, counterDelay: 0.08, counterArmor: 18, counterSpecial: 0.3 },
+  hard: { react: 0.56, reactPerHit: 0.15, maxReact: 0.9, dodgeShare: 0.45, parry: 0.28, dodgeShots: 1, counterDelay: 0.05, counterArmor: 20, counterSpecial: 0.4 },
+  insane: { react: 0.72, reactPerHit: 0.15, maxReact: 0.95, dodgeShare: 0.45, parry: 0.4, dodgeShots: 1.4, counterDelay: 0.03, counterArmor: 20, counterSpecial: 0.45 },
+};
+
+/** Inimigo comum da Horda reage menos que um lutador, porque vem em grupo. */
+const MOB_REACT_SCALE = 0.45;
+
 export interface AiEvalContext {
+  skill: AiSkill;
+  /** Lutador rival, chefe ou desafiante (não inimigo comum) */
+  isRival: boolean;
   actor: FighterActor;
   target: FighterActor;
   dt: number;
@@ -12,8 +45,9 @@ export interface AiEvalContext {
   onStartAttack: (actor: FighterActor) => void;
   onStartThrow: (actor: FighterActor) => void;
   onAirTech: (actor: FighterActor) => void;
+  onStartBlock: (actor: FighterActor, perfect: boolean) => void;
   onStartSpecial: (actor: FighterActor, idx: 0 | 1 | 2) => boolean;
-  onSetState: (actor: FighterActor, state: 'idle' | 'walk' | 'run') => void;
+  onSetState: (actor: FighterActor, state: 'idle' | 'walk' | 'run' | 'block') => void;
   onBossPhaseChange: (boss: FighterActor, newPhase: 2 | 3) => void;
 }
 
@@ -66,6 +100,7 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
   }
 
   if (actor.hitstunFrames > 0 || actor.guardCrushFrames > 0 || actor.throwWhiffFrames > 0 || actor.throwStartupFrames > 0) {
+    actor.aiCounter = false;
     return;
   }
 
@@ -91,7 +126,87 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
   const dx = target.x - actor.x;
   const dist = Math.abs(dx);
   const dir: 1 | -1 = dx >= 0 ? 1 : -1;
-  actor.facing = dir;
+  // Com a guarda erguida não vira: dá para passar com Dash e acertar pelas costas
+  if (!(actor.aiGuardTimer > 0 && actor.isBlocking)) actor.facing = dir;
+
+  // Guarda levantada (ex.: Bruto): segura parado até o tempo acabar ou a guarda quebrar
+  if (actor.aiGuardTimer > 0) {
+    actor.aiGuardTimer = actor.isBlocking ? Math.max(0, actor.aiGuardTimer - dt) : 0;
+    if (actor.aiGuardTimer > 0) {
+      actor.vx *= 0.5;
+      if (actor.y === 0) ctx.onSetState(actor, 'block');
+      return;
+    }
+    actor.isBlocking = false;
+    ctx.onSetState(actor, 'idle');
+  }
+
+  // Voador: paira a meia distância e mergulha; nunca agarra nem usa dash de chão
+  if (spec.isFlying) {
+    ctx.onSetState(actor, 'walk');
+    if (dist > 118) actor.vx = dir * spec.runSpeed;
+    else if (dist < 64) actor.vx = -dir * spec.walkSpeed;
+    else actor.vx *= 0.86;
+    actor.aiDecisionTimer -= dt;
+    if (actor.aiDecisionTimer <= 0 && actor.y < -55 && dist <= 124) {
+      actor.aiDecisionTimer = (1.3 + Math.random() * 0.9) * thinkScale;
+      ctx.onStartAttack(actor);
+    }
+    return;
+  }
+
+  // Lê o golpe do jogador: uma tentativa por golpe, antes de ele acertar
+  const swinging =
+    (target.state === 'attack' || target.state === 'heavy') && !target.stateTriggerFired;
+  if (!swinging) {
+    actor.aiReadSwing = false;
+  } else if (
+    !actor.aiReadSwing &&
+    actor.y === 0 &&
+    dist <= CHARACTERS_DB[target.characterId].attackRange + 34 &&
+    dx * target.facing <= 0
+  ) {
+    actor.aiReadSwing = true;
+    const chance =
+      Math.min(ctx.skill.maxReact, ctx.skill.react + ctx.skill.reactPerHit * actor.hitstunChainCount) *
+      (ctx.isRival ? 1 : MOB_REACT_SCALE);
+    if (Math.random() < chance) {
+      const canDodge = actor.dashCooldown <= 0;
+      // Golpe pesado quebra a defesa; inimigo comum só esquiva
+      const canBlock =
+        ctx.isRival && target.state !== 'heavy' && actor.guardGauge >= actor.guardMax * 0.3;
+      if (canDodge && (!canBlock || Math.random() < ctx.skill.dodgeShare)) {
+        actor.aiDecisionTimer = ctx.skill.counterDelay;
+        actor.aiCounter = true;
+        // Passa por trás do jogador; quem luta de longe recua
+        ctx.onStartDash(actor, actor.aiProfile === 'zoner' ? (-dir as 1 | -1) : dir);
+        return;
+      }
+      if (canBlock) {
+        actor.aiDecisionTimer = ctx.skill.counterDelay;
+        actor.aiCounter = true;
+        actor.aiGuardTimer = 0.26;
+        ctx.onStartBlock(actor, Math.random() < ctx.skill.parry);
+        return;
+      }
+    }
+  }
+
+  // Revide: defendeu ou esquivou, agora a vez é dele
+  if (actor.aiCounter && actor.y === 0 && dist <= spec.attackRange + 10) {
+    actor.aiDecisionTimer -= dt;
+    if (actor.aiDecisionTimer > 0) return;
+    actor.aiCounter = false;
+    actor.aiDecisionTimer = 0.1;
+    if (ctx.isRival && Math.random() < ctx.skill.counterSpecial) {
+      for (const idx of [0, 1, 2] as const) {
+        if (actor.specialCooldowns[idx] <= 0 && ctx.onStartSpecial(actor, idx)) return;
+      }
+    }
+    actor.superArmorFrames = Math.max(actor.superArmorFrames, ctx.skill.counterArmor);
+    ctx.onStartAttack(actor);
+    return;
+  }
 
   const specialsLockedInHorde = isHordeMode && !actor.isBoss && !actor.canUseSpecialsInHorde;
 
@@ -174,6 +289,17 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
     thinkScale *
     phaseScale;
 
+  // Inimigos com guarda reagem a golpes próximos (contra-jogo: insistir até quebrar, agarrar ou golpe carregado)
+  if (spec.aiGuard && actor.y === 0 && dist <= 120 && actor.guardGauge >= actor.guardMax * 0.5) {
+    const underAttack = target.state === 'attack' || target.state === 'heavy' || incomingThreat;
+    if (underAttack && Math.random() < spec.aiGuard.chance) {
+      actor.isBlocking = true;
+      actor.aiGuardTimer = spec.aiGuard.duration;
+      ctx.onSetState(actor, 'block');
+      return;
+    }
+  }
+
   // 2. PUNIÇÃO DE AGARRÃO (THROW) CONTRA JOGADORES EXCESSIVAMENTE DEFENSIVOS!
   if (dist <= 54 && actor.y === 0 && target.y === 0 && actor.throwCooldown <= 0) {
     const targetTurtling = target.isBlocking && target.consecutiveBlockTime >= 0.38;
@@ -198,7 +324,7 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
   if (incomingThreat && actor.dashCooldown <= 0) {
     const dodgeChance =
       actor.aiProfile === 'rushdown' ? 0.64 : actor.aiProfile === 'zoner' ? 0.52 : 0.3;
-    if (Math.random() < dodgeChance) {
+    if (Math.random() < dodgeChance * ctx.skill.dodgeShots) {
       ctx.onStartDash(actor, actor.aiProfile === 'zoner' ? (-dir as 1 | -1) : dir);
       return;
     }
@@ -227,7 +353,7 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
   }
 
   if (effectiveProfile === 'zoner') {
-    if (dist < 78 && actor.dashCooldown <= 0 && Math.random() < 0.55) {
+    if (ctx.skill.dodgeShots > 0 && dist < 78 && actor.dashCooldown <= 0 && Math.random() < 0.55) {
       ctx.onStartDash(actor, -dir as 1 | -1);
       return;
     }

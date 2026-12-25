@@ -1,0 +1,264 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { CHARACTERS_DB } from '../data/charactersDb';
+import { FIGHTER_MEDIA } from '../data/fighterMedia';
+import { HORDE_BIOMES, HORDE_CHESTS, HORDE_DIFFICULTIES } from '../data/hordeConfig';
+import { ChestIcon } from '../components/pixel-ui/ChestIcon';
+import { RewardReveal, getRelicReward } from '../components/pixel-ui/RewardReveal';
+import { LockIcon } from '../components/pixel-ui/LockIcon';
+import { inputManager } from '../engine/inputManager';
+import { saveManager } from '../engine/saveManager';
+import { soundEngine } from '../audio/soundEngine';
+import { t } from '../i18n';
+
+interface HordeMapSceneProps {
+  onBack: () => void;
+  onPlay: () => void;
+}
+
+/** Posição de cada bioma no mapa, em % da área (caminho em ziguezague). */
+const NODE_POS = HORDE_BIOMES.map((_, i) => ({
+  x: 7 + (86 / (HORDE_BIOMES.length - 1)) * i,
+  y: i % 2 === 0 ? 62 : 20,
+}));
+
+const two = (n: number) => String(n).padStart(2, '0');
+
+/** Abre no próximo desafio: o bioma escolhido ou, se já vencido, o primeiro aberto ainda não vencido. */
+function initialBiome(): number {
+  const { selected, cleared } = saveManager.getSave().campaign;
+  if (!cleared[selected]) return selected;
+  const next = HORDE_BIOMES.findIndex((_, i) => saveManager.isBiomeOpen(i) && !cleared[i]);
+  return next < 0 ? selected : next;
+}
+
+export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ onBack, onPlay }) => {
+  const [cursor, setCursor] = useState(initialBiome);
+  const { campaign } = saveManager.getSave();
+  const biome = HORDE_BIOMES[cursor];
+  const record = campaign.records[cursor];
+  const isOpen = saveManager.isBiomeOpen(cursor);
+  const totalStars = saveManager.getTotalStars();
+  /** Relíquia na tela (baú recém-aberto) */
+  const [relic, setRelic] = useState<number | null>(null);
+  const chest = HORDE_CHESTS[campaign.chests];
+  const chestReady = saveManager.isChestReady();
+  const chestText = !chest
+    ? t('3 relíquias')
+    : chestReady
+      ? t('Abrir baú')
+      : t`Baú: ${chest.stars - totalStars === 1 ? 'falta' : 'faltam'} ${chest.stars - totalStars}★`;
+  const openChest = useCallback(() => {
+    const got = saveManager.openChest();
+    if (got < 0) {
+      soundEngine.playUiClick();
+      return;
+    }
+    soundEngine.playUiConfirm();
+    setRelic(got);
+  }, []);
+
+  const topIdx = HORDE_DIFFICULTIES.findIndex((d) => d.id === record.topDifficulty);
+  const harder = HORDE_DIFFICULTIES[topIdx + 1];
+
+  const rewards = HORDE_BIOMES.flatMap((b) => (b.unlocks ? [b.unlocks] : []));
+  const freeCount = 1 + rewards.filter((id) => saveManager.isFighterUnlocked(id)).length;
+  const reward = biome.unlocks;
+
+  const lockText =
+    biome.waves.length === 0 ? t('Em breve') : t`Conclua ${HORDE_BIOMES[cursor - 1]?.name ?? ''}`;
+  const goals = [
+    reward ? t('Vencer o desafio') : t`Vencer as ${biome.waves.length} ondas`,
+    t`${Math.round(biome.stars.minHpRatio * 100)}% de vida no fim`,
+    t`Fazer um combo de ${biome.stars.minCombo}`,
+  ];
+
+  const pick = useCallback((i: number) => {
+    soundEngine.playModeSwitch();
+    setCursor(i);
+  }, []);
+  const play = useCallback(() => {
+    if (!saveManager.isBiomeOpen(cursor)) {
+      soundEngine.playUiClick();
+      return;
+    }
+    soundEngine.playUiConfirm();
+    saveManager.selectBiome(cursor);
+    onPlay();
+  }, [cursor, onPlay]);
+  const back = useCallback(() => {
+    soundEngine.playUiClick();
+    onBack();
+  }, [onBack]);
+
+  useEffect(() => {
+    soundEngine.startMenuBgm();
+  }, []);
+
+  useEffect(() => {
+    if (relic !== null) return; // a tela da relíquia tem os próprios controles
+    const step = (d: number) => pick((cursor + d + HORDE_BIOMES.length) % HORDE_BIOMES.length);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') step(-1);
+      else if (e.code === 'ArrowRight' || e.code === 'KeyD') step(1);
+      else if (e.code === 'Enter' || e.code === 'Space') play();
+      else if (e.code === 'KeyB') openChest();
+      else if (e.code === 'Escape' || e.code === 'Backspace') back();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    const unsubPad = inputManager.subscribeMenuGamepad((act) => {
+      if (act === 'left' || act === 'up') step(-1);
+      else if (act === 'right' || act === 'down') step(1);
+      else if (act === 'confirm') play();
+      else if (act === 'back') back();
+      else if (act === 'tabNext' || act === 'tabPrev') openChest();
+    });
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      unsubPad();
+    };
+  }, [cursor, relic, pick, play, back, openChest]);
+
+  return (
+    <div className="gm-map">
+      <img
+        key={biome.theme}
+        className="gm-map-bg"
+        src={`./backgrounds/${biome.theme}.jpg`}
+        alt=""
+        aria-hidden="true"
+      />
+      <div className="gm-map-scrim" aria-hidden="true" />
+
+      <header className="gm-map-head">
+        <button type="button" className="gm-sel-back-btn" onClick={back}>
+          ‹ &nbsp;{t('VOLTAR')}
+        </button>
+        <div className="gm-map-heading">
+          <h1 className="gm-map-title">{t('OS 7 BIOMAS')}</h1>
+          <p className="tabular-nums">
+            {t('Derrote os lutadores para liberá-los ·')} {freeCount} {t('de')} {rewards.length + 1}
+          </p>
+        </div>
+        <button
+          type="button"
+          className={`gm-map-chest tabular-nums ${chestReady ? 'is-ready' : ''}`}
+          aria-label={t`${totalStars} estrelas. ${chestText}`}
+          onClick={openChest}
+        >
+          <span>
+            <b>
+              ★ {totalStars}/{HORDE_BIOMES.length * 3}
+            </b>
+            {chestText}
+          </span>
+          <ChestIcon gem={chest ? undefined : HORDE_CHESTS[2].gem} />
+        </button>
+      </header>
+
+      <div className="gm-map-path">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          {NODE_POS.slice(1).map((pos, i) => (
+            <line
+              key={i}
+              x1={NODE_POS[i].x}
+              y1={NODE_POS[i].y}
+              x2={pos.x}
+              y2={pos.y}
+              className={campaign.cleared[i] ? 'is-done' : ''}
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+        </svg>
+        {HORDE_BIOMES.map((b, i) => {
+          const open = saveManager.isBiomeOpen(i);
+          const stars = campaign.records[i].stars;
+          return (
+            <button
+              key={b.id}
+              type="button"
+              className={`gm-map-node ${open ? 'is-open' : 'is-locked'} ${
+                i === cursor ? 'is-selected' : ''
+              } ${open && !campaign.cleared[i] ? 'is-next' : ''} is-top-${campaign.records[i].topDifficulty ?? 'none'} ${b.id === 7 ? 'is-boss' : ''}`}
+              style={{ left: `${NODE_POS[i].x}%`, top: `${NODE_POS[i].y}%` }}
+              aria-label={t`Bioma ${b.id}, ${b.name}${open ? '' : t(', bloqueado')}${
+                b.unlocks ? t`, libera ${CHARACTERS_DB[b.unlocks].name}` : ''
+              }`}
+              aria-pressed={i === cursor}
+              onClick={() => pick(i)}
+            >
+              <span className="gm-map-gem">
+                <b>{two(b.id)}</b>
+              </span>
+              {b.unlocks && (
+                <span
+                  className={`gm-map-reward ${campaign.cleared[i] ? 'is-free' : ''} ${
+                    NODE_POS[i].x > 80 ? 'is-left' : ''
+                  }`}
+                  aria-hidden="true"
+                >
+                  <img src={FIGHTER_MEDIA[b.unlocks]?.tileSrc} alt="" draggable={false} />
+                  {!campaign.cleared[i] && <LockIcon />}
+                </span>
+              )}
+              <span className="gm-map-stars" aria-hidden="true">
+                {stars.map((on, k) => (
+                  <i key={k} className={on ? 'is-on' : ''}>
+                    ★
+                  </i>
+                ))}
+              </span>
+              <span className="gm-map-name">{b.name}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <footer className="gm-map-foot">
+        <div className="gm-map-info">
+          <strong>
+            {two(biome.id)} · {biome.name}
+          </strong>
+          {topIdx >= 0 ? (
+            <span className="gm-map-prize">
+              {t('Vencido no')} <b>{HORDE_DIFFICULTIES[topIdx].name}</b>
+              {harder && ` · ${harder.name}: +${Math.round((harder.xpMult - 1) * 100)}% XP`}
+            </span>
+          ) : reward ? (
+            <span className="gm-map-prize">
+              {t('Derrote e libere:')}{' '}
+              <b>{CHARACTERS_DB[reward].name}</b>
+            </span>
+          ) : (
+            <em>{biome.subtitle}</em>
+          )}
+          <span className="tabular-nums">
+            {record.bestTimeSec !== null
+              ? t`Melhor ${two(Math.floor(record.bestTimeSec / 60))}:${two(Math.floor(record.bestTimeSec % 60))} · ${record.bestScore} pontos`
+              : biome.tip}
+          </span>
+        </div>
+        <ul className="gm-map-goals">
+          {goals.map((g, i) => (
+            <li key={g} className={record.stars[i] ? 'is-on' : ''}>
+              <i aria-hidden="true">★</i> {g}
+            </li>
+          ))}
+        </ul>
+        <button
+          type="button"
+          className={`gm-sel-confirm-btn gm-map-play ${isOpen ? '' : 'is-locked'}`}
+          aria-disabled={!isOpen}
+          onClick={play}
+        >
+          {isOpen ? t('JOGAR') : lockText}
+        </button>
+      </footer>
+
+      {relic !== null && (
+        <RewardReveal rewards={[getRelicReward(relic)]} onDone={() => setRelic(null)} />
+      )}
+    </div>
+  );
+};

@@ -11,6 +11,8 @@ import type {
   FightRoundPhase,
   FighterActor,
   GameMode,
+  BiomeRecord,
+  HordeResult,
   HordeUpgradeId,
   PaletteId,
   PixelAfterimage,
@@ -36,15 +38,38 @@ import {
 import { PixelVfxSystem, type VfxHitPayload } from './vfxSystem';
 import { inputManager } from './inputManager';
 import { saveManager } from './saveManager';
-import { BOSS_RUSH_STAGES, HORDE_UPGRADES, STAGES, StageManager } from '../modes/stageManager';
-import { FIGHT_BALANCE_RULES, FightBalancer } from '../modes/fightBalancer';
-import { evaluateModularAI } from '../modes/aiProfiles';
+import { BOSS_RUSH_STAGES, HORDE_UPGRADES, StageManager, biomeToStage } from '../modes/stageManager';
+import { getBattleCast } from '../data/battleCast';
+import { HORDE_BIOMES, HORDE_BOSS, HORDE_CHALLENGE, HORDE_DIFFICULTIES, HORDE_LEVELS, HORDE_RELICS, HORDE_RULES, countWaves, getChallenger, getLevelInfo } from '../data/hordeConfig';
+import {
+  FIGHT_BALANCE_RULES,
+  FINISHER_RECOVERY_SEC,
+  FightBalancer,
+  HIT_WEIGHT,
+} from '../modes/fightBalancer';
+import { AI_SKILLS, evaluateModularAI } from '../modes/aiProfiles';
 import { soundEngine } from '../audio/soundEngine';
+import { t } from '../i18n';
 
 export const FIXED_STEP_MS = 1000 / 60;
 const FIXED_DT = 1 / 60;
 const MAX_DELTA_MS = 100;
 const GRAVITY = 820;
+/** Altura de voo dos inimigos aéreos: acima do soco do chão, ao alcance do ataque no pulo */
+const FLY_HEIGHT = -84;
+/** Módulo do jogo ao qual cada cenário pertence (define a cor dos inimigos) */
+const MODULE_BY_THEME: Record<ArenaTheme, 1 | 2 | 3 | 4> = {
+  enchanted_igapo: 1,
+  gothic_jungle: 1,
+  gothic_oasis: 2,
+  crystal_cavern: 2,
+  crimson_citadel: 3,
+  gothic_castle: 3,
+  sunset_abyss: 4,
+};
+/** Buffers do efeito de cor dos golpes especiais: metade da resolução lógica (alfa 0.2, a diferença não aparece). */
+const FX_WIDTH = LOGICAL_WIDTH / 2;
+const FX_HEIGHT = LOGICAL_HEIGHT / 2;
 const ARENA_HALF_WIDTH = 440;
 const WALK_TO_RUN_THRESHOLD = 0.22;
 
@@ -156,6 +181,8 @@ export class PixelCombatEngine {
   private ctx: CanvasRenderingContext2D;
   private fxScratchCanvas: HTMLCanvasElement;
   private fxScratchCtx: CanvasRenderingContext2D;
+  private fxReuse = false;
+  private fxLastPass = -1000;
   private fxTintCanvas: HTMLCanvasElement;
   private fxTintCtx: CanvasRenderingContext2D;
   private vignetteCanvas: HTMLCanvasElement;
@@ -164,6 +191,18 @@ export class PixelCombatEngine {
   private arena = new PixelArenaRenderer();
   private vfx = new PixelVfxSystem();
   private stageManager: StageManager;
+  private readonly biomeIndex: number;
+  private hurtFlashTimer = 0;
+  private lastP1Hp = 0;
+  private comboGoalShown = false;
+  private hordeStartXp = 0;
+  private hordeKillXp = 0;
+  /** Relíquias dos baús (só na Horda) */
+  private relics = 0;
+  private reviveUsed = false;
+  /** Elenco da luta: a simulação espera os sprites, no máximo `castWaitSec` */
+  private cast: CharacterId[] = [];
+  private castWaitSec = 12;
 
   private rafId: number | null = null;
   private lastTimestamp = 0;
@@ -261,24 +300,25 @@ export class PixelCombatEngine {
 
     // Buffers offscreen reutilizados (zero alocação por frame / zero memory leak) para pós-processamento Ultimate/K.O.
     this.fxScratchCanvas = document.createElement('canvas');
-    this.fxScratchCanvas.width = LOGICAL_WIDTH;
-    this.fxScratchCanvas.height = LOGICAL_HEIGHT;
+    this.fxScratchCanvas.width = FX_WIDTH;
+    this.fxScratchCanvas.height = FX_HEIGHT;
     this.fxScratchCtx = this.fxScratchCanvas.getContext('2d')!;
     this.fxScratchCtx.imageSmoothingEnabled = false;
 
     this.fxTintCanvas = document.createElement('canvas');
-    this.fxTintCanvas.width = LOGICAL_WIDTH;
-    this.fxTintCanvas.height = LOGICAL_HEIGHT;
+    this.fxTintCanvas.width = FX_WIDTH;
+    this.fxTintCanvas.height = FX_HEIGHT;
     this.fxTintCtx = this.fxTintCanvas.getContext('2d')!;
     this.fxTintCtx.imageSmoothingEnabled = false;
 
     this.vignetteCanvas = this.buildVignetteCanvas();
 
     this.config = config;
-    this.stageManager = new StageManager(
-      config.mode === 'boss_rush' ? BOSS_RUSH_STAGES : STAGES,
+    this.biomeIndex = saveManager.getSave().campaign.selected;
+    this.stageManager =
       config.mode === 'boss_rush'
-    );
+        ? new StageManager(BOSS_RUSH_STAGES, true)
+        : new StageManager([biomeToStage(HORDE_BIOMES[this.biomeIndex])]);
 
     this.p1 = this.createActor(
       'p1',
@@ -289,6 +329,17 @@ export class PixelCombatEngine {
       false,
       config.p1Palette
     );
+
+    if (config.mode === 'horde') {
+      this.hordeStartXp = saveManager.getHordeXp(config.p1Id);
+      const info = getLevelInfo(this.hordeStartXp);
+      this.p1.maxHp = Math.round(this.p1.maxHp * info.hpMult);
+      this.p1.hp = this.p1.maxHp;
+      this.p1.trailHp = this.p1.maxHp;
+      this.p1DamageBonus = info.attackMult;
+      this.relics = saveManager.getSave().campaign.chests;
+      if (this.relics >= 2) this.p1CooldownBonus *= HORDE_RELICS.cooldownMult;
+    }
 
     if (this.isDuelMode()) {
       const resolvedP2Pal: PaletteId =
@@ -314,7 +365,8 @@ export class PixelCombatEngine {
     }
 
     this.setupStageHazards(this.getActiveTheme());
-    void spriteNormalizer.preloadAll();
+    this.cast = getBattleCast(config.mode, config.p1Id, config.p2Id, this.biomeIndex);
+    void spriteNormalizer.prepare(this.cast);
     this.emitSnapshot();
   }
 
@@ -373,6 +425,15 @@ export class PixelCombatEngine {
       allowedHordeSpecials: [...spec.allowedHordeSpecials],
       aiProfile: spec.aiProfile ?? (isBoss || spec.isBoss ? 'boss_multiphase' : 'rushdown'),
       bossPhase: 1,
+      aiGuardTimer: 0,
+      aiReadSwing: false,
+      aiCounter: false,
+      telegraphHeld: 0,
+      drawScale: 1,
+      tintFilter:
+        team === 'p2' && this.isWaveMode()
+          ? spec.moduleTints?.[MODULE_BY_THEME[this.getActiveTheme()]]
+          : undefined,
       x,
       y: 0,
       vx: 0,
@@ -389,6 +450,8 @@ export class PixelCombatEngine {
       stateTriggerFired: false,
       moveHoldTime: 0,
       comboStep: 0,
+      repeatedAttacks: 0,
+      throwEscapeTimer: 0,
       comboResetTimer: 0,
       hitstunChainCount: 0,
       hitstunChainResetTimer: 0,
@@ -405,8 +468,8 @@ export class PixelCombatEngine {
       parryCounterFrames: 0,
       blockCooldown: 0,
       consecutiveBlockTime: 0,
-      guardGauge: GUARD_MAX,
-      guardMax: GUARD_MAX,
+      guardGauge: spec.aiGuard && team === 'p2' ? spec.aiGuard.guardMax : GUARD_MAX,
+      guardMax: spec.aiGuard && team === 'p2' ? spec.aiGuard.guardMax : GUARD_MAX,
       guardCrushFrames: 0,
       guardRegenDelay: 0,
       throwStartupFrames: 0,
@@ -438,7 +501,7 @@ export class PixelCombatEngine {
     } else if (choice === 'swift_flow') {
       this.p1SpeedBonus += 0.15;
       this.p1CooldownBonus *= 0.8;
-      this.vfx.spawnDamageNumber(this.p1.x, -74, 'FLUXO UP!', '#FFBE33');
+      this.vfx.spawnDamageNumber(this.p1.x, -74, t('FLUXO UP!'), '#FFBE33');
     } else {
       this.p1.maxHp += 220;
       this.p1.hp = this.p1.maxHp;
@@ -460,7 +523,7 @@ export class PixelCombatEngine {
     this.p1.hp = this.p1.maxHp;
     this.p1.trailHp = this.p1.maxHp;
     this.trainingComboDamage = 0;
-    this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 72, 'CD ZERADO!', '#54FFE8');
+    this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 72, t('CD ZERADO!'), '#54FFE8');
     soundEngine.playUiConfirm();
     this.emitSnapshot();
   }
@@ -472,7 +535,7 @@ export class PixelCombatEngine {
       this.vfx.spawnDamageNumber(
         this.enemies[0].x,
         this.enemies[0].y - 72,
-        this.trainingDummyAttacking ? 'MODO PARRY!' : 'BONECO LIVRE',
+        this.trainingDummyAttacking ? t('MODO PARRY!') : t('BONECO LIVRE'),
         '#FFD966'
       );
     }
@@ -495,7 +558,11 @@ export class PixelCombatEngine {
       this.accumulatorMs += deltaMs;
 
       while (this.accumulatorMs >= FIXED_STEP_MS) {
-        this.fixedUpdate(FIXED_DT);
+        if (this.castWaitSec > 0 && !spriteNormalizer.isReady(this.cast)) {
+          this.castWaitSec -= FIXED_DT;
+        } else {
+          this.fixedUpdate(FIXED_DT);
+        }
         this.accumulatorMs -= FIXED_STEP_MS;
       }
 
@@ -583,6 +650,13 @@ export class PixelCombatEngine {
   ): void {
     if (this.paused) return;
     const target = player === 'p1' ? this.p1Input : this.p2Input;
+    if (player === 'p1' && action.startsWith('special')) {
+      const need = this.specialLockLevel(Number(action.slice(-1)) - 1);
+      if (need > 0) {
+        this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 94, t`LIBERA NO NÍVEL ${need}`, '#CFC6E6');
+        return;
+      }
+    }
     if (action === 'throw') {
       target.throwBtn = INPUT_BUFFER_SEC;
     } else {
@@ -641,6 +715,8 @@ export class PixelCombatEngine {
     actor.chargePulseTimer = 0;
     actor.chargeMaxNotified = false;
     actor.comboStep = 0;
+    actor.repeatedAttacks = 0;
+    actor.throwEscapeTimer = 0;
     actor.comboResetTimer = 0;
     actor.deathHoldTimer = 0.75;
     actor.statuses = [];
@@ -660,8 +736,8 @@ export class PixelCombatEngine {
     const isFinal = this.p1RoundWins === 1 && this.p2RoundWins === 1;
     this.fightBannerTitle = isFinal ? 'FINAL ROUND' : `ROUND ${roundNum}`;
     this.fightBannerSubtitle = isFinal
-      ? 'DECISIVO · QUEM VENCER LEVA!'
-      : `MELHOR DE 3 · PLACAR ${this.p1RoundWins} - ${this.p2RoundWins}`;
+      ? t('DECISIVO · QUEM VENCER LEVA!')
+      : t`MELHOR DE 3 · PLACAR ${this.p1RoundWins} - ${this.p2RoundWins}`;
 
     this.p1Combo = 0;
     this.p1ComboTimer = 0;
@@ -702,6 +778,7 @@ export class PixelCombatEngine {
     actor.frameIndex = 0;
     actor.frameTimer = 0;
     actor.stateTriggerFired = false;
+    actor.telegraphHeld = 0;
   }
 
   private applyStatus(
@@ -866,7 +943,7 @@ export class PixelCombatEngine {
           this.fightGoAnnounced = true;
           const isFinal = this.p1RoundWins === 1 && this.p2RoundWins === 1;
           this.fightBannerTitle = isFinal ? 'FINAL ROUND — FIGHT!' : `ROUND ${this.fightRoundNumber} — FIGHT!`;
-          this.fightBannerSubtitle = 'COMBATE LIBERADO!';
+          this.fightBannerSubtitle = t('COMBATE LIBERADO!');
           soundEngine.playAnnouncer('fight');
           this.emitSnapshot();
         }
@@ -895,7 +972,7 @@ export class PixelCombatEngine {
             const p1Champion = this.p1RoundWins >= 2;
             this.fightRoundPhase = 'match_over';
             this.fightBannerTitle = p1Champion ? 'VICTORY!' : 'DEFEAT';
-            this.fightBannerSubtitle = `PLACAR FINAL · ${this.p1RoundWins} - ${this.p2RoundWins}`;
+            this.fightBannerSubtitle = t`PLACAR FINAL · ${this.p1RoundWins} - ${this.p2RoundWins}`;
             const finalRank = computeComboRank(this.p1MaxCombo);
             const finalScore = this.p1Score + (p1Champion ? 2500 : 0);
             const rec = saveManager.recordMatchOutcome({
@@ -914,17 +991,17 @@ export class PixelCombatEngine {
             }
             soundEngine.playCharacterVoice(this.config.p1Id, p1Champion ? 'win' : 'lose');
             const unlockTag = rec.newlyUnlockedLote03
-              ? ' ★ LOTE 03 & PALETAS ASTRAIS DESBLOQUEADAS!'
+              ? t(' ★ LOTE 03 & PALETAS ASTRAIS DESBLOQUEADAS!')
               : rec.newlyUnlockedPalettes.length > 0
-                ? ' ★ PALETA ESTELAR DESBLOQUEADA!'
+                ? t(' ★ PALETA ESTELAR DESBLOQUEADA!')
                 : '';
             this.outcome = {
               victory: p1Champion,
-              headline: p1Champion ? 'VICTORY · CAMPEÃO!' : 'DERROTA · K.O.',
+              headline: p1Champion ? t('VICTORY · CAMPEÃO!') : t('DERROTA · K.O.'),
               detail:
                 (p1Champion
-                  ? `${CHARACTERS_DB[this.config.p1Id].name} VENCEU POR ${this.p1RoundWins}-${this.p2RoundWins} (${Math.round(this.matchSeconds)}s)`
-                  : `${CHARACTERS_DB[this.config.p2Id].name} VENCEU POR ${this.p2RoundWins}-${this.p1RoundWins}`) +
+                  ? t`${CHARACTERS_DB[this.config.p1Id].name} VENCEU POR ${this.p1RoundWins}-${this.p2RoundWins} (${Math.round(this.matchSeconds)}s)`
+                  : t`${CHARACTERS_DB[this.config.p2Id].name} VENCEU POR ${this.p2RoundWins}-${this.p1RoundWins}`) +
                 unlockTag,
               rank: finalRank,
               score: finalScore,
@@ -964,6 +1041,20 @@ export class PixelCombatEngine {
     }
 
     this.matchSeconds += dt;
+    if (this.config.mode === 'horde') {
+      this.hurtFlashTimer =
+        this.p1.hp < this.lastP1Hp
+          ? HORDE_RULES.hurtFlashSec
+          : Math.max(0, this.hurtFlashTimer - rawDt);
+      this.lastP1Hp = this.p1.hp;
+      if (!this.comboGoalShown && this.p1MaxCombo >= HORDE_BIOMES[this.biomeIndex].stars.minCombo) {
+        // Recompensa na hora: avisa a meta batida no meio da luta
+        this.comboGoalShown = true;
+        this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 96, t('META DE COMBO'), '#F3D68F');
+        this.vfx.spawnBurst(this.p1.x, this.p1.y - 40, '#FFD966', '#FFFFFF', this.lowFxMode ? 6 : 16);
+        soundEngine.playLootPickup('star');
+      }
+    }
     if (this.p1ComboTimer > 0) {
       this.p1ComboTimer -= dt;
       if (this.p1ComboTimer <= 0) {
@@ -1109,11 +1200,11 @@ export class PixelCombatEngine {
         } else if (drop.kind === 'rage') {
           this.p1.energy = Math.min(this.p1.maxEnergy, this.p1.energy + drop.value);
           this.applyStatus(this.p1, 'superArmor', 2.4);
-          this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, 'FÚRIA!', '#FF5A1F');
+          this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, t('FÚRIA!'), '#FF5A1F');
         } else {
           this.p1.guardGauge = this.p1.guardMax;
           this.applyStatus(this.p1, 'superArmor', 3.0);
-          this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, 'ESCUDO!', '#54FFE8');
+          this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, t('ESCUDO!'), '#54FFE8');
         }
         this.p1Score += 150;
         soundEngine.playLootPickup(drop.kind);
@@ -1163,14 +1254,14 @@ export class PixelCombatEngine {
     soundEngine.playCrystalBreak(this.getSpatialPan(crystal.x));
     if (crystal.reward === 'heal') {
       this.vfx.spawnLootDrop(crystal.x, 'health_heart');
-      this.vfx.spawnDamageNumber(crystal.x, -42, 'CRISTAL CURA!', '#FF4E78');
+      this.vfx.spawnDamageNumber(crystal.x, -42, t('CRISTAL CURA!'), '#FF4E78');
     } else {
       this.p1.dashCooldown *= 0.4;
       for (let i = 0; i < 3; i++) {
         this.p1.specialCooldowns[i] *= 0.5;
       }
       this.p1.energy = Math.min(this.p1.maxEnergy, this.p1.energy + 35);
-      this.vfx.spawnDamageNumber(crystal.x, -42, '-50% RECARGA!', '#54FFE8');
+      this.vfx.spawnDamageNumber(crystal.x, -42, t('-50% RECARGA!'), '#54FFE8');
     }
   }
 
@@ -1202,6 +1293,14 @@ export class PixelCombatEngine {
       (target.state.startsWith('special') && Math.abs(target.x - actor.x) < 175);
 
     evaluateModularAI({
+      // Aliado invocado luta sempre no mesmo nível, seja qual for a dificuldade
+      skill: AI_SKILLS[actor.team === 'p1' ? 'hard' : this.config.difficulty],
+      isRival: actor.isBoss || !this.isWaveMode(),
+      onStartBlock: (a, perfect) => {
+        a.isBlocking = true;
+        a.parryWindowFrames = perfect ? PARRY_WINDOW_FRAMES : 0;
+        this.setActorState(a, 'block');
+      },
       actor,
       target,
       dt,
@@ -1222,8 +1321,20 @@ export class PixelCombatEngine {
         this.vfx.spawnBurst(boss.x, boss.y - 36, '#FF3D00', '#FFD166', 24);
         this.bossIntroTimer = 1.1;
         this.bossIntroTitle =
-          newPhase === 2 ? '⚠ FASE 2 · FÚRIA VULCÂNICA!' : '⚠ FASE 3 · COLAPSO OBSIDIANA!';
+          newPhase === 2 ? t('⚠ FÚRIA DO CHEFE!') : t('⚠ ÚLTIMO FÔLEGO!');
         soundEngine.playBossPhase();
+        if (this.config.mode === 'horde' && this.biomeIndex === HORDE_BIOMES.length - 1) {
+          this.bossIntroTitle = ''; // cairia atrás do HUD
+          // Fôlego para quem luta: cada fase nova solta um coração
+          this.vfx.spawnLootDrop(boss.x, 'health_heart');
+          this.vfx.spawnDamageNumber(
+            boss.x,
+            boss.y - 112,
+            newPhase === 2 ? t('O CEIFADOR CHAMA A HORDA') : t('FÚRIA DA FOICE'),
+            newPhase === 2 ? '#C99BFF' : '#FF6B86'
+          );
+          this.stageManager.callReinforcements(HORDE_BOSS.reinforcements[newPhase]);
+        }
       },
     });
   }
@@ -1242,6 +1353,7 @@ export class PixelCombatEngine {
     ) {
       return;
     }
+    actor.repeatedAttacks = 0;
 
     actor.isBlocking = false;
     actor.chargeTime = 0;
@@ -1282,7 +1394,8 @@ export class PixelCombatEngine {
     }
 
     // 1. THROW TECH (ambos pressionaram Agarrão na janela de 7 frames!)
-    if (grabbed.throwTechWindowFrames > 0 || grabbed.throwStartupFrames > 0) {
+    const escapes = grabbed.throwEscapeTimer > 0 && !grabbed.isBlocking;
+    if (escapes || grabbed.throwTechWindowFrames > 0 || grabbed.throwStartupFrames > 0) {
       attacker.throwTechWindowFrames = 0;
       attacker.throwStartupFrames = 0;
       grabbed.throwTechWindowFrames = 0;
@@ -1310,11 +1423,17 @@ export class PixelCombatEngine {
     }
 
     // 2. AGARRÃO CONECTADO! Ignora e quebra a Defesa Ativa + dano fixo moderado + Knockdown!
+    const armorGrabbed = grabbed.isBlocking && Boolean(CHARACTERS_DB[grabbed.characterId].aiGuard);
     grabbed.isBlocking = false;
     grabbed.parryWindowFrames = 0;
     grabbed.consecutiveBlockTime = 0;
+    if (this.isCpuRival(grabbed)) {
+      grabbed.throwEscapeTimer = HIT_WEIGHT[this.config.difficulty].throwEscapeSec;
+    }
 
-    const throwDmg = this.isDuelMode() ? 95 : Math.round(115 * this.p1DamageBonus);
+    const throwDmg = this.isDuelMode()
+      ? 95
+      : Math.round(115 * this.p1DamageBonus * (armorGrabbed ? 1.35 : 1));
     const dir = attacker.facing;
     grabbed.hp = grabbed.isTrainingDummy
       ? Math.max(1, grabbed.hp - throwDmg)
@@ -1331,8 +1450,8 @@ export class PixelCombatEngine {
     grabbed.chargeMaxNotified = false;
     grabbed.vx = dir * 185;
     grabbed.vy = -148;
-    grabbed.hitstunFrames = 18;
-    grabbed.airTechReady = true;
+    grabbed.hitstunFrames = armorGrabbed ? GUARD_CRUSH_STUN_FRAMES : 18;
+    grabbed.airTechReady = !armorGrabbed;
     this.setActorState(grabbed, 'hit', true);
 
     attacker.energy = Math.min(attacker.maxEnergy, attacker.energy + 16);
@@ -1353,7 +1472,7 @@ export class PixelCombatEngine {
     this.vfx.spawnHitspark(grabbed.x, grabbed.y - 32, dir, '#FF3864', '#FFD966', true, 'heavy');
     this.vfx.spawnDirectionalSparks(grabbed.x, grabbed.y - 32, dir, '#FF3864', '#FFD966', 12);
     this.vfx.spawnGroundDecal(grabbed.x, 'crack', 22, '#FF3864');
-    this.vfx.spawnDamageNumber(grabbed.x, grabbed.y - 68, `AGARRÃO! -${throwDmg}`, '#FF70C2');
+    this.vfx.spawnDamageNumber(grabbed.x, grabbed.y - 68, t`AGARRÃO! -${throwDmg}`, '#FF70C2');
     soundEngine.playHit('lava', true, Math.max(2, this.p1Combo), true, this.getSpatialPan(grabbed.x));
     inputManager.rumble('heavy', attacker.team === 'p2' ? 1 : 0);
 
@@ -1392,6 +1511,7 @@ export class PixelCombatEngine {
     const targets = actor.team === 'p1' ? this.enemies : [this.p1, ...this.allies];
     for (const t of targets) {
       if (t.state === 'death' || Math.abs(t.y) > 20) continue;
+      if (t.throwEscapeTimer > 0 && !t.isBlocking) continue;
       const dx = (t.x - actor.x) * actor.facing;
       if (dx >= -10 && dx <= THROW_RANGE) return true;
     }
@@ -1545,7 +1665,7 @@ export class PixelCombatEngine {
             '#54FFE8',
             this.lowFxMode ? 5 : 10
           );
-          this.vfx.spawnDamageNumber(actor.x, actor.y - 72, 'CARGA MÁX!', '#FFD966');
+          this.vfx.spawnDamageNumber(actor.x, actor.y - 72, t('CARGA MÁX!'), '#FFD966');
         } else if (actor.chargePulseTimer >= 0.17 && actor.chargeTime < CHARGE_MAX_SEC) {
           actor.chargePulseTimer = 0;
           soundEngine.playChargePulse(ratio, false, this.getSpatialPan(actor.x));
@@ -1620,6 +1740,7 @@ export class PixelCombatEngine {
   }
 
   private startDash(actor: FighterActor, dir: 1 | -1): void {
+    actor.repeatedAttacks = 0;
     const spec = CHARACTERS_DB[actor.characterId];
     const cdMult = actor.team === 'p1' ? this.p1CooldownBonus : 1.0;
     actor.chargeTime = 0;
@@ -1652,9 +1773,12 @@ export class PixelCombatEngine {
     if (meleeThreat || projThreat) {
       actor.energy = Math.min(actor.maxEnergy, actor.energy + 22);
       actor.invulnFrames += 8;
-      this.slowMoTimer = Math.max(this.slowMoTimer, 0.14);
+      // A câmera lenta premia só quem joga; a CPU esquivando não freia a luta
+      if (actor.team === 'p1' || this.config.opponentType === 'p2') {
+        this.slowMoTimer = Math.max(this.slowMoTimer, 0.14);
+      }
       this.vfx.spawnBurst(Math.round(actor.x), Math.round(actor.y - 32), '#54FFE8', '#FFFFFF', 10);
-      this.vfx.spawnDamageNumber(actor.x, actor.y - 72, 'ESQUIVA PERFEITA!', '#54FFE8');
+      this.vfx.spawnDamageNumber(actor.x, actor.y - 72, t('ESQUIVA PERFEITA!'), '#54FFE8');
       soundEngine.playPerfectDodge(pan);
     } else {
       soundEngine.playDash(pan);
@@ -1668,11 +1792,12 @@ export class PixelCombatEngine {
     const spec = CHARACTERS_DB[actor.characterId];
     actor.chargeReleaseLevel = 0;
     actor.isBlocking = false;
+    actor.repeatedAttacks = actor.comboResetTimer > 0 ? actor.repeatedAttacks + 1 : 1;
     actor.comboStep = actor.comboResetTimer > 0 ? (actor.comboStep + 1) % 3 : 0;
     const isFinisher = actor.comboStep === 2;
-    actor.comboResetTimer = 0.62;
+    actor.comboResetTimer = 0.72;
     actor.attackCooldown =
-      (actor.characterId === 'neon_crab' ? 0.19 : 0.27) + (isFinisher ? 0.08 : 0);
+      (actor.characterId === 'neon_crab' ? 0.19 : 0.27) + (isFinisher ? (this.isCpu(actor) ? 0.08 : FINISHER_RECOVERY_SEC) : 0);
     actor.vx = actor.facing * (isFinisher ? 92 : 52);
     if (actor === this.p1) {
       this.p1Lunging = false;
@@ -1724,6 +1849,7 @@ export class PixelCombatEngine {
     actor.chargeReleaseLevel = maxLevel ? 2 : 1;
     actor.isBlocking = false;
     actor.comboStep = 2;
+    actor.repeatedAttacks = 0;
     actor.comboResetTimer = 0.72;
     actor.attackCooldown = maxLevel ? 0.38 : 0.3;
     actor.superArmorFrames = maxLevel ? 18 : 10;
@@ -1732,9 +1858,9 @@ export class PixelCombatEngine {
     this.pushAfterimage(actor);
     if (maxLevel) {
       this.zoomPunch = Math.max(this.zoomPunch, 0.036);
-      this.vfx.spawnDamageNumber(actor.x, actor.y - 74, 'SOCÃO MÁXIMO!', '#FFD966');
+      this.vfx.spawnDamageNumber(actor.x, actor.y - 74, t('SOCÃO MÁXIMO!'), '#FFD966');
     } else {
-      this.vfx.spawnDamageNumber(actor.x, actor.y - 70, 'GOLPE PESADO!', '#FFAE00');
+      this.vfx.spawnDamageNumber(actor.x, actor.y - 70, t('GOLPE PESADO!'), '#FFAE00');
     }
     this.vfx.spawnChargedShockwave(
       actor,
@@ -1748,8 +1874,54 @@ export class PixelCombatEngine {
     }
   }
 
+  private isCpu(actor: FighterActor): boolean {
+    return actor.team === 'p2' && !(this.config.mode === 'fight' && this.config.opponentType === 'p2');
+  }
+
+  /** Lutador da CPU, chefe ou desafiante; não vale para inimigo comum nem boneco de treino. */
+  private isCpuRival(actor: FighterActor): boolean {
+    return this.isCpu(actor) && !actor.isTrainingDummy && (actor.isBoss || !this.isWaveMode());
+  }
+
+  /** O rival apanhou demais: se solta, empurra quem está batendo e parte para o revide. */
+  private breakFree(rival: FighterActor, attacker: FighterActor | null): void {
+    rival.hitstunChainCount = 0;
+    rival.hitstunFrames = 0;
+    rival.invulnFrames = 16;
+    rival.superArmorFrames = 34;
+    rival.aiCounter = true;
+    rival.aiDecisionTimer = 0.04;
+    this.setActorState(rival, 'idle', true);
+    this.vfx.spawnBurst(rival.x, rival.y - 34, '#FF6B86', '#FFFFFF', 14);
+    this.vfx.spawnDamageNumber(rival.x, rival.y - 76, t('REAÇÃO!'), '#FF6B86');
+    this.triggerScreenShake(6, 3);
+    if (!attacker || attacker.y < -8 || attacker.invulnFrames > 0 || Math.abs(attacker.x - rival.x) > 96) return;
+    attacker.vx = (attacker.x >= rival.x ? 1 : -1) * 190;
+    attacker.hitstunFrames = 15;
+    attacker.isBlocking = false;
+    attacker.chargeTime = 0;
+    attacker.attackCooldown = Math.max(attacker.attackCooldown, 0.2);
+    this.setActorState(attacker, 'hit', true);
+  }
+
+  /** Só o Ceifador do bioma 07 bate mais forte a cada fase. */
+  private finalBossDamage(actor: FighterActor): number {
+    return this.config.mode === 'horde' && actor.isBoss && this.biomeIndex === HORDE_BIOMES.length - 1
+      ? HORDE_BOSS.damageMult[actor.bossPhase]
+      : 1;
+  }
+
+  /** Horda: nível que libera o especial, ou 0 se o lutador já pode usar. */
+  private specialLockLevel(idx: number): number {
+    if (this.config.mode !== 'horde') return 0;
+    const need = HORDE_LEVELS.specialLevels[idx];
+    return getLevelInfo(this.hordeStartXp).level >= need ? 0 : need;
+  }
+
   private tryStartSpecial(actor: FighterActor, idx: 0 | 1 | 2): boolean {
+    if (actor.team === 'p1' && this.specialLockLevel(idx) > 0) return false;
     if (actor.specialCooldowns[idx] > 0) return false;
+    actor.repeatedAttacks = 0;
     const spec = CHARACTERS_DB[actor.characterId];
     const move = spec.specials[idx];
     if (this.config.mode === 'horde' && actor.team === 'p2' && !actor.isBoss) {
@@ -1892,7 +2064,7 @@ export class PixelCombatEngine {
         summon.hp = 220;
         this.allies.push(summon);
         this.vfx.spawnBurst(sx, -24, tintForPalette(move.primaryColor, actor.palette), '#FFFFFF', 12);
-        this.vfx.spawnDamageNumber(sx, -56, 'INVOCAÇÃO!', '#FF9AE2');
+        this.vfx.spawnDamageNumber(sx, -56, t('INVOCAÇÃO!'), '#FF9AE2');
       } else if (mod.kind === 'screen_smoke') {
         const smokeColor = tintForPalette(mod.color, actor.palette);
         this.screenSmokeTimer = mod.duration;
@@ -2046,6 +2218,9 @@ export class PixelCombatEngine {
   }
 
   private updateActorAnimationOnly(actor: FighterActor, dt: number): void {
+    // Fora da luta (K.O., resultado) ninguém mais apaga o clarão: sem isto o derrotado fica branco
+    if (actor.hitFlashFrames > 0) actor.hitFlashFrames -= 1;
+    if (actor.impactFrames && actor.impactFrames > 0) actor.impactFrames -= 1;
     const sprites = spriteNormalizer.getCharacter(actor.characterId);
     if (!sprites) return;
     const sheet = sprites.sheets[actor.state];
@@ -2106,6 +2281,7 @@ export class PixelCombatEngine {
     if (actor.state === 'death' && actor.y >= 0) actor.vx *= 0.86;
     if (actor.impactFrames && actor.impactFrames > 0) actor.impactFrames -= 1;
     actor.attackCooldown = Math.max(0, actor.attackCooldown - dt);
+    actor.throwEscapeTimer = Math.max(0, actor.throwEscapeTimer - dt);
     actor.dashCooldown = Math.max(0, actor.dashCooldown - dt);
     actor.blockCooldown = Math.max(0, actor.blockCooldown - dt);
     actor.throwCooldown = Math.max(0, actor.throwCooldown - dt);
@@ -2251,7 +2427,11 @@ export class PixelCombatEngine {
       }
 
       const hitWall = Math.abs(actor.x + actor.facing * 26) >= ARENA_HALF_WIDTH;
-      if (rush.remaining <= 0 || hitWall || actor.state === 'hit') {
+      const rushEnded = rush.remaining <= 0 || hitWall || actor.state === 'hit';
+      if (rushEnded && rush.finalExplosionRadius <= 0) {
+        actor.activeDashRush = null;
+        actor.vx *= 0.28;
+      } else if (rushEnded) {
         const boomX = Math.max(
           -ARENA_HALF_WIDTH + 30,
           Math.min(ARENA_HALF_WIDTH - 30, Math.round(actor.x + actor.facing * 36))
@@ -2328,7 +2508,22 @@ export class PixelCombatEngine {
       CHARACTERS_DB[actor.characterId].sheets[actor.state].triggerFrame ??
       2;
 
-    actor.frameTimer += dt;
+    // AVISO DO GOLPE: inimigo segura o quadro de preparação para dar tempo de Parry / Dash / Agarrão
+    const telegraph =
+      actor.team === 'p2' && this.isWaveMode()
+        ? CHARACTERS_DB[actor.characterId].sheets[actor.state].telegraph
+        : undefined;
+    if (
+      telegraph &&
+      actor.frameIndex === telegraph.frameIndex &&
+      actor.telegraphHeld < telegraph.holdMs / 1000
+    ) {
+      actor.telegraphHeld += dt;
+      actor.frameTimer = 0;
+      actor.vx *= 0.8;
+    } else {
+      actor.frameTimer += dt;
+    }
     const stepSec = 1 / Math.max(1, fps);
     while (actor.frameTimer >= stepSec) {
       actor.frameTimer -= stepSec;
@@ -2366,7 +2561,9 @@ export class PixelCombatEngine {
         const dmgMult =
           actor.team === 'p1'
             ? this.p1DamageBonus * (isOd ? 1.28 : 1.0)
-            : DIFFICULTY_TUNING[this.config.difficulty].enemyDmgMult;
+            : this.isCpu(actor)
+              ? DIFFICULTY_TUNING[this.config.difficulty].enemyDmgMult * this.finalBossDamage(actor)
+              : 1;
         this.executeSkillModules(actor, move, Math.round(move.damage * dmgMult));
         this.triggerScreenShake(idx === 2 ? 10 : 6, idx === 2 ? 4 : 2);
       }
@@ -2382,7 +2579,9 @@ export class PixelCombatEngine {
         (pl) => Math.abs(actor.y - pl.y) <= 2 && Math.abs(actor.x - pl.x) <= pl.width * 0.5 + 14
       );
 
-    if (actor.y < 0 || actor.vy < 0 || (!standingOnPlatform && actor.y < 0)) {
+    if (CHARACTERS_DB[actor.characterId].isFlying) {
+      this.updateFlight(actor, dt);
+    } else if (actor.y < 0 || actor.vy < 0 || (!standingOnPlatform && actor.y < 0)) {
       if (!standingOnPlatform || actor.vy < 0) {
         actor.vy += GRAVITY * dt;
         actor.y += actor.vy * dt;
@@ -2424,6 +2623,31 @@ export class PixelCombatEngine {
     actor.x = Math.max(-ARENA_HALF_WIDTH, Math.min(ARENA_HALF_WIDTH, actor.x));
   }
 
+  /** Voo: paira acima do soco, mergulha durante o golpe e fica baixo (punível) ao recuperar ou apanhar. */
+  private updateFlight(actor: FighterActor, dt: number): void {
+    actor.vy = 0;
+    actor.airTechReady = false;
+    if (actor.state === 'death') {
+      actor.vx *= 0.92;
+      return;
+    }
+    let targetY = FLY_HEIGHT + Math.sin(this.matchSeconds * 3.4 + actor.x * 0.01) * 5;
+    let rate = 3.2;
+    if (actor.state === 'attack' && actor.frameIndex >= 3) {
+      if (actor.frameIndex <= 4) {
+        actor.vx = actor.facing * 330;
+        rate = 16;
+      } else {
+        actor.vx *= 0.86;
+      }
+      if (actor.frameIndex <= 6) targetY = -12;
+    } else if (actor.state === 'hit') {
+      targetY = -30;
+      rate = 5;
+    }
+    actor.y = Math.min(0, actor.y + (targetY - actor.y) * Math.min(1, rate * dt));
+  }
+
   private executeMeleeAttack(attacker: FighterActor): void {
     const spec = CHARACTERS_DB[attacker.characterId];
     const targets = attacker.team === 'p1' ? this.enemies : [this.p1, ...this.allies];
@@ -2445,8 +2669,12 @@ export class PixelCombatEngine {
       attacker.team === 'p1'
         ? this.p1DamageBonus
         : this.isWaveMode()
-          ? DIFFICULTY_TUNING[this.config.difficulty].enemyDmgMult
-          : 1.0;
+          ? DIFFICULTY_TUNING[this.config.difficulty].enemyDmgMult * this.finalBossDamage(attacker)
+          : this.isCpuRival(attacker)
+            ? HIT_WEIGHT[this.config.difficulty].duelDamage
+            : 1.0;
+    const { repeatScale } = HIT_WEIGHT[this.config.difficulty];
+    const repeats = attacker.team === 'p1' ? Math.floor((attacker.repeatedAttacks - 1) / 3) : 0;
     const rawDamage = Math.round(spec.attackDamage * comboMult * dmgBonus);
     const reach =
       spec.attackRange +
@@ -2464,10 +2692,16 @@ export class PixelCombatEngine {
       const dx = (target.x - attacker.x) * attacker.facing;
       const dy = Math.abs(target.y - attacker.y);
       if (dx >= -16 && dx <= reach + hurtBonus(target) && dy <= 58) {
+        const tired = repeats > 0 && this.isCpuRival(target);
+        if (tired && isFinisher) {
+          this.vfx.spawnDamageNumber(attacker.x, attacker.y - 92, t('VARIE O GOLPE'), '#CFC6E6');
+        }
         this.applyDamageImpact(
           attacker,
           target,
-          rawDamage,
+          tired
+            ? Math.round(rawDamage * repeatScale[Math.min(repeats, repeatScale.length - 1)])
+            : rawDamage,
           spec.attackKnockback *
             (chargeLvl === 2 ? 1.85 : chargeLvl === 1 ? 1.5 : isFinisher ? 1.45 : 1.0) *
             attacker.facing,
@@ -2525,7 +2759,7 @@ export class PixelCombatEngine {
       }
       if (attacker && attacker.state !== 'death') {
         this.applyStatus(attacker, 'stun', 0.65);
-        this.vfx.spawnDamageNumber(attacker.x, attacker.y - 64, 'ABERTO!', '#FFD966');
+        this.vfx.spawnDamageNumber(attacker.x, attacker.y - 64, t('ABERTO!'), '#FFD966');
       }
       return;
     }
@@ -2542,6 +2776,19 @@ export class PixelCombatEngine {
       moveClass,
     });
 
+    let guardShattered = false;
+
+    // Escudeiro só defende de frente: golpe pelas costas entra limpo
+    if (
+      target.isBlocking &&
+      attacker &&
+      CHARACTERS_DB[target.characterId].aiGuard &&
+      (attacker.x - target.x) * target.facing < 0
+    ) {
+      target.isBlocking = false;
+      this.vfx.spawnDamageNumber(target.x, target.y - 72, t('PELAS COSTAS!'), '#FFD966');
+    }
+
     // 2. BLOQUEIO COMUM + BARRA DE GUARDA & GUARD CRUSH (45 frames de atordoamento ao zerar!)
     if (target.isBlocking && !armorBreak) {
       const chip = Math.max(4, Math.round(resolved.damage * 0.25));
@@ -2557,7 +2804,13 @@ export class PixelCombatEngine {
         target.hitstunFrames = GUARD_CRUSH_STUN_FRAMES;
         target.hitFlashFrames = 2;
         target.vx = resolved.knockbackX * 0.52;
-        this.setActorState(target, 'hit', true);
+        if (CHARACTERS_DB[target.characterId].aiGuard) {
+          // Quadros 2-3 da ficha `block` = guarda quebrada
+          this.setActorState(target, 'block', true);
+          target.frameIndex = 2;
+        } else {
+          this.setActorState(target, 'hit', true);
+        }
         this.hitstopFrames = 6;
         this.triggerScreenShake(8, 4);
         const crashDir: 1 | -1 = attacker ? attacker.facing : 1;
@@ -2586,7 +2839,7 @@ export class PixelCombatEngine {
       target.vx = resolved.knockbackX * 0.28;
       this.hitstopFrames = 2;
       this.vfx.spawnBurst(target.x, target.y - 32, '#8CE7FF', '#FFFFFF', 6);
-      this.vfx.spawnDamageNumber(target.x, target.y - 62, `DEF -${chip}`, '#8CE7FF');
+      this.vfx.spawnDamageNumber(target.x, target.y - 62, t`DEF -${chip}`, '#8CE7FF');
       soundEngine.playBlock(this.getSpatialPan(target.x));
       if (target.hp <= 0 && !target.isTrainingDummy) {
         this.handleActorDeath(target, resolved.knockbackX * 0.5);
@@ -2594,10 +2847,15 @@ export class PixelCombatEngine {
       return;
     } else if (target.isBlocking && armorBreak) {
       target.isBlocking = false;
-      target.guardGauge = Math.max(0, target.guardGauge - 32);
+      if (CHARACTERS_DB[target.characterId].aiGuard) {
+        // GOLPE PESADO estilhaça a guarda do inimigo blindado: atordoa e o próprio golpe entra mais forte
+        guardShattered = true;
+        resolved.damage = Math.round(resolved.damage * 1.35);
+      }
+      target.guardGauge = guardShattered ? 0 : Math.max(0, target.guardGauge - 32);
       target.guardRegenDelay = 1.65;
       this.vfx.spawnDirectionalSparks(target.x, target.y - 34, attacker ? attacker.facing : 1, '#FF3864', '#FFD966', 10);
-      this.vfx.spawnDamageNumber(target.x, target.y - 72, 'QUEBRA!', '#FF3864');
+      this.vfx.spawnDamageNumber(target.x, target.y - 72, t('QUEBRA!'), '#FF3864');
       inputManager.rumble('guardBreak', target.team === 'p2' ? 1 : 0);
     }
 
@@ -2628,7 +2886,14 @@ export class PixelCombatEngine {
       attacker.trailHp = Math.max(attacker.trailHp, attacker.hp);
     }
 
-    if (resolved.triggeredBurstEscape && !target.isTrainingDummy) {
+    const broke =
+      target.hp > 0 &&
+      this.isCpuRival(target) &&
+      target.guardCrushFrames <= 0 &&
+      target.hitstunChainCount >= HIT_WEIGHT[this.config.difficulty].breakAfter;
+    if (broke) {
+      this.breakFree(target, moveClass === 'attack' ? attacker : null);
+    } else if (resolved.triggeredBurstEscape && !target.isTrainingDummy) {
       target.invulnFrames = FIGHT_BALANCE_RULES.burstEscapeInvulnFrames;
       target.hitstunChainCount = 0;
       this.vfx.spawnDamageNumber(target.x, target.y - 68, 'BREAK!', '#00FFE5');
@@ -2662,6 +2927,10 @@ export class PixelCombatEngine {
     const fromSummon = attacker?.summonLife !== undefined;
     if (!fromSummon) {
       let stop = isUltimate ? 9 : isFinisher ? 7 : moveClass !== 'attack' ? 5 : target.team === 'p1' ? 3 : 4;
+      // Inimigos pesados congelam um pouco mais
+      if (target.team === 'p2') {
+        stop = Math.max(stop, Math.round((CHARACTERS_DB[target.characterId].hitstopMs ?? 0) * 0.06));
+      }
       if (moveClass !== 'attack' && this.hitstopGapFrames > 0) stop = Math.min(stop, 2);
       this.applyHitstop(stop);
       this.triggerScreenShake(
@@ -2727,8 +2996,10 @@ export class PixelCombatEngine {
 
     if (target.hp <= 0 && !target.isTrainingDummy) {
       this.handleActorDeath(target, resolved.knockbackX * 0.78);
+    } else if (broke) {
+      // já se soltou em breakFree
     } else if (target.superArmorFrames > 0 || this.hasStatus(target, 'superArmor')) {
-      this.vfx.spawnDamageNumber(target.x, target.y - 72, 'ARMADURA!', '#FFD966');
+      this.vfx.spawnDamageNumber(target.x, target.y - 72, t('ARMADURA!'), '#FFD966');
     } else if (resolved.hitstunFrames > 0) {
       target.chargeTime = 0;
       target.chargeMaxNotified = false;
@@ -2744,11 +3015,37 @@ export class PixelCombatEngine {
       }
       if (mob) target.airTechReady = false;
       target.hitstunFrames = mob ? Math.max(resolved.hitstunFrames, launch ? 34 : 22) : resolved.hitstunFrames;
-      this.setActorState(target, 'hit', true);
+      if (guardShattered) {
+        target.guardCrushFrames = GUARD_CRUSH_STUN_FRAMES;
+        target.hitstunFrames = GUARD_CRUSH_STUN_FRAMES;
+        this.setActorState(target, 'block', true);
+        target.frameIndex = 2;
+        soundEngine.playGuardCrush(this.getSpatialPan(target.x));
+        if (attacker?.team === 'p1') saveManager.recordGuardCrush();
+      } else {
+        this.setActorState(target, 'hit', true);
+      }
     }
   }
 
   private handleActorDeath(target: FighterActor, kbX: number): void {
+    // 3ª relíquia: uma volta por fase
+    if (target === this.p1 && this.relics >= 3 && !this.reviveUsed) {
+      this.reviveUsed = true;
+      target.hp = Math.round(target.maxHp * HORDE_RELICS.reviveHp);
+      target.trailHp = target.hp;
+      target.hitstunFrames = 0;
+      target.guardCrushFrames = 0;
+      target.isBlocking = false;
+      target.vx = 0;
+      target.invulnFrames = Math.round(HORDE_RELICS.reviveInvulnSec * 60);
+      this.setActorState(target, 'idle', true);
+      this.vfx.spawnBurst(target.x, target.y - 34, '#54E6FF', '#FFFFFF', 26);
+      this.vfx.spawnDamageNumber(target.x, target.y - 84, t('CHAMA DO CEIFADOR'), '#54E6FF');
+      this.triggerScreenShake(10, 4);
+      soundEngine.playBossPhase();
+      return;
+    }
     target.chargeTime = 0;
     target.chargeMaxNotified = false;
     target.isBlocking = false;
@@ -2781,6 +3078,9 @@ export class PixelCombatEngine {
 
     if (this.isWaveMode() && target.team === 'p2') {
       this.stageManager.kills += 1;
+      this.hordeKillXp += target.isBoss
+        ? HORDE_LEVELS.xpBoss
+        : (HORDE_LEVELS.xpPerKill[target.characterId] ?? HORDE_LEVELS.xpDefaultKill);
       this.p1Score += target.isBoss ? 2500 : 350;
       const roll = Math.random();
       if (target.isBoss) {
@@ -2797,6 +3097,15 @@ export class PixelCombatEngine {
         this.vfx.spawnLootDrop(target.x, 'rage');
       } else if (roll < 0.86) {
         this.vfx.spawnLootDrop(target.x, 'shield');
+      }
+      // Sem o chefe, a horda que ele chamou cai junto
+      if (target.isBoss && this.config.mode === 'horde') {
+        this.stageManager.clearQueue();
+        for (const mob of this.enemies) {
+          if (mob.state === 'death') continue;
+          mob.hp = 0;
+          this.handleActorDeath(mob, 0);
+        }
       }
     }
   }
@@ -2820,7 +3129,13 @@ export class PixelCombatEngine {
 
   /** Inimigo comum da Horda: aceita combo longo e é arremessado no finalizador. */
   private isHordeMob(actor: FighterActor): boolean {
-    return this.isWaveMode() && actor.team === 'p2' && !actor.isBoss;
+    return (
+      this.isWaveMode() &&
+      actor.team === 'p2' &&
+      !actor.isBoss &&
+      actor.characterId !== 'bruto' &&
+      actor.characterId !== 'guarda_lamina'
+    );
   }
 
   private pushAfterimage(actor: FighterActor, colorOverride?: string): void {
@@ -2861,6 +3176,24 @@ export class PixelCombatEngine {
         facing,
         nextSpawn.isBoss
       );
+      if (!nextSpawn.isBoss) {
+        mob.maxHp = Math.round(
+          mob.maxHp * (this.stageManager.currentStage.enemyHpMult ?? 1) * (nextSpawn.elite ? 1.5 : 1)
+        );
+        mob.hp = mob.maxHp;
+        mob.trailHp = mob.maxHp;
+        if (nextSpawn.elite) mob.drawScale = 1.2;
+      } else if (this.config.mode === 'horde' && this.biomeIndex === HORDE_BIOMES.length - 1) {
+        // Chefe final da Horda: luta em 3 fases
+        mob.aiProfile = 'boss_multiphase';
+        mob.maxHp = Math.round(mob.maxHp * HORDE_BOSS.hpMult);
+        mob.hp = mob.maxHp;
+        mob.trailHp = mob.maxHp;
+      } else if (this.config.mode === 'horde') {
+        mob.maxHp = Math.round(mob.maxHp * HORDE_CHALLENGE.hpMult);
+        mob.hp = mob.maxHp;
+        mob.trailHp = mob.maxHp;
+      }
       this.enemies.push(mob);
       this.vfx.spawnBurst(
         spawnX,
@@ -2871,16 +3204,22 @@ export class PixelCombatEngine {
       );
       if (nextSpawn.isBoss) {
         this.bossIntroTimer = 1.45;
-        this.bossIntroTitle = `⚠ CHEFE · ${CHARACTERS_DB[nextSpawn.characterId].name}`;
+        this.bossIntroTitle = t`⚠ CHEFE · ${CHARACTERS_DB[nextSpawn.characterId].name}`;
+        if (this.config.mode === 'horde') {
+          this.bossIntroTitle = ''; // o HUD já anuncia o desafio
+          soundEngine.playCharacterVoice(nextSpawn.characterId, 'intro');
+        }
         this.triggerScreenShake(8, 3);
         soundEngine.playBossIntro();
       }
     }
 
-    const prog = this.stageManager.checkWaveProgression(alive);
+    // Conta quem acabou de entrar: sem isso, chefe sozinho na onda era dado como vencido no mesmo quadro
+    const prog = this.stageManager.checkWaveProgression(alive + (nextSpawn ? 1 : 0));
     if (prog.advanced) {
       if (prog.healRatio > 0 && this.p1.hp > 0) {
-        const heal = Math.round(this.p1.maxHp * prog.healRatio);
+        const extra = this.relics >= 1 ? HORDE_RELICS.extraWaveHeal : 0;
+        const heal = Math.round(this.p1.maxHp * (prog.healRatio + extra));
         this.p1.hp = Math.min(this.p1.maxHp, this.p1.hp + heal);
         this.vfx.spawnDamageNumber(this.p1.x, -66, `+${heal}`, '#FF4E78');
       }
@@ -2892,7 +3231,7 @@ export class PixelCombatEngine {
       if (this.config.mode === 'horde') {
         saveManager.recordHordeProgress(
           this.p1Score,
-          this.stageManager.stageIndex + 1,
+          this.biomeIndex + 1,
           this.stageManager.waveIndex + 1
         );
       }
@@ -2923,7 +3262,7 @@ export class PixelCombatEngine {
         if (this.p1RoundWins < 1) this.p1RoundWins += 1;
         if (this.p2RoundWins < 1) this.p2RoundWins += 1;
         this.fightBannerTitle = 'DOUBLE K.O.!';
-        this.fightBannerSubtitle = `EMPATE NO ROUND ${this.fightRoundNumber}`;
+        this.fightBannerSubtitle = t`EMPATE NO ROUND ${this.fightRoundNumber}`;
       } else if (p2Dead) {
         const isPerfect = this.p1.hp >= this.p1.maxHp;
         this.fightRoundPerfect = isPerfect;
@@ -2932,16 +3271,16 @@ export class PixelCombatEngine {
         if (isPerfect) {
           saveManager.recordPerfectRound();
           this.fightBannerTitle = 'PERFECT!';
-          this.fightBannerSubtitle = `${CHARACTERS_DB[this.config.p1Id].name} INTACTO NO ROUND!`;
+          this.fightBannerSubtitle = t`${CHARACTERS_DB[this.config.p1Id].name} INTACTO NO ROUND!`;
         } else {
           this.fightBannerTitle = 'K.O.!';
-          this.fightBannerSubtitle = `${CHARACTERS_DB[this.config.p1Id].name} VENCEU O ROUND!`;
+          this.fightBannerSubtitle = t`${CHARACTERS_DB[this.config.p1Id].name} VENCEU O ROUND!`;
         }
       } else {
         this.fightRoundPerfect = false;
         this.p2RoundWins += 1;
         this.fightBannerTitle = 'K.O.!';
-        this.fightBannerSubtitle = `${CHARACTERS_DB[this.config.p2Id].name} VENCEU O ROUND!`;
+        this.fightBannerSubtitle = t`${CHARACTERS_DB[this.config.p2Id].name} VENCEU O ROUND!`;
       }
       this.emitSnapshot();
       return;
@@ -2957,19 +3296,24 @@ export class PixelCombatEngine {
         victory: false,
         score: this.p1Score,
         maxCombo: this.p1MaxCombo,
-        stageOneBased: this.stageManager.stageIndex + 1,
+        stageOneBased:
+          this.config.mode === 'horde' ? this.biomeIndex + 1 : this.stageManager.stageIndex + 1,
         waveOneBased: this.stageManager.waveIndex + 1,
         hordeCleared: false,
       });
       soundEngine.playCharacterVoice(this.config.p1Id, 'lose');
       const unlockTag =
-        rec.newlyUnlockedPalettes.length > 0 ? ' ★ PALETA ESTELAR DESBLOQUEADA!' : '';
+        rec.newlyUnlockedPalettes.length > 0 ? t(' ★ PALETA ESTELAR DESBLOQUEADA!') : '';
       this.outcome = {
         victory: false,
-        headline: this.config.mode === 'boss_rush' ? 'DERROTADO PELO CHEFE' : 'GAME OVER',
+        headline: this.config.mode === 'boss_rush' ? t('DERROTADO PELO CHEFE') : 'GAME OVER',
         detail:
-          `FASE ${this.stageManager.stageIndex + 1}/${this.stageManager.totalStages} · ONDA ${this.stageManager.waveIndex + 1} · ${this.stageManager.kills} ABATES` +
+          (this.config.mode === 'horde'
+            ? this.stageManager.bannerText
+            : t`FASE ${this.stageManager.stageIndex + 1}/${this.stageManager.totalStages}`) +
+          t` · ${this.stageManager.kills} ABATES` +
           unlockTag,
+        horde: this.hordeOutcomeInfo(false, this.p1Score),
         rank: finalRank,
         score: this.p1Score,
       };
@@ -2979,38 +3323,159 @@ export class PixelCombatEngine {
 
     if (this.isWaveMode() && this.stageManager.allStagesCleared) {
       const isBossRush = this.config.mode === 'boss_rush';
-      const finalScore = this.p1Score + (isBossRush ? 7500 : 5000);
+      const finalScore = this.p1Score + (isBossRush ? 7500 : HORDE_RULES.clearScoreBonus);
       const rec = saveManager.recordMatchOutcome({
         mode: this.config.mode,
         charId: this.config.p1Id,
         victory: true,
         score: finalScore,
         maxCombo: this.p1MaxCombo,
-        stageOneBased: this.stageManager.totalStages,
+        stageOneBased: isBossRush
+          ? this.stageManager.totalStages
+          : this.biomeIndex + 1,
         waveOneBased: this.stageManager.currentStage.waves.length,
-        hordeCleared: !isBossRush,
+        hordeCleared: !isBossRush && this.biomeIndex === HORDE_BIOMES.length - 1,
         bossRushCleared: isBossRush,
         elapsedSec: this.matchSeconds,
       });
       soundEngine.playAnnouncer('you_win');
       soundEngine.playCharacterVoice(this.config.p1Id, 'win');
       const unlockTag = rec.newlyUnlockedLote03
-        ? ' ★ LOTE 03 & PALETAS ASTRAIS DESBLOQUEADAS!'
+        ? t(' ★ LOTE 03 & PALETAS ASTRAIS DESBLOQUEADAS!')
         : rec.newlyUnlockedPalettes.length > 0
-          ? ' ★ NOVAS PALETAS DESBLOQUEADAS!'
+          ? t(' ★ NOVAS PALETAS DESBLOQUEADAS!')
           : '';
       this.outcome = {
         victory: true,
-        headline: isBossRush ? 'BOSS RUSH DOMINADO!' : 'HORDAS ANIQUILADAS!',
+        headline: isBossRush ? t('BOSS RUSH DOMINADO!') : t('FASE CONCLUÍDA'),
         detail: isBossRush
-          ? `4 CHEFES VENCIDOS EM ${this.matchSeconds.toFixed(1)}s${unlockTag}`
-          : `TODAS AS ${this.stageManager.totalStages} FASES VENCIDAS · ${this.stageManager.kills} ABATES${unlockTag}`,
+          ? t`4 CHEFES VENCIDOS EM ${this.matchSeconds.toFixed(1)}s${unlockTag}`
+          : `${this.stageManager.currentWaveHasBoss ? t('DESAFIO VENCIDO') : t`${this.stageManager.currentStage.waves.length} ONDAS VENCIDAS`}${unlockTag}`,
+        horde: this.hordeOutcomeInfo(true, finalScore),
         rank: finalRank,
         score: finalScore,
       };
       soundEngine.playVictoryBgm();
       this.emitSnapshot();
     }
+  }
+
+  /** Nível atual com a barra já somando o XP desta luta (o nível em si só sobe no resultado). */
+  private liveLevel(): { level: number; progress: number } {
+    const start = getLevelInfo(this.hordeStartXp);
+    const now = getLevelInfo(this.hordeStartXp + this.hordeKillXp);
+    return { level: start.level, progress: now.level > start.level ? 1 : now.progress };
+  }
+
+  private hordeDifficulty(): (typeof HORDE_DIFFICULTIES)[number] {
+    return HORDE_DIFFICULTIES.find((d) => d.id === this.config.difficulty) ?? HORDE_DIFFICULTIES[0];
+  }
+
+  /** Entrega o XP da luta (também na derrota) e compara antes e depois. */
+  private grantHordeXp(victory: boolean, newStars: number): HordeResult['level'] {
+    const gained = Math.round(
+      (this.hordeKillXp +
+        (victory ? HORDE_LEVELS.xpClear : 0) +
+        newStars * HORDE_LEVELS.xpNewStar) *
+        this.hordeDifficulty().xpMult
+    );
+    saveManager.addHordeXp(this.config.p1Id, gained);
+    const a = getLevelInfo(this.hordeStartXp);
+    const b = getLevelInfo(this.hordeStartXp + gained);
+    const baseHp = FightBalancer.getNormalizedHp('horde', this.config.p1Id, false);
+    const { specials } = CHARACTERS_DB[this.config.p1Id];
+    const levels = HORDE_LEVELS.specialLevels;
+    const opened = specials.filter((_, i) => levels[i] > a.level && levels[i] <= b.level);
+    const nextIdx = levels.findIndex((need) => need > b.level);
+    return {
+      before: a.level,
+      after: b.level,
+      gained,
+      progressBefore: a.progress,
+      progressAfter: b.progress,
+      hp: [Math.round(baseHp * a.hpMult), Math.round(baseHp * b.hpMult)],
+      attackPct: [Math.round((a.attackMult - 1) * 100), Math.round((b.attackMult - 1) * 100)],
+      newMoveSlots: opened.map((m) => specials.indexOf(m)),
+      newMove: opened.length > 0 ? opened.map((m) => m.name).join(' e ') : null,
+      nextMove: nextIdx < 0 ? null : { name: specials[nextIdx].name, level: levels[nextIdx] },
+    };
+  }
+
+  /** Resultado da Horda. Na vitória também grava estrelas e recordes. */
+  private hordeOutcomeInfo(victory: boolean, score: number): HordeResult | undefined {
+    if (this.config.mode !== 'horde') return undefined;
+    const biome = HORDE_BIOMES[this.biomeIndex];
+    const { minHpRatio, minCombo } = biome.stars;
+    const hpRatio = this.p1.hp / this.p1.maxHp;
+    const timeSec = this.matchSeconds;
+    const done: BiomeRecord['stars'] = [
+      victory,
+      victory && hpRatio >= minHpRatio,
+      victory && this.p1MaxCombo >= minCombo,
+    ];
+    const saved = saveManager.getSave().campaign.records[this.biomeIndex];
+    const chestBefore = saveManager.isChestReady();
+    const { before, after } = victory
+      ? saveManager.recordBiomeClear(this.biomeIndex, {
+          stars: done,
+          timeSec,
+          score,
+          difficulty: this.config.difficulty,
+        })
+      : { before: saved, after: saved };
+    const next = this.biomeIndex + 1;
+    const nextOpen = victory && saveManager.isBiomeOpen(next);
+    const news =
+      victory && !before.stars[0]
+        ? [
+            biome.unlocks && t`LUTADOR NOVO: ${CHARACTERS_DB[biome.unlocks].name}`,
+            nextOpen && t`${HORDE_BIOMES[next].name} ABERTO`,
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        : '';
+    const waves = countWaves(biome.waves);
+    const wavesDone = Math.min(waves, victory ? waves : this.stageManager.waveIndex);
+    const challenger = getChallenger(biome);
+    const texts = [
+      [
+        challenger ? t('Vencer o desafio') : t`Vencer as ${waves} ondas`,
+        t`${wavesDone} de ${waves} ondas`,
+      ],
+      [t`${Math.round(minHpRatio * 100)}% de vida no fim`, victory ? `${Math.floor(hpRatio * 100)}%` : ''],
+      [t`Combo de ${minCombo}`, t`${this.p1MaxCombo} de ${minCombo}`],
+    ];
+    return {
+      biomeLabel: t`BIOMA ${String(biome.id).padStart(2, '0')} · ${biome.name}`,
+      timeSec,
+      maxCombo: this.p1MaxCombo,
+      enemiesLeft:
+        this.enemies.filter((e) => e.state !== 'death').length + this.stageManager.remainingInQueue,
+      goals: texts.map(([label, progress], i) => ({
+        label,
+        progress,
+        done: done[i],
+        owned: after.stars[i],
+        isNew: after.stars[i] && !before.stars[i],
+      })),
+      record: after,
+      newBestTime: victory && before.bestTimeSec !== null && timeSec < before.bestTimeSec,
+      newBestScore: victory && before.bestScore > 0 && score > before.bestScore,
+      news: news || null,
+      isFinal: next === HORDE_BIOMES.length,
+      openedBiome: nextOpen && !before.stars[0] ? next : null,
+      newFighter: victory && !before.stars[0] ? (biome.unlocks ?? null) : null,
+      chestReady: !chestBefore && saveManager.isChestReady(),
+      difficulty: {
+        name: this.hordeDifficulty().name,
+        xpBonusPct: Math.round((this.hordeDifficulty().xpMult - 1) * 100),
+      },
+      level: this.grantHordeXp(
+        victory,
+        after.stars.filter((on, i) => on && !before.stars[i]).length
+      ),
+      nextBiome: nextOpen ? next : null,
+    };
   }
 
   private emitSnapshot(): void {
@@ -3021,6 +3486,7 @@ export class PixelCombatEngine {
         : undefined;
     const stage = this.stageManager.currentStage;
     const alive = this.enemies.filter((e) => e.state !== 'death').length;
+    const boss = this.enemies.find((e) => e.isBoss && e.state !== 'death');
 
     this.config.onSnapshot({
       mode: this.config.mode,
@@ -3057,12 +3523,14 @@ export class PixelCombatEngine {
         comboCount: this.p1Combo,
         comboRank: computeComboRank(this.p1Combo),
         score: this.p1Score,
+        level: this.config.mode === 'horde' ? this.liveLevel() : undefined,
+        specialLocks: [this.specialLockLevel(0), this.specialLockLevel(1), this.specialLockLevel(2)],
       },
       p2: p2Actor
         ? {
             characterId: p2Actor.characterId,
             name: p2Actor.isTrainingDummy
-              ? 'BONECO DE TESTES'
+              ? t('BONECO DE TESTES')
               : CHARACTERS_DB[p2Actor.characterId].name,
             hp: Math.ceil(p2Actor.hp),
             trailHp: Math.ceil(p2Actor.trailHp),
@@ -3094,7 +3562,7 @@ export class PixelCombatEngine {
         stageName: stage.name,
         totalStages: this.stageManager.totalStages,
         waveIndex: this.stageManager.waveIndex,
-        totalWaves: stage.waves.length,
+        totalWaves: this.config.mode === 'horde' ? countWaves(stage.waves) : stage.waves.length,
         kills: this.stageManager.kills,
         remainingEnemies: alive + this.stageManager.remainingInQueue,
         bannerText: this.stageManager.bannerText,
@@ -3102,6 +3570,15 @@ export class PixelCombatEngine {
         pendingUpgrade: this.stageManager.pendingStageUpgrade,
         upgradeChoices: HORDE_UPGRADES,
         isBossWave: this.stageManager.currentWaveHasBoss,
+        boss:
+          this.config.mode === 'horde' && boss
+            ? {
+                name: CHARACTERS_DB[boss.characterId].name,
+                hp: Math.max(0, boss.hp / boss.maxHp),
+                phase: this.biomeIndex === HORDE_BIOMES.length - 1 ? boss.bossPhase : null,
+              }
+            : undefined,
+        hurtFlash: this.hurtFlashTimer / HORDE_RULES.hurtFlashSec,
       },
       training:
         this.config.mode === 'training'
@@ -3159,7 +3636,7 @@ export class PixelCombatEngine {
     }));
 
     const renderDt = this.paused ? 0 : this.slowMoTimer > 0 ? FIXED_DT * 0.28 : FIXED_DT;
-    this.arena.renderBackground(ctx, camInt, renderDt, theme, shadows, camYInt);
+    this.arena.renderBackground(ctx, camInt, theme, shadows);
 
     // Plataformas elevadas atravessáveis por baixo (STAGE_HAZARDS)
     const platAccent =
@@ -3210,6 +3687,9 @@ export class PixelCombatEngine {
     this.drawNormalizedActor(ctx, this.p1, camInt, theme);
 
     this.vfx.render(ctx, camInt);
+    if (this.config.mode === 'horde' && HORDE_RULES.enemyHealthBars) {
+      for (const enemy of this.enemies) this.drawEnemyHealthBar(ctx, enemy, camInt);
+    }
 
     // Camada dedicada de Iluminação Aditiva (`globalCompositeOperation = 'lighter'`) + reflexos no piso
     const extraLights: AdditiveLightSource[] = [];
@@ -3375,33 +3855,37 @@ export class PixelCombatEngine {
   private renderCinemaJuicePass(ctx: CanvasRenderingContext2D): void {
     const cw = this.canvas.width;
     const ch = this.canvas.height;
-    this.fxScratchCtx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-    this.fxScratchCtx.drawImage(this.canvas, 0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    const w = FX_WIDTH;
+    const h = FX_HEIGHT;
+    const scratch = this.fxScratchCtx;
+    const tint = this.fxTintCtx;
+    const shift = this.koFlashFrames > 0 ? 1.5 : 1;
 
-    const shift = (this.koFlashFrames > 0 ? 3 : 2) * RENDER_SCALE;
+    // Carmesim e ciano são somados num buffer pequeno; a tela cheia recebe um desenho só.
+    // Copiar a tela é o que pesa: refaz a cópia quadro sim, quadro não.
+    const now = performance.now();
+    this.fxReuse = !this.fxReuse && now - this.fxLastPass < 50;
+    this.fxLastPass = now;
+    if (!this.fxReuse) {
+      scratch.globalCompositeOperation = 'copy';
+      scratch.drawImage(this.canvas, 0, 0, w, h);
+      tint.globalCompositeOperation = 'copy';
+      tint.drawImage(this.fxScratchCanvas, 0, 0);
+      tint.globalCompositeOperation = 'multiply';
+      tint.fillStyle = '#FF2A5E';
+      tint.fillRect(0, 0, w, h);
+      scratch.globalCompositeOperation = 'multiply';
+      scratch.fillStyle = '#2AF0FF';
+      scratch.fillRect(0, 0, w, h);
+      tint.globalCompositeOperation = 'lighter';
+      tint.drawImage(this.fxScratchCanvas, -shift * 2, 0);
+    }
+
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = 0.2;
-
-    // Canal carmesim (+shift px) via multiply no buffer reutilizado
-    this.fxTintCtx.globalCompositeOperation = 'source-over';
-    this.fxTintCtx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-    this.fxTintCtx.drawImage(this.fxScratchCanvas, 0, 0);
-    this.fxTintCtx.globalCompositeOperation = 'multiply';
-    this.fxTintCtx.fillStyle = '#FF2A5E';
-    this.fxTintCtx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-    ctx.drawImage(this.fxTintCanvas, shift, 0, cw, ch);
-
-    // Canal ciano (-shift px) via multiply no buffer reutilizado
-    this.fxTintCtx.globalCompositeOperation = 'source-over';
-    this.fxTintCtx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-    this.fxTintCtx.drawImage(this.fxScratchCanvas, 0, 0);
-    this.fxTintCtx.globalCompositeOperation = 'multiply';
-    this.fxTintCtx.fillStyle = '#2AF0FF';
-    this.fxTintCtx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-    ctx.drawImage(this.fxTintCanvas, -shift, 0, cw, ch);
-    this.fxTintCtx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(this.fxTintCanvas, (shift * cw) / w, 0, cw, ch);
 
     // Vinheta escura radial pré-rasterizada
     ctx.globalCompositeOperation = 'source-over';
@@ -3447,6 +3931,22 @@ export class PixelCombatEngine {
     ctx.restore();
   }
 
+  /** Horda: barra fina sobre a cabeça, com o dano recente em claro. */
+  private drawEnemyHealthBar(ctx: CanvasRenderingContext2D, enemy: FighterActor, camInt: number): void {
+    if (enemy.state === 'death') return;
+    const width = enemy.isBoss ? 54 : 30;
+    const height = CHARACTERS_DB[enemy.characterId].targetHeight * enemy.drawScale;
+    const left = Math.round(enemy.x - camInt + LOGICAL_WIDTH * 0.5 - width * 0.5);
+    const top = Math.round(GROUND_Y + enemy.y - height - 9);
+    const fill = (hp: number) => Math.round(width * Math.max(0, Math.min(1, hp / enemy.maxHp)));
+    ctx.fillStyle = 'rgba(8, 4, 16, 0.82)';
+    ctx.fillRect(left - 1, top - 1, width + 2, 5);
+    ctx.fillStyle = '#FFE3B0';
+    ctx.fillRect(left, top, fill(enemy.trailHp), 3);
+    ctx.fillStyle = '#FF4E6E';
+    ctx.fillRect(left, top, fill(enemy.hp), 3);
+  }
+
   private drawNormalizedActor(
     ctx: CanvasRenderingContext2D,
     actor: FighterActor,
@@ -3469,7 +3969,8 @@ export class PixelCombatEngine {
         actor.characterId,
         actor.state,
         actor.frameIndex,
-        actor.palette
+        actor.palette,
+        actor.tintFilter
       ) ?? frame.canvas;
     const isHd = palFrame.width > frame.drawWidth * 1.2;
 
@@ -3510,7 +4011,7 @@ export class PixelCombatEngine {
     ctx.imageSmoothingEnabled = isHd;
     if (isHd) ctx.imageSmoothingQuality = 'high';
     ctx.translate(sx, sy);
-    ctx.scale(actor.facing, 1);
+    ctx.scale(actor.facing * actor.drawScale, actor.drawScale);
     if (impact > 0 && actor.state !== 'death') {
       // Só visual: a hitbox não muda.
       ctx.rotate(-0.12 * impact);
@@ -3562,6 +4063,42 @@ export class PixelCombatEngine {
         groundContact,
         this.lowFxMode
       );
+    }
+
+    // Brilho pulsante do AVISO DE GOLPE
+    if (actor.telegraphHeld > 0 && actor.hitFlashFrames === 0 && !this.paused) {
+      const tg = CHARACTERS_DB[actor.characterId].sheets[actor.state].telegraph;
+      if (tg && actor.frameIndex === tg.frameIndex) {
+        const glow = spriteNormalizer.getTintedAfterimage(
+          actor.characterId,
+          actor.state,
+          actor.frameIndex,
+          tg.flashColor
+        );
+        if (glow) {
+          ctx.save();
+          ctx.globalAlpha = 0.1 + 0.22 * Math.abs(Math.sin(actor.telegraphHeld * 16));
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.drawImage(glow, -frame.anchorOffsetX, -frame.anchorOffsetY, frame.drawWidth, frame.drawHeight);
+          ctx.restore();
+        }
+      }
+    }
+
+    // Escudo de luz do lado defendido: mostra que o golpe comum não passa pela frente
+    if (actor.isBlocking && actor.team === 'p2' && CHARACTERS_DB[actor.characterId].aiGuard) {
+      const reach = frame.drawHeight * 0.44;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(reach * 0.12, -frame.drawHeight * 0.5, reach, -1.05, 1.05);
+      ctx.strokeStyle = 'rgba(140, 231, 255, 0.3)';
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.strokeStyle = '#D8F6FF';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Pisca em Carmesim/Âmbar durante atordoamento de GUARD CRUSH!

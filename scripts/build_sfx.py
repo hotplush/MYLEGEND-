@@ -140,6 +140,15 @@ special("crab_giant", 2, L("low_frequency_explosion_001", 0.22, 0, 0.7, 1.0), L(
         L("explosion_crunch_000", 0.26, -5, 0.7, 0.8))
 special("crab_giant", 3, L("phaserUp2", 0, -9, 0.6, 0.3), L("space_engine_large_000", 0.24, -5, 1.2, 0.65), L("laser_large_004", 0.24, 0, 0.45))
 
+# Inimigos da Horda: curtos e baixos na mistura, para o aviso ser claro sem cansar.
+SOUNDS["sp_bucha"] = [L("cloth_2", 0, -6, 1.5, 0.15), L("knife_slice", 0.20, -2, 1.4, 0.18), L("impactWood_light_001", 0.20, -6, 1.3)]
+SOUNDS["sp_corredor"] = [L("creak_2", 0, -8, 1.5, 0.25), L("thruster_fire_002", 0.45, -3, 1.6, 0.3), L("cloth_4", 0.45, 0, 1.2, 0.25)]
+SOUNDS["sp_atirador"] = [L("creak_3", 0, -9, 1.7, 0.28), L("slime_001", 0.45, 0, 1.5, 0.25), L("laser_retro_004", 0.45, -9, 0.7, 0.2)]
+SOUNDS["sp_urubu"] = [L("phaserDown3", 0, -9, 1.2, 0.3), L("cloth_1", 0.45, -2, 0.65), L("cloth_3", 0.58, -3, 0.75), L("knife_slice_2", 0.61, -4, 0.8, 0.2)]
+SOUNDS["sp_guarda_lamina"] = [L("draw_knife_2", 0, -5, 0.75, 0.25), L("chop", 0.24, 0, 0.72), L("impactMetal_light_003", 0.24, -6, 0.65)]
+SOUNDS["sp_bruto"] = [L("creak_1", 0, -5, 0.45, 0.65), L("impactPunch_heavy_002", 0.72, 0, 0.45), L("low_frequency_explosion_001", 0.72, -5, 0.9, 0.8),
+                      L("impactPlank_medium_002", 0.72, -5, 0.55)]
+
 
 # -------------------------------------------------------------------- montagem
 def run(args):

@@ -1,4 +1,4 @@
-import type { CharacterId, FighterActor } from '../types/game';
+import type { CharacterId, DifficultyLevel, FighterActor } from '../types/game';
 import { CHARACTERS_DB } from '../data/charactersDb';
 
 /**
@@ -28,6 +28,12 @@ export const FIGHT_BALANCE_RULES = {
     crab_medium: 1.12,
     crab_giant: 0.92,
     reaper_boss: 0.82,
+    bucha: 1.3,
+    corredor: 1.25,
+    guarda_lamina: 1.1,
+    bruto: 0.92,
+    atirador: 1.2,
+    urubu: 1.25,
   } as Record<CharacterId, number>,
   skillClassFactor: {
     attack: 1.0,
@@ -36,6 +42,31 @@ export const FIGHT_BALANCE_RULES = {
     special3: 0.9,
   },
 } as const;
+
+/**
+ * PESO DOS GOLPES contra rivais da CPU (1x1, Arcade, chefes e desafiantes). Impede vencer só
+ * repetindo o ataque comum ou o agarrão; especiais, agarrão, golpe carregado e dash zeram a repetição.
+ */
+export const HIT_WEIGHT: Record<
+  DifficultyLevel,
+  {
+    /** Dano de cada sequência de 3 ataques comuns repetida sem variar */
+    repeatScale: number[];
+    /** Golpes seguidos que o rival aguenta antes de reagir e empurrar você */
+    breakAfter: number;
+    /** Segundos em que ele escapa de um novo agarrão, se não estiver defendendo */
+    throwEscapeSec: number;
+    /** Dano do ataque comum do rival no 1x1 (na Horda vale DIFFICULTY_TUNING) */
+    duelDamage: number;
+  }
+> = {
+  normal: { repeatScale: [1, 0.55, 0.36, 0.26], breakAfter: 3, throwEscapeSec: 3, duelDamage: 1.5 },
+  hard: { repeatScale: [1, 0.55, 0.34, 0.24], breakAfter: 3, throwEscapeSec: 4, duelDamage: 1.5 },
+  insane: { repeatScale: [1, 0.5, 0.28, 0.18], breakAfter: 3, throwEscapeSec: 5, duelDamage: 1.65 },
+};
+
+/** Pausa extra depois do 3º golpe da sequência de quem joga, em segundos */
+export const FINISHER_RECOVERY_SEC = 0.22;
 
 export interface ResolvedFightImpact {
   damage: number;

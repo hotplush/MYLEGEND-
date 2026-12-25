@@ -4,13 +4,22 @@
 > **Regra obrigatória:** Sempre ler este arquivo antes de mexer no repositório e atualizar as seções abaixo a cada mudança grande (features, assets integrados, builds, refactors ou remoção de sistemas).
 
 - **Última atualização:** `2026-12-25`
-- **Skills de jogo para os agentes:** 20 selecionadas em `.claude/skills/` (não entram nas builds). Guia de instalação para PC no Google Drive do dono, pasta **Programação no PC**
-- **Branch ativa de desenvolvimento:** `mylegend-v2`
+- **Branch ativa de desenvolvimento:** `mylegend-v2` (única linha de desenvolvimento; ver "Branches" abaixo)
 - **Último agente a editar:** `Claude`
 - **Lore oficial:** [`docs/LORE.md`](./docs/LORE.md) (deuses Tragédia e Comédia, receptáculos, núcleos)
+- **Skills de jogo para os agentes:** 20 selecionadas em `.claude/skills/` (não entram nas builds). Guia de instalação para PC no Google Drive do dono, pasta **Programação no PC**
 - **Status das Builds CI (GitHub Actions):**
-  - `Build HTML5 Compact (Y8 / Portals)` (`.github/workflows/build-html5-y8.yml`) → **VERDE** · Pacote `grimm-mara-html5-y8.zip`: **15.93 MB**
-  - `Android APK Builder (Capacitor)` (`.github/workflows/android-apk.yml`) → **VERDE** · APK: **43.08 MB**
+  - `Build HTML5 Compact (Y8 / Portals)` (`.github/workflows/build-html5-y8.yml`) → **VERDE** · Pacote `grimm-mara-html5-y8.zip`: **18.32 MB**
+  - `Android APK Builder (Capacitor)` (`.github/workflows/android-apk.yml`) → **VERDE** · APK: **52 MB**
+
+---
+
+## 0. Branches (conferir ANTES de qualquer mudança)
+
+- O jogo já se ramificou mais de uma vez. Antes de editar: `git fetch origin`, listar as branches por data e conferir se alguma tem commits que faltam na `mylegend-v2`. Se tiver, avisar o dono e juntar antes de começar.
+- `mylegend-v2` = **desenvolvimento** (o produto; alvo futuro: Steam e Play Store). Os pacotes do itch.io e do Y8 são versões compactas dela, para divulgação (`npm run build:y8`). **Só atualizar esses pacotes quando o dono pedir.**
+- `2026-12-25`: `claude/focused-hamilton-rrkc2a` (Horda em 7 biomas, inimigos novos, banners HD, inglês, itch/Y8) foi juntada na `mylegend-v2`. Antes disso, o APK `2.3` enviado em 25/12 saiu de uma base antiga de 23/12.
+- O sistema isométrico (`hotplush/grimm-mara-iso`) é separado e não entra neste jogo.
 
 ---
 
@@ -28,22 +37,28 @@
 
 ## 2. Estado Atual do Elenco, Inimigos & Chefes
 
-### Jogáveis Ativos (5 Lendas — `PLAYABLE_CHARACTERS`)
+### Jogáveis Ativos (4 Lendas — `PLAYABLE_CHARACTERS`)
 | ID (`CharacterId`) | Nome | Pasta de Sprites | Status Atual |
 |---|---|---|---|
 | `soul_reaper` | Ceifador Espectral | `public/sprites/v2/ceifador/` | V2 HD · Escala travada e calibrada (`targetHeight: 94`, `scaleOverride` em `run/dash/attack/heavy`) |
 | `musg` | Caboclo d'Água | `public/sprites/v2/caboclo/` | V2 HD · ID `musg` preservado para compatibilidade de saves |
-| `curupira` | Curupira | `public/sprites/v2/curupira/` | V2 HD · Aguardando `01_idle`, `02_walk`, `03_run` reais (hoje usa workaround estável sem inflar escala) |
-| `cuca` | Cuca | `public/sprites/v2/cuca/` | V2 HD · Completa (aguardando correção de cortes em VFX e vazamentos em alguns sheets) |
-| `neon_crab` | Caranguejo Neon | `public/sprites/crab/` | V1 multi-quadro mantido intencionalmente (funciona bem e serve de base para a Horda) |
+| `curupira` | Curupira | `public/sprites/v2/curupira/` | V2 HD · `01_idle`, `02_walk`, `03_run` e `04_jump` reais integrados (8×1 / 6×1) |
+| `cuca` | Cuca | `public/sprites/v2/cuca/` | V2 HD · Completa (falta corrigir `04_jump` e `07_heavy`) |
 
 ### Inimigos & Chefe Final (Temporários até criação dos inimigos novos)
 | ID (`CharacterId`) | Papel | Altura Lógica | Sprites Usados |
 |---|---|---|---|
+| `neon_crab` | **Chefe intermediário** (Arcade luta 4 · chefe da Horda fase 4 · Boss Rush II) — fora da seleção até o sprite novo (lançamento posterior) | `88px` | `public/sprites/crab/` |
 | `crab_drone` | Micro-inimigo Horda (Pequeno) | `44px` | `public/sprites/crab/` |
 | `crab_medium` | Inimigo Horda (Médio) | `62px` | `public/sprites/crab/` |
 | `crab_giant` | Inimigo Horda / Mini-Chefe (Grande) | `82px` | `public/sprites/crab/` |
 | `reaper_boss` | **Chefe Final** (Arcade / Horda / Boss Rush) | `88px` | `public/sprites/reaper/` (Antigo Ceifador V1 multi-quadro + 3 VFX) |
+| `bucha` | Horda: bando — Fraco, ataca em grupo | `70px` | `public/sprites/v2/inimigos/bucha/` |
+| `corredor` | Horda: investida (Avançador) — Dash com aviso | `66px` | `public/sprites/v2/inimigos/corredor/` |
+| `atirador` | Horda: distância — Tiro devolvível com Parry | `72px` | `public/sprites/v2/inimigos/atirador/` |
+| `guarda_lamina` | Horda: escudeiro — Bloqueia só de frente (falta arte de defesa) | `78px` | `public/sprites/v2/inimigos/guarda_lamina/` |
+| `bruto` | Horda: pesado — Golpe avisado (420 ms) e guarda quebrável | `92px` | `public/sprites/v2/inimigos/bruto/` |
+| `urubu` | Horda: voador — Mergulho | `74px` | `public/sprites/v2/inimigos/urubu/` |
 
 ### Removidos Permanentemente (NÃO reintroduzir)
 - `lava_knight` (Cavaleiro estático) e `public/sprites/lava-knight.png`
@@ -63,6 +78,39 @@
 - [x] **Correção de escala do Ceifador V2 (`spriteNormalizer.ts` + `charactersDb.ts`):** travamento de escala para `preserveUniformScale` + `scaleOverride` por estado.
 - [x] **Mitigação automática de VFX cortados (`featherClippedVfxEdges` em `spriteNormalizer.ts`):** suaviza cortes retos no teto/laterais dos VFX sem alterar quadros limpos + explosão radial de partículas no fim da vassoura da Cuca (`combatEngine.ts`).
 - [x] **Pipeline HTML5 Y8 (`scripts/build_y8.py` + `build-html5-y8.yml`):** gera ZIP otimizado de **15.93 MB** pronto para upload.
+- [x] **Pack de correções dos lutadores (Claude):** 12 fichas/VFX com fundo verde removido, quadros separados sem vazamento e escala igual às fichas existentes + 4 banners 4:5 HD (720×900). ZIP Y8 local: **16.79 MB**.
+- [x] **Caranguejo Neon virou vilão (Claude):** `playable: false`, IA multi-fase, 88px. Para relançar como lutador: `playable: true` em `charactersDb.ts`, devolver o ID em `expansionPacks.ts` e rever `targetHeight` (era 62), `aiProfile` e `isBoss`.
+
+- [x] **Horda etapa 1 — Selva Gótica (Claude, 2026-12-23):** 3 ondas (24 inimigos), bênção entre ondas, barra de vida nos inimigos, borda vermelha ao levar dano, progresso da onda e resultado com tempo e combo. **Todos os números ficam em `src/data/hordeConfig.ts`.** Biomas 02–07 estão na lista sem ondas ("em breve"). ZIP Y8 local: **18.29 MB**.
+- [x] **Horda etapa 2 — Estrelas e recordes (Claude, 2026-12-23):** 3 metas por bioma (vencer, 50% de vida, combo de 20) em `hordeConfig.ts`; cada estrela fica guardada e soma entre partidas; melhor tempo e score no save (`campaign.records`); aviso de meta de combo durante a luta; derrota mostra onda e inimigos que faltavam. Saves antigos são preservados.
+- [x] **Horda etapa 3 — Mapa dos 7 biomas (Claude, 2026-12-23):** `src/scenes/HordeMapScene.tsx` (Título → Mapa → Lutador → Luta). Resultado com PRÓXIMA FASE / REFAZER / MAPA e aviso de lutador liberado e bioma aberto. Bioma 02 (Igapó) com ondas **provisórias**, que serão ajustadas na etapa 5; libera o Caboclo. Biomas 03–07 "em breve".
+- [x] **Textos da luta na fonte Cinzel** (antes Press Start 2P), sem sobrepor frases, em todos os modos.
+- [x] **Aviso de troféu virou faixa fina no rodapé** e só aparece na luta e no resultado, sem cobrir título, pausa ou botões.
+- [x] **Horda etapa 4 — XP e nível por lutador (Claude, 2026-12-23), só na Horda:** números em `HORDE_LEVELS` (`src/data/hordeConfig.ts`), provisórios. Nível máx. 10; SP1 no 1, SP2 no 3, ULT no 5; vida e ataque com ganho decrescente (nível 10: +18% e +14%). XP salvo em `campaign.xp`, entregue no fim da luta (vitória ou derrota). Nível visível no HUD, na seleção e no resultado.
+- [x] **Horda etapa 5 — Biomas 02 a 06 (Claude, 2026-12-23):** um desafio por bioma (02 voadores, 03 fogo cruzado e erupções, 04 escudos, 05 Brutos, 06 todos), líder maior no fim, dica no mapa (`tip`). Números em `src/data/hordeConfig.ts`. Caranguejos fora até o sprite novo. Bioma 07 segue "em breve".
+- [x] **Só o Curupira começa livre na Horda:** Caboclo no 02, Cuca no 05, Ceifador no 07 (que ainda não abre). Retratos com cadeado no mapa e no resultado. Outros modos continuam livres.
+- [x] **Abertura leve no APK:** tela de início só com a arte de fundo (sem canvas nem sprites). Sprites carregados por luta (`src/data/battleCast.ts` + `spriteNormalizer.prepare`) na tela VS. **Não voltar a usar um "preloadAll".** Música: só a faixa em uso. Service worker desligado no app nativo.
+- [ ] **Arte da tela de início em alta (pendente, do dono):** `public/ui/title/title_bg.webp`, 2400×1080, até 500 KB, lado esquerdo escuro e livre para o menu. Os fundos atuais têm só 800×450. Depois: os 7 fundos em 1600×900.
+- [ ] **Legibilidade (adiado pelo dono):** nomes dos golpes na luta (6,5 px), textos da seleção (7–9 px), pausa (39 px) e abas de lote abaixo do ideal de 11 px / 44 px.
+- [x] **Lutador preso por bioma vale só na Horda** (`unlocks` em `hordeConfig.ts`: Caboclo 02, Cuca 05, Ceifador 07). Enquanto o bioma não tiver ondas, o lutador fica livre.
+- [x] **Lote 01 = Lendas do Brasil** (4 lutadores + Caipora e Corpo Seco em breve); Lotes 02 e 03 bloqueados.
+- [x] **Correção no Boss Rush/Horda:** chefe que entrava sozinho na onda era dado como vencido no mesmo quadro.
+- [ ] Testar toque, desempenho e APK no aparelho real.
+
+---
+
+### 2026-12-23 · Peso dos golpes e limpeza do cenário antigo (Claude)
+- [x] **Só bater não ganha mais** no Difícil e no Insano: `HIT_WEIGHT` em `src/modes/fightBalancer.ts` (repetir a sequência comum perde dano, o rival reage e empurra, escapa de agarrão repetido e bate mais forte). Especial, agarrão, golpe carregado e dash zeram a repetição. Não vale para inimigo comum, Treino nem P2 local.
+- [x] **Normal também endurecido:** a CPU agora defende um pouco e revida, sem esquivar (`AI_SKILLS.normal`).
+- [x] Ceifador do bioma 07 com mais vida e dano (`HORDE_BOSS`); desafiantes do 02 e 05 com mais vida.
+- [x] **Cenário procedural da beta removido** de `pixelArenaRenderer.ts` (−630 linhas): era montado a cada luta por baixo das artes atuais e aparecia no início enquanto a arte carregava. Agora só o cenário da luta é carregado, durante o VS. **Não reintroduzir.**
+- [x] Som: pedidos repetidos da mesma música dividem um só carregamento.
+
+---
+
+### 2026-12-23 · Inglês e tela de VS da Horda (Claude)
+- [x] **Jogo em inglês e português.** O texto em português fica no código dentro de `t('...')` (ou t`...${valor}`); o inglês fica em `src/i18n/en.ts`. Abre no idioma do aparelho e troca em Configurações › Tela & UI. **Todo texto novo na tela precisa de `t()` e de uma entrada em `en.ts`.** Vozes gravadas não mudam.
+- [x] **Tela de VS da Horda:** biomas sem desafiante (01, 03, 04, 06) mostram os próprios inimigos no cenário, não mais o Ceifador antigo com etiqueta BOSS.
 
 ---
 
@@ -86,33 +134,35 @@
 > Quando qualquer arquivo abaixo for substituído/adicionado no repositório, **atualizar o grid `cols/rows/frames` correspondente em `src/data/charactersDb.ts`** (ou `src/data/fighterMedia.ts`) e marcar `[x]` aqui!
 
 ### A. VFX com Corte (Prioridade Crítica)
-- [ ] `public/sprites/v2/ceifador/ceifador_vfx_sp2.png` — Erupções do Submundo (corrigir corte no teto dos F3–F4; aceitar `6×1` ou `3×2`)
-- [ ] `public/sprites/v2/cuca/cuca_vfx_sp2.png` — Explosão Final da Vassoura (substituir corte esquerdo por explosão radial fechada; `6×1` ou `3×2`)
-- [ ] `public/sprites/v2/cuca/cuca_vfx_sp3.png` — Impacto da Cauda Colossal (corrigir cortes laterais esq/dir nos F5–F11; `6×2` ou `4×3`)
+- [x] `public/sprites/v2/ceifador/ceifador_vfx_sp2.png` — Erupções do Submundo (corrigir corte no teto dos F3–F4; aceitar `6×1` ou `3×2`)
+- [x] `public/sprites/v2/cuca/cuca_vfx_sp2.png` — Explosão Final da Vassoura (substituir corte esquerdo por explosão radial fechada; `6×1` ou `3×2`)
+- [x] `public/sprites/v2/cuca/cuca_vfx_sp3.png` — Impacto da Cauda Colossal (corrigir cortes laterais esq/dir nos F5–F11; `6×2` ou `4×3`)
 
 ### B. Sprites de Personagens — Faltando / Vazamento / Idle
-- [ ] `public/sprites/v2/curupira/curupira_01_idle.png` — **CRÍTICO:** substituir `1×1` estático por `4×2` (8f) animado
-- [ ] `public/sprites/v2/curupira/curupira_03_run.png` — **CRÍTICO:** criar corrida atlética `4×2` (8f) (hoje recicla `05_dash`)
-- [ ] `public/sprites/v2/curupira/curupira_02_walk.png` — **ALTA:** criar caminhada `4×2` (8f) (hoje recicla `05_dash`)
-- [ ] `public/sprites/v2/curupira/curupira_04_jump.png` — remover mão solta vazando no F6 (`3×2` ou `6×1`)
+- [x] `public/sprites/v2/curupira/curupira_01_idle.png` — **CRÍTICO:** substituir `1×1` estático por `4×2` (8f) animado
+- [x] `public/sprites/v2/curupira/curupira_03_run.png` — **CRÍTICO:** criar corrida atlética `4×2` (8f) (hoje recicla `05_dash`)
+- [x] `public/sprites/v2/curupira/curupira_02_walk.png` — **ALTA:** criar caminhada `4×2` (8f) (hoje recicla `05_dash`)
+- [x] `public/sprites/v2/curupira/curupira_04_jump.png` — remover mão solta vazando no F6 (`3×2` ou `6×1`)
 - [ ] `public/sprites/v2/curupira/curupira_10_special3.png` — corrigir corte na borda direita dos F7–F8 (`4×3` ou `6×2`)
 - [ ] `public/sprites/v2/curupira/curupira_06_attack.png` — *(Média)* combo próprio de garras `4×2` (8f)
 - [ ] `public/sprites/v2/curupira/curupira_07_heavy.png` — *(Média)* golpe pesado próprio `4×2` (8f)
-- [ ] `public/sprites/v2/cuca/cuca_09_special2.png` — **CRÍTICO:** corrigir cabo da vassoura vazando entre F4–F6 (`4×2` ou `8×1`)
-- [ ] `public/sprites/v2/cuca/cuca_10_special3.png` — **CRÍTICO:** corrigir corte direito de 100px no F9 (`4×3` ou `6×2`)
+- [x] `public/sprites/v2/cuca/cuca_09_special2.png` — **CRÍTICO:** corrigir cabo da vassoura vazando entre F4–F6 (`4×2` ou `8×1`)
+- [x] `public/sprites/v2/cuca/cuca_10_special3.png` — **CRÍTICO:** corrigir corte direito de 100px no F9 (`4×3` ou `6×2`)
 - [ ] `public/sprites/v2/cuca/cuca_07_heavy.png` — **ALTA:** remover mão/perna vazando entre F4–F6 (`4×2` ou `8×1`)
 - [ ] `public/sprites/v2/cuca/cuca_04_jump.png` — **ALTA:** remover mão solta no F5 (`3×2` ou `6×1`)
-- [ ] `public/sprites/v2/cuca/cuca_01_idle.png` — **ALTA:** refazer sem esticar +21px vertical (`4×2` ou `8×1`)
-- [ ] `public/sprites/v2/ceifador/ceifador_01_idle.png` — **ALTA:** refazer idle com respiração/movimento natural (`4×2`, 8f)
-- [ ] `public/sprites/v2/caboclo/caboclo_01_idle.png` — **ALTA:** refazer sem esticar +30px vertical (`4×2` ou `8×1`)
+- [x] `public/sprites/v2/cuca/cuca_01_idle.png` — **ALTA:** refazer sem esticar +21px vertical (`4×2` ou `8×1`)
+- [x] `public/sprites/v2/ceifador/ceifador_01_idle.png` — **ALTA:** refazer idle com respiração/movimento natural (`4×2`, 8f)
+- [x] `public/sprites/v2/caboclo/caboclo_01_idle.png` — **ALTA:** refazer sem esticar +30px vertical (`4×2` ou `8×1`)
 - [ ] `public/sprites/v2/caboclo/caboclo_07_heavy.png` — *(Média)* limpar respingos vazando entre F4–F6 (`4×2` ou `8×1`)
 - [ ] `public/sprites/v2/caboclo/caboclo_09_special2.png` — *(Opcional)* pose exclusiva do Fogo Fátuo (`4×2`, 8f)
 
+- [ ] `public/sprites/v2/inimigos/guarda_lamina/` — *(Média)* pose de defesa (hoje: idle + escudo de luz desenhado pelo motor)
+
 ### C. Banners 4:5 HD (Seleção) & WebP Animado (Modo Versus)
-- [ ] `public/ui/banners_select/ceifador.webp` *(substituir banner provisório atual pela arte 4:5 HD definitiva)*
-- [ ] `public/ui/banners_select/cuca.webp` *(substituir banner provisório)*
-- [ ] `public/ui/banners_select/curupira.webp` *(substituir banner provisório)*
-- [ ] `public/ui/banners_select/caboclo.webp` *(substituir banner provisório)*
+- [x] `public/ui/banners_select/ceifador.webp` *(substituir banner provisório atual pela arte 4:5 HD definitiva)*
+- [x] `public/ui/banners_select/cuca.webp` *(substituir banner provisório)*
+- [x] `public/ui/banners_select/curupira.webp` *(substituir banner provisório)*
+- [x] `public/ui/banners_select/caboclo.webp` *(substituir banner provisório)*
 - [ ] `public/ui/banners_select/neon_crab.webp` *(substituir banner provisório)*
 - [ ] `public/vs/vs_ceifador.webp` *(WebP animado 640×360 → conectar em `FIGHTER_MEDIA.soul_reaper.gifSrc`)*
 - [ ] `public/vs/vs_cuca.webp` *(WebP animado 640×360 → conectar em `FIGHTER_MEDIA.cuca.gifSrc`)*
@@ -123,6 +173,26 @@
 
 ## 5. Decisões em Aberto / Próximos Passos
 
+- **2026-12-23 · Claude · Revisão para a 1ª publicação no portal (Y8):**
+  - [x] Ceifador mais forte a pedido do dono: vida ×1,3 e dano crescente por fase (`HORDE_BOSS`).
+  - [x] Todas as fontes agora são locais (nada é buscado fora do jogo) e o link do manifesto sai do pacote do portal.
+  - [x] Setas e espaço não rolam a página do portal; o som para quando o jogo sai da tela; aviso "Vire o aparelho" na vertical.
+  - [x] Pacote testado dentro de iframe, inclusive com o salvamento bloqueado.
+  - [ ] Jogo só em português: decidir se terá inglês para o portal.
+- **2026-12-23 · Claude · Assinatura fixa do APK de teste:** `signing/debug.keystore` (chave pública, só para testes; **não usar na Play Store**). O CI confere a assinatura. APKs feitos antes disso precisam ser desinstalados uma vez.
+- **2026-12-23 · Claude · Etapa 7, equilíbrio, baús e dificuldades:**
+  - [x] 3 baús no mapa (6, 12 e 18 estrelas), cada um com uma relíquia permanente só da Horda (`HORDE_CHESTS`, `HORDE_RELICS`): mais cura entre ondas, recarga 15% menor, uma volta da derrota por fase.
+  - [x] Difícil dá +35% de XP e Insano +75% (`HORDE_DIFFICULTIES`); a maior dificuldade vencida fica marcada em cada bioma (estrela roxa = Difícil, vermelha = Insano).
+  - [x] Ceifador solta um coração a cada fase; Difícil e Insano defendem e revidam mais.
+  - [ ] Equilíbrio medido só com jogador simulado: falta confirmar em aparelho real.
+  - [ ] Arte do baú e das relíquias é provisória (`ChestIcon.tsx`).
+- **2026-12-23 · Claude · Etapa 6, desafios e dificuldade:**
+  - [x] Bioma 07: 2 ondas + Ceifador (`soul_reaper`) em 3 fases (60% e 30% de vida), com reforços (`HORDE_BOSS`) e barra própria no HUD.
+  - [x] **Desafio (sistema temporário):** nos biomas 02, 05 e 07 o lutador a liberar entra depois das ondas; só libera quem o vencer (`HORDE_CHALLENGE`).
+  - [x] Trava de lutador vale em **todos os modos** para quem joga (`isFighterUnlocked`); no 1x1 a CPU pode ser qualquer rival.
+  - [x] Prêmios em tela cheia antes do resultado, um por vez (`RewardReveal.tsx`).
+  - [x] Defesa da CPU por dificuldade (`AI_SKILLS` em `src/modes/aiProfiles.ts`): Normal não esquiva; Difícil esquiva e defende; Insano lê golpes repetidos, faz parry e revida.
+- **Horda (plano aprovado pelo dono, uma etapa por vez):** 1) Selva Gótica completa ✔ · 2) estrelas, tempo e recorde ✔ · 3) mapa dos 7 biomas ✔ · 4) XP, nível por lutador e golpes por nível (só na Horda) ✔ · 5) biomas 02–06 ✔ · 6) bioma 07 com o Ceifador em 3 fases ✔ · 7) equilíbrio, baú e dificuldades ✔. O Titã de Obsidiana do mapa de referência foi trocado pelo Ceifador.
 - **Lançamento Y8:** decidir se o primeiro release da Y8 sai com todos os modos (Fight 1×1, Arcade, Horda, Treino) ou focado primeiro em Fight 1×1 / Arcade sem sistema de fases.
 - **Futuro elenco de inimigos e Chefe Final definitivo:** substituir `reaper_boss` e as variações de Caranguejo quando os novos chefes/mini-inimigos exclusivos forem criados.
 - **Modo história:** liberado pelo dono em `2026-12-25` e estrutura aprovada: capítulo Corpo-Seco, 6 pontos no mapa da caatinga (`hotplush/grimm-mara-iso`, pasta `exportados`): condição, defesa, dupla, aposta dos deuses, condição difícil, chefe que muda a arena. Falta implementar; perguntas de lore em aberto (não inventar).
@@ -130,6 +200,28 @@
 - **Cuca extras:** adicionar vozes em `public/audio/voice/cuca_{intro,win,lose}.mp3` e arte de final `public/endings/ending_cuca.jpg`.
 
 ---
+
+### Arte nova de dois inimigos (Claude, 2026-12-24)
+- [x] `corredor` agora é um lobo-guará (era o rato verde) e `guarda_lamina` é um Mapinguari de facão (era o ciclope de chifres). Mesmos nomes de arquivo, vida, dano e tempo de aviso do golpe.
+- [x] Variação de cor por bioma refeita para o pelo laranja: lobo cinza na Cidadela e no Castelo, avermelhado no Abismo.
+- [ ] `guarda_lamina_01_idle.png` é provisório: respiração feita a partir do 1º quadro da caminhada. Falta a folha "parado" (4 quadros).
+
+### Última revisão antes da 1ª publicação (Claude, 2026-12-24)
+- [x] Corrigido: lutador derrotado ficava todo branco e a tela tremia durante o K.O. inteiro (1x1, Arcade, chefes).
+- [x] Efeito de tela dos especiais desenhado em metade do tamanho e um quadro sim, outro não: mesmo visual, menos travadas.
+- [x] Testado em simulação: 117 lutas completas, 1.080 toques aleatórios, todos os modos no pacote do portal, sem erro.
+- [x] Música para também quando o jogo perde o foco (regra do Y8: `docs.y8.com/studio/game-requirements/`); um toque devolve o som.
+- [x] Mídia do Y8 (`docs.y8.com/studio/media/`): prints só de luta, sem menu; vídeo é gravação contínua (`trailer/codigo-exemplo/video-y8.cjs`), **não** o trailer, que seria recusado.
+- [x] Anúncios do Y8 (24/12, Claude): SDK entra só no `release/grimm-mara-y8.zip` (`scripts/build_y8.py`). Pedido apenas ao tocar em Próxima fase/Próxima luta/Revanche (`src/platform/adBreak.ts`); sem anúncio, o jogo segue. APK e itch.io não têm SDK.
+- [x] `npm run build:y8` agora gera **dois** ZIPs: `grimm-mara-y8.zip` (só Y8) e `grimm-mara-itch.zip` (itch.io e outros portais).
+- [ ] Ver um anúncio real na prévia do Y8 (aqui só foi possível simular).
+- [ ] Falta confirmar em aparelho real e dentro dos sites (itch.io e Y8).
+
+### Trailer de lançamento (Claude, 2026-12-24)
+- [x] Versão 2: 54 s, 1920×1080 a 60 fps, PT e EN, com lutas coreografadas (golpe, dano, reação e finalização).
+- [x] Versão vertical: 31 s, 1080×1920 a 60 fps, PT e EN (`trailer/codigo-exemplo/vertical.html`).
+- [x] Roteiro cena por cena, storyboard e vídeo de exemplo (43 s) em [`trailer/`](./trailer/ROTEIRO-TRAILER.md). Fora de `public/`: não entra no ZIP dos portais nem no APK.
+- [ ] Opcional: acabamento extra do trailer (Antigravity). Não alterar o jogo.
 
 ## 6. Protocolo de Colaboração Multi-Agente (Antigravity + Claude)
 
