@@ -4,7 +4,7 @@
 > **Regra obrigatória:** Sempre ler este arquivo antes de mexer no repositório e atualizar as seções abaixo a cada mudança grande (features, assets integrados, builds, refactors ou remoção de sistemas).
 
 - **Última atualização:** `2026-12-25`
-- **Skills de jogo para os agentes:** instaladas em `.claude/skills/` (não entram nas builds)
+- **Skills de jogo para os agentes:** 20 selecionadas em `.claude/skills/` (não entram nas builds). Guia de instalação para PC no Google Drive do dono, pasta **Programação no PC**
 - **Branch ativa de desenvolvimento:** `mylegend-v2`
 - **Último agente a editar:** `Claude`
 - **Lore oficial:** [`docs/LORE.md`](./docs/LORE.md) (deuses Tragédia e Comédia, receptáculos, núcleos)

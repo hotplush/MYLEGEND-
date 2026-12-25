@@ -1,9 +1,7 @@
-# Skills de terceiros em .claude/skills (copiadas em 2026-12-25)
+# Skills de terceiros em .claude/skills
 
-| Origem | Commit | Skills | Licença |
-|---|---|---|---|
-| github.com/phaserjs/phaser (skills/) | f23171b | 33 | phaser/LICENSE.md |
-| github.com/gamedev-skills/awesome-gamedev-agent-skills | 2edd54a | 82 + router | gamedev-skills/ |
-| github.com/CloudAI-X/threejs-skills | 9dd1234 | 18 | threejs-skills/LICENSE |
+19 skills copiadas de github.com/gamedev-skills/awesome-gamedev-agent-skills (commit 2edd54a, licença Apache-2.0 em `gamedev-skills/`),
+escolhidas por servirem a este jogo. A `jogo-pequeno` veio de um artigo do Condz (@condzxyz), indicado pelo dono.
 
-A skill `jogo-pequeno` é nossa, copiada de um artigo indicado pelo dono do projeto.
+O conjunto completo instalado antes (134: Phaser, gamedev-skills e three.js) está no commit 3237104:
+`git checkout 3237104 -- .claude/skills .claude/third-party`
