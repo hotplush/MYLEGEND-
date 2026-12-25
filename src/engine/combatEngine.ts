@@ -145,6 +145,11 @@ interface BufferedInput {
   special1: number;
   special2: number;
   special3: number;
+  /** Botão de especial apertado (-1 = nenhum) e há quanto tempo */
+  strongIdx: -1 | 0 | 1 | 2;
+  strongTime: number;
+  /** Dash apertado enquanto apanhava */
+  escape: number;
 }
 
 function createBufferedInput(): BufferedInput {
@@ -162,6 +167,9 @@ function createBufferedInput(): BufferedInput {
     special1: 0,
     special2: 0,
     special3: 0,
+    strongIdx: -1,
+    strongTime: 0,
+    escape: 0,
   };
 }
 
@@ -192,6 +200,20 @@ const SLOT_COLORS: Record<PlayerSlot, string> = {
 };
 /** Quem está do outro lado na luta 2x2 */
 const RIVAL_COLOR = '#FF5A5A';
+
+/** Energia com escolha: a barra cheia vira um especial forte (segurar) ou metade dela vira escape (Dash apanhando). */
+const ENERGY = {
+  holdSec: 0.22,
+  strongDamage: 1.4,
+  strongCooldown: 0.78,
+  escapeCost: 50,
+  /** Preso por menos que isto, o Dash comum já sai sozinho: não gasta a barra */
+  escapeMinStun: 6,
+  escapeInvuln: 20,
+  escapeRadius: 110,
+  escapePush: 260,
+  escapeStun: 16,
+};
 
 /** Regras da Horda em equipe. A dificuldade por quantidade de lutadores fica em HORDE_TEAM. */
 const SQUAD_RULES = { reviveHp: 0.4, leash: 345 };
@@ -235,6 +257,15 @@ const HURT_BONUS: Partial<Record<CharacterId, number>> = {
   reaper_boss: 4,
 };
 const hurtBonus = (actor: FighterActor): number => HURT_BONUS[actor.characterId] ?? 0;
+
+/** O mesmo golpe, quebrando a defesa em todas as partes dele. */
+const breaksGuard = (move: SpecialMoveSpec): SpecialMoveSpec => ({
+  ...move,
+  armorBreak: true,
+  modules: move.modules?.map((m) => ({ ...m, armorBreak: true })),
+});
+
+const SPECIAL_ACTIONS = ['special1', 'special2', 'special3'] as const;
 
 /** No meio de um golpe ou Dash: não anda, não se defende e não faz parry. */
 const isCommitted = (state: AnimationState): boolean =>
@@ -309,6 +340,7 @@ export class PixelCombatEngine {
   private padWasAttackHeld: Partial<Record<PlayerSlot, boolean>> = {};
   private padWasBlockHeld: Partial<Record<PlayerSlot, boolean>> = {};
   private padWasDown: Partial<Record<PlayerSlot, boolean>> = {};
+  private padWasSpecial: Record<PlayerSlot, boolean[]> = { p1: [], p2: [], p3: [], p4: [] };
   private squad: SquadPlayer[] = [];
   private foeOf = new WeakMap<FighterActor, FighterActor>();
   /** Pausa de impacto de cada lutador na luta em equipe, e a folga até a próxima */
@@ -781,6 +813,8 @@ export class PixelCombatEngine {
 
   public setPaused(paused: boolean): void {
     this.paused = paused;
+    // O botão pode ser solto com o jogo parado: ninguém volta com o especial preso
+    for (const buf of [this.p1Input, this.p2Input, ...this.squad.map((m) => m.input)]) buf.strongIdx = -1;
     soundEngine.setPaused(paused);
     if (!paused) {
       this.lastTimestamp = performance.now();
@@ -1055,6 +1089,44 @@ export class PixelCombatEngine {
     target.blockHeld = held;
   }
 
+  /** Botão do especial: o golpe sai na hora. Se o botão continuar apertado com a barra cheia, vira forte (`stepStrongHolds`). */
+  public setSpecialHold(player: PlayerSlot, idx: 0 | 1 | 2, held: boolean): void {
+    if (this.paused) return;
+    const buf = this.inputOf(player);
+    if (!held) {
+      if (buf.strongIdx === idx) buf.strongIdx = -1;
+      return;
+    }
+    const actor = this.actorOf(player);
+    if (actor && this.canUseSpecial(actor, idx)) {
+      buf.strongIdx = idx;
+      buf.strongTime = 0;
+    }
+    this.triggerAction(player, SPECIAL_ACTIONS[idx]);
+  }
+
+  /** Conta o tempo do botão apertado (também com a tela congelada) e deixa o golpe forte antes de ele acertar. */
+  private stepStrongHolds(dt: number): void {
+    const step = (buf: BufferedInput, actor?: FighterActor): void => {
+      if (!actor) return;
+      actor.strongWait = false;
+      if (buf.strongIdx < 0) return;
+      buf.strongTime += dt;
+      const idx = buf.strongIdx as 0 | 1 | 2;
+      const casting =
+        actor.state === SPECIAL_ACTIONS[idx] && !actor.stateTriggerFired && actor.energy >= actor.maxEnergy;
+      if (buf.strongTime < ENERGY.holdSec) {
+        actor.strongWait = casting;
+        return;
+      }
+      buf.strongIdx = -1;
+      if (casting) this.empowerSpecial(actor, idx);
+    };
+    step(this.p1Input, this.p1);
+    if (this.config.mode === 'fight' && this.config.opponentType === 'p2') step(this.p2Input, this.enemies[0]);
+    for (const m of this.squad) step(m.input, m.actor);
+  }
+
   public setDownHold(player: PlayerSlot, held: boolean): void {
     this.inputOf(player).downHeld = held;
   }
@@ -1073,7 +1145,9 @@ export class PixelCombatEngine {
         return;
       }
     }
-    if (action === 'throw') {
+    if (action === 'dash' && actor && this.canEscape(actor)) {
+      target.escape = INPUT_BUFFER_SEC;
+    } else if (action === 'throw') {
       target.throwBtn = INPUT_BUFFER_SEC;
     } else {
       target[action] = INPUT_BUFFER_SEC;
@@ -1089,6 +1163,7 @@ export class PixelCombatEngine {
     buf.special1 = Math.max(0, buf.special1 - dt);
     buf.special2 = Math.max(0, buf.special2 - dt);
     buf.special3 = Math.max(0, buf.special3 - dt);
+    buf.escape = Math.max(0, buf.escape - dt);
   }
 
   private resetActorForRound(actor: FighterActor, x: number, facing: 1 | -1): void {
@@ -1263,6 +1338,10 @@ export class PixelCombatEngine {
         this.padWasBlockHeld[player] = false;
         this.setBlockHold(player, false);
       }
+      if (this.padWasSpecial[player].length > 0) {
+        this.padWasSpecial[player] = [];
+        this.inputOf(player).strongIdx = -1;
+      }
       return false;
     }
 
@@ -1302,9 +1381,10 @@ export class PixelCombatEngine {
     if (pad.jumpPressed) this.triggerAction(player, 'jump');
     if (pad.dashPressed) this.triggerAction(player, 'dash');
     if (pad.throwPressed) this.triggerAction(player, 'throw');
-    if (pad.special1Pressed) this.triggerAction(player, 'special1');
-    if (pad.special2Pressed) this.triggerAction(player, 'special2');
-    if (pad.special3Pressed) this.triggerAction(player, 'special3');
+    pad.specialsHeld.forEach((held, i) => {
+      if (held !== Boolean(this.padWasSpecial[player][i])) this.setSpecialHold(player, i as 0 | 1 | 2, held);
+      this.padWasSpecial[player][i] = held;
+    });
     return false;
   }
 
@@ -1468,6 +1548,8 @@ export class PixelCombatEngine {
       this.vfx.update(dt, ARENA_HALF_WIDTH, [], () => [], () => {}, () => {});
       return;
     }
+
+    this.stepStrongHolds(rawDt);
 
     if (this.hitstopFrames > 0) {
       this.hitstopFrames -= 1;
@@ -1796,7 +1878,7 @@ export class PixelCombatEngine {
       onStartAttack: (a) => this.startBasicAttack(a),
       onStartThrow: (a) => this.startThrow(a),
       onAirTech: (a) => this.performAirTech(a, -a.facing),
-      onStartSpecial: (a, idx) => this.tryStartSpecial(a, idx),
+      onStartSpecial: (a, idx) => this.tryStartSpecial(a, idx, true),
       onSetState: (a, st) => this.setActorState(a, st),
       onBossPhaseChange: (boss, newPhase) => {
         this.applyStatus(boss, 'superArmor', 2.4);
@@ -2027,6 +2109,12 @@ export class PixelCombatEngine {
       buf.jump = 0;
       buf.blockJustPressed = 0;
       this.performAirTech(actor, buf.moveX);
+      return;
+    }
+
+    if (buf.escape > 0 && this.canEscape(actor)) {
+      buf.escape = 0;
+      this.energyEscape(actor);
       return;
     }
 
@@ -2496,6 +2584,49 @@ export class PixelCombatEngine {
     this.setActorState(attacker, 'hit', true);
   }
 
+  /** Apanhando, com metade da barra: o Dash vira escape. Defesa quebrada e atordoamento não têm saída. */
+  private canEscape(actor: FighterActor): boolean {
+    return (
+      actor.state === 'hit' &&
+      actor.energy >= ENERGY.escapeCost &&
+      actor.hitstunFrames >= ENERGY.escapeMinStun &&
+      actor.guardCrushFrames <= 0 &&
+      !this.hasStatus(actor, 'stun')
+    );
+  }
+
+  /** Gasta metade da barra, se solta e empurra quem está em volta, sem tirar vida. */
+  private energyEscape(actor: FighterActor): void {
+    actor.energy -= ENERGY.escapeCost;
+    actor.hitstunFrames = 0;
+    actor.hitstunChainCount = 0;
+    actor.airTechReady = false;
+    actor.invulnFrames = ENERGY.escapeInvuln;
+    actor.vx = 0;
+    this.setActorState(actor, actor.y < 0 ? 'jump' : 'idle', true);
+
+    const foes = actor.team === 'p1' ? this.enemies : this.heroes();
+    for (const foe of foes) {
+      const dx = foe.x - actor.x;
+      if (foe.state === 'death' || foe.invulnFrames > 0) continue;
+      if (Math.abs(dx) > ENERGY.escapeRadius || Math.abs(foe.y - actor.y) > 80) continue;
+      foe.vx = (dx === 0 ? actor.facing : Math.sign(dx)) * ENERGY.escapePush;
+      if (foe.superArmorFrames > 0 || this.hasStatus(foe, 'superArmor')) continue;
+      foe.hitstunFrames = Math.max(foe.hitstunFrames, ENERGY.escapeStun);
+      foe.isBlocking = false;
+      foe.chargeTime = 0;
+      this.setActorState(foe, 'hit', true);
+    }
+
+    this.pushAfterimage(actor, '#54FFE8');
+    this.hitstopFrames = Math.max(this.hitstopFrames, 3);
+    this.triggerScreenShake(6, 3);
+    this.vfx.spawnShockRing(actor.x, actor.y - 30, ENERGY.escapeRadius, '#54FFE8');
+    this.vfx.spawnDamageNumber(actor.x, actor.y - 76, t('ESCAPOU!'), '#54FFE8');
+    soundEngine.playPerfectDodge(this.getSpatialPan(actor.x));
+    this.rumble('parry', actor);
+  }
+
   /** O Ceifador do bioma 07 bate mais forte a cada fase; os outros desafiantes têm um valor só. */
   private finalBossDamage(actor: FighterActor): number {
     if (this.config.mode !== 'horde' || !actor.isBoss) return 1;
@@ -2511,9 +2642,39 @@ export class PixelCombatEngine {
     return getLevelInfo(this.hordeStartXp).level >= need ? 0 : need;
   }
 
-  private tryStartSpecial(actor: FighterActor, idx: 0 | 1 | 2): boolean {
-    if (actor.team === 'p1' && this.specialLockLevel(idx) > 0) return false;
-    if (actor.specialCooldowns[idx] > 0) return false;
+  /** Gasta a barra toda: o golpe que está saindo fica forte. */
+  private empowerSpecial(actor: FighterActor, idx: 0 | 1 | 2): void {
+    actor.energy = 0;
+    actor.specialCooldowns[idx] *= ENERGY.strongCooldown;
+    this.activeOverdriveCast.add(actor.uid);
+    this.zoomPunch = Math.max(this.zoomPunch, 0.045);
+    this.vfx.spawnDamageNumber(actor.x, actor.y - 72, 'OVERDRIVE!', '#FFE047');
+    // O ULT já parou a tela ao sair: ao ficar forte só muda a cor
+    const pause = idx !== 2 || this.superFlashFrames <= 0;
+    this.superFlash(actor, '#FFE047', `OVERDRIVE · ${this.moveOf(actor, idx).name}`, pause);
+  }
+
+  /** Clarão e pausa do golpe grande. Parceiro da CPU solta o dele sem parar a tela de quem joga. */
+  private superFlash(actor: FighterActor, color: string, label: string, pause = true): void {
+    if (actor.team === 'p1' && this.squadOf(actor)?.cpu) return;
+    this.zoomPunch = Math.max(this.zoomPunch, 0.042);
+    if (this.lowFxMode) return;
+    if (pause) {
+      this.hitstopFrames = Math.max(this.hitstopFrames, 7);
+      soundEngine.playSuperFlash();
+    }
+    this.superFlashFrames = 20;
+    this.superFlashColor = color;
+    this.superFlashLabel = label;
+    this.superFlashX = actor.x;
+  }
+
+  private canUseSpecial(actor: FighterActor, idx: 0 | 1 | 2): boolean {
+    return actor.specialCooldowns[idx] <= 0 && !(actor.team === 'p1' && this.specialLockLevel(idx) > 0);
+  }
+
+  private tryStartSpecial(actor: FighterActor, idx: 0 | 1 | 2, strong = false): boolean {
+    if (!this.canUseSpecial(actor, idx)) return false;
     actor.repeatedAttacks = 0;
     const move = this.moveOf(actor, idx);
     if (this.config.mode === 'horde' && actor.team === 'p2' && !actor.isBoss) {
@@ -2528,16 +2689,9 @@ export class PixelCombatEngine {
       this.config.onCombatMilestone?.('throw_or_special');
     }
 
-    const isOverdrive = actor.energy >= actor.maxEnergy;
-    actor.specialCooldowns[idx] = move.cooldown * cdMult * (isOverdrive ? 0.78 : 1.0);
-    if (isOverdrive) {
-      actor.energy = 0;
-      this.activeOverdriveCast.add(actor.uid);
-      this.zoomPunch = Math.max(this.zoomPunch, 0.045);
-      this.vfx.spawnDamageNumber(actor.x, actor.y - 72, 'OVERDRIVE!', '#FFE047');
-    } else {
-      this.activeOverdriveCast.delete(actor.uid);
-    }
+    const isOverdrive = strong && actor.energy >= actor.maxEnergy;
+    actor.specialCooldowns[idx] = move.cooldown * cdMult;
+    this.activeOverdriveCast.delete(actor.uid);
 
     // Aplica buffs de início (ex: superArmor imediata durante o cast!)
     if (move.modules) {
@@ -2548,18 +2702,8 @@ export class PixelCombatEngine {
       }
     }
 
-    // Parceiro da CPU solta o golpe sem parar a tela de quem joga
-    if ((idx === 2 || isOverdrive) && !(actor.team === 'p1' && this.squadOf(actor)?.cpu)) {
-      this.zoomPunch = Math.max(this.zoomPunch, 0.042);
-      if (!this.lowFxMode) {
-        this.superFlashFrames = 20;
-        this.superFlashColor = isOverdrive ? '#FFE047' : move.primaryColor;
-        this.superFlashLabel = isOverdrive ? `OVERDRIVE · ${move.name}` : move.name;
-        this.superFlashX = actor.x;
-        this.hitstopFrames = Math.max(this.hitstopFrames, 7);
-        soundEngine.playSuperFlash();
-      }
-    }
+    if (isOverdrive) this.empowerSpecial(actor, idx);
+    else if (idx === 2) this.superFlash(actor, move.primaryColor, move.name);
 
     if (move.invulnerable) {
       actor.invulnFrames = 16;
@@ -2589,7 +2733,8 @@ export class PixelCombatEngine {
   private executeSkillModules(
     actor: FighterActor,
     move: SpecialMoveSpec,
-    effectiveDamage: number
+    effectiveDamage: number,
+    strong = false
   ): void {
     this.vfx.spawnSpecialVfx(actor, move, effectiveDamage);
     if (!move.modules) return;
@@ -2688,6 +2833,7 @@ export class PixelCombatEngine {
           secondaryColor: secondary,
           vfxSrc: mod.vfxSrc ?? move.beamVfxSrc,
           armorBreak: Boolean(mod.armorBreak ?? move.armorBreak),
+          contactBreak: strong,
           onHitStatus: mod.onHitStatus,
           moveId: move.id,
         };
@@ -3023,7 +3169,7 @@ export class PixelCombatEngine {
             rush.moveId,
             rush.color,
             true,
-            false
+            rush.contactBreak
           );
           // Invulnerável logo depois do golpe: fez parry, escapou ou voltou pela relíquia
           if (rush.onHitStatus && t.invulnFrames <= 0) {
@@ -3129,7 +3275,7 @@ export class PixelCombatEngine {
       actor.telegraphHeld += dt;
       actor.frameTimer = 0;
       actor.vx *= 0.8;
-    } else if (!actor.diving || actor.frameIndex < triggerFrame) {
+    } else if ((!actor.diving && !actor.strongWait) || actor.frameIndex < triggerFrame) {
       actor.frameTimer += dt;
     }
     const stepSec = 1 / Math.max(1, fps);
@@ -3152,7 +3298,8 @@ export class PixelCombatEngine {
       }
     }
 
-    if (!actor.stateTriggerFired && actor.frameIndex >= triggerFrame) {
+    // Botão do especial ainda apertado: segura o golpe por um instante até saber se ele vira forte
+    if (!actor.stateTriggerFired && !actor.strongWait && actor.frameIndex >= triggerFrame) {
       if (actor.state === 'attack' || actor.state === 'heavy') {
         actor.stateTriggerFired = true;
         this.executeMeleeAttack(actor);
@@ -3164,15 +3311,13 @@ export class PixelCombatEngine {
         actor.stateTriggerFired = true;
         const idx = actor.state === 'special1' ? 0 : actor.state === 'special2' ? 1 : 2;
         const move = this.moveOf(actor, idx);
-        const isOd = this.activeOverdriveCast.has(actor.uid);
+        // O rival da CPU gasta a barra só pela recarga menor: não bate mais forte nem quebra a defesa
+        const isStrong = this.activeOverdriveCast.has(actor.uid) && !this.isCpu(actor);
         this.activeOverdriveCast.delete(actor.uid);
         const dmgMult =
-          actor.team === 'p1'
-            ? this.p1DamageBonus * (isOd ? 1.28 : 1.0)
-            : this.isCpu(actor)
-              ? this.waveDamage(actor)
-              : 1;
-        this.executeSkillModules(actor, move, Math.round(move.damage * dmgMult));
+          (actor.team === 'p1' ? this.p1DamageBonus : this.isCpu(actor) ? this.waveDamage(actor) : 1) *
+          (isStrong ? ENERGY.strongDamage : 1);
+        this.executeSkillModules(actor, isStrong ? breaksGuard(move) : move, Math.round(move.damage * dmgMult), isStrong);
         this.triggerScreenShake(idx === 2 ? 10 : 6, idx === 2 ? 4 : 2);
       }
     }
@@ -4252,6 +4397,7 @@ export class PixelCombatEngine {
         guardMax: this.p1.guardMax,
         guardCrushed: this.p1.guardCrushFrames > 0,
         overdriveReady: this.p1.energy >= this.p1.maxEnergy,
+        escapeReady: this.canEscape(this.p1),
         chargeRatio:
           this.p1.chargeTime >= CHARGE_START_SEC
             ? Math.min(
@@ -4743,6 +4889,16 @@ export class PixelCombatEngine {
       ctx.fillRect(x - width / 2, top + 4, fill(actor.trailHp), 4);
       ctx.fillStyle = color;
       ctx.fillRect(x - width / 2, top + 4, fill(actor.hp), 4);
+      // Energia só de quem é pessoa: dourada quando dá o golpe forte, com a marca do escape no meio
+      if (!this.squadOf(actor)?.cpu) {
+        const ratio = Math.max(0, Math.min(1, actor.energy / actor.maxEnergy));
+        ctx.fillStyle = 'rgba(8, 4, 16, 0.82)';
+        ctx.fillRect(x - width / 2 - 1, top + 9, width + 2, 4);
+        ctx.fillStyle = ratio >= 1 ? '#FFE047' : '#4BD9FF';
+        ctx.fillRect(x - width / 2, top + 10, Math.round(width * ratio), 2);
+        ctx.fillStyle = '#05030C';
+        ctx.fillRect(x, top + 10, 1, 2);
+      }
     }
     ctx.restore();
   }

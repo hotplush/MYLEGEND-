@@ -48,6 +48,19 @@ interface CombatSceneProps {
   onExitToTitle: () => void;
 }
 
+/** Tecla de cada especial. As do P2 só valem na luta entre duas pessoas. */
+const SPECIAL_KEYS: Record<string, ['p1' | 'p2', 0 | 1 | 2]> = {
+  KeyK: ['p1', 0],
+  KeyL: ['p1', 1],
+  KeyU: ['p1', 2],
+  KeyO: ['p2', 0],
+  Numpad2: ['p2', 0],
+  KeyP: ['p2', 1],
+  Numpad3: ['p2', 1],
+  Enter: ['p2', 2],
+  Numpad4: ['p2', 2],
+};
+
 const TUTORIAL_MILESTONES: CombatMilestoneEvent[] = [
   'combo_dash',
   'charged_hit',
@@ -129,6 +142,7 @@ function makeInitialSnapshot(
       guardMax: 100,
       guardCrushed: false,
       overdriveReady: false,
+      escapeReady: false,
       chargeRatio: 0,
       blocking: false,
       dashCd: 0,
@@ -435,6 +449,11 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       }
     };
 
+    const holdSpecial = (code: string, down: boolean) => {
+      const key = SPECIAL_KEYS[code];
+      if (key && (key[0] === 'p1' || localP2)) engine.setSpecialHold(key[0], key[1], down);
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
       if (e.code === 'Escape' || (e.code === 'KeyP' && !localP2)) {
@@ -467,9 +486,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       }
       if (e.code === 'KeyJ') engine.setAttackHold('p1', true);
       if (e.code === 'KeyH') engine.triggerAction('p1', 'throw');
-      if (e.code === 'KeyK') engine.triggerAction('p1', 'special1');
-      if (e.code === 'KeyL') engine.triggerAction('p1', 'special2');
-      if (e.code === 'KeyU') engine.triggerAction('p1', 'special3');
+      holdSpecial(e.code, true);
 
       if (localP2) {
         if (e.code === 'ArrowUp') engine.triggerAction('p2', 'jump');
@@ -479,9 +496,6 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         }
         if (e.code === 'KeyN' || e.code === 'Numpad5') engine.triggerAction('p2', 'throw');
         if (e.code === 'KeyI' || e.code === 'Numpad1') engine.setAttackHold('p2', true);
-        if (e.code === 'KeyO' || e.code === 'Numpad2') engine.triggerAction('p2', 'special1');
-        if (e.code === 'KeyP' || e.code === 'Numpad3') engine.triggerAction('p2', 'special2');
-        if (e.code === 'Enter' || e.code === 'Numpad4') engine.triggerAction('p2', 'special3');
       }
     };
 
@@ -489,6 +503,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       held.delete(e.code);
       syncAxes();
       if (e.code === 'KeyJ') engine.setAttackHold('p1', false);
+      holdSpecial(e.code, false);
       if (e.code === 'KeyS' || (!localP2 && e.code === 'ArrowDown')) {
         engine.setBlockHold('p1', false);
       }
@@ -750,6 +765,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         onDownHoldP1={(held) => engineRef.current?.setDownHold('p1', held)}
         onActionP1={(act) => engineRef.current?.triggerAction('p1', act)}
         onAttackHoldP1={(held) => engineRef.current?.setAttackHold('p1', held)}
+        onSpecialHoldP1={(idx, held) => engineRef.current?.setSpecialHold('p1', idx, held)}
         onBlockHoldP1={(held) => engineRef.current?.setBlockHold('p1', held)}
         onChooseUpgrade={(id) => engineRef.current?.applyHordeUpgrade(id)}
         onTrainingResetCd={() => engineRef.current?.resetTrainingCooldowns()}
@@ -851,6 +867,18 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                           <img src={COMMON_ACTION_ICONS.grab} alt="" aria-hidden="true" className="gm-movelist-icon" />
                           <kbd className="gm-movelist-key">{hints.throwKey}</kbd>
                           <span>{t('Agarrão (quebra defesa) · Pulo no ar = Air Tech')}</span>
+                        </div>
+                      </div>
+
+                      <div className="gm-movelist-head">{t('ENERGIA: VOCÊ ESCOLHE')}</div>
+                      <div className="gm-movelist-basics">
+                        <div className="gm-movelist-row">
+                          <kbd className="gm-movelist-key">{t('SEGURE')} {hints.sp1}</kbd>
+                          <span>{t('Barra cheia: o especial bate 40% mais forte, quebra a defesa e gasta tudo')}</span>
+                        </div>
+                        <div className="gm-movelist-row">
+                          <kbd className="gm-movelist-key">{hints.dash}</kbd>
+                          <span>{t('Apanhando, com metade da barra: escapa do combo e empurra quem está perto')}</span>
                         </div>
                       </div>
 

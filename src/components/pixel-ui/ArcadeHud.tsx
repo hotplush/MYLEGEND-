@@ -61,9 +61,10 @@ interface ArcadeHudProps {
   onMoveP1: (dir: number) => void;
   onDownHoldP1: (held: boolean) => void;
   onActionP1: (
-    action: 'jump' | 'attack' | 'dash' | 'throw' | 'special1' | 'special2' | 'special3'
+    action: 'jump' | 'attack' | 'dash' | 'throw'
   ) => void;
   onAttackHoldP1: (held: boolean) => void;
+  onSpecialHoldP1: (idx: 0 | 1 | 2, held: boolean) => void;
   onBlockHoldP1: (held: boolean) => void;
   onChooseUpgrade: (id: HordeUpgradeId) => void;
   onTrainingResetCd?: () => void;
@@ -87,6 +88,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
   onDownHoldP1,
   onActionP1,
   onAttackHoldP1,
+  onSpecialHoldP1,
   onBlockHoldP1,
   onChooseUpgrade,
   onTrainingResetCd,
@@ -98,6 +100,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
   const p1Critical = snapshot.p1.hp > 0 && snapshot.p1.hp <= snapshot.p1.maxHp * 0.28;
   const chargePct = Math.round(snapshot.p1.chargeRatio * 100);
   const chargeMax = snapshot.p1.chargeRatio >= 0.99;
+  const dashOnCd = snapshot.p1.dashCd > 0.08;
   const isDuel = snapshot.mode === 'fight' || snapshot.mode === 'arcade';
   const isWave = snapshot.mode === 'horde' || snapshot.mode === 'boss_rush';
   // Horda Infinita: a trilha mostra as 5 ondas até o próximo desafiante
@@ -360,6 +363,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
             roundWins={snapshot.fight?.p1Wins ?? 0}
             roundsToWin={isDuel ? 2 : 0}
             overdriveReady={snapshot.p1.overdriveReady}
+            spendsEnergy
             level={snapshot.p1.level}
           />
           {snapshot.p1.comboCount > 1 && (
@@ -464,6 +468,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
               roundWins={snapshot.fight?.p2Wins ?? 0}
               roundsToWin={isDuel ? 2 : 0}
               overdriveReady={snapshot.p2.energy >= snapshot.p2.maxEnergy}
+              spendsEnergy={snapshot.mode === 'fight' && snapshot.opponentType === 'p2'}
               reversed
             />
           </div>
@@ -900,7 +905,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                 const cd = snapshot.p1.specialCds[i];
                 const maxCd = snapshot.p1.specialMaxCds[i];
                 const pct = Math.min(100, (cd / Math.max(0.01, maxCd)) * 100);
-                const actionName = i === 0 ? 'special1' : i === 1 ? 'special2' : 'special3';
+                const hold = (held: boolean) => onSpecialHoldP1(i as 0 | 1 | 2, held);
                 const slotCls = i === 0 ? 'rad-slot-sp1' : i === 1 ? 'rad-slot-sp2' : 'rad-slot-sp3';
                 const lockLevel = snapshot.p1.specialLocks[i];
                 const onCd = cd > 0.08;
@@ -917,8 +922,11 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                     aria-label={lockLevel ? t`${sp.name}, libera no nível ${lockLevel}` : sp.name}
                     onPointerDown={(e) => {
                       e.preventDefault();
-                      onActionP1(actionName);
+                      hold(true);
                     }}
+                    onPointerUp={() => hold(false)}
+                    onPointerLeave={() => hold(false)}
+                    onPointerCancel={() => hold(false)}
                   >
                     <img
                       src={spIcons[i]}
@@ -943,9 +951,9 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
               <button
                 type="button"
                 className={`rad-btn is-sat has-icon rad-slot-dash ${
-                  snapshot.p1.dashCd > 0.08 ? 'is-on-cd' : ''
+                  snapshot.p1.escapeReady ? 'is-escape' : dashOnCd ? 'is-on-cd' : ''
                 }`}
-                aria-label={t('Dash e Esquiva')}
+                aria-label={snapshot.p1.escapeReady ? t('Escapar do combo') : t('Dash e Esquiva')}
                 onPointerDown={(e) => {
                   e.preventDefault();
                   onActionP1('dash');
@@ -955,11 +963,15 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                   src={COMMON_ACTION_ICONS.dash}
                   alt=""
                   aria-hidden="true"
-                  className={`rad-icon ${snapshot.p1.dashCd > 0.08 ? 'is-dimmed' : ''}`}
+                  className={`rad-icon ${dashOnCd && !snapshot.p1.escapeReady ? 'is-dimmed' : ''}`}
                   draggable={false}
                 />
-                {dashPct > 0 && <div className="rad-cd-mask" style={{ height: `${dashPct}%` }} />}
-                {snapshot.p1.dashCd > 0.08 ? (
+                {dashPct > 0 && !snapshot.p1.escapeReady && (
+                  <div className="rad-cd-mask" style={{ height: `${dashPct}%` }} />
+                )}
+                {snapshot.p1.escapeReady ? (
+                  <span className="rad-sub-tag">{t('ESCAPAR')}</span>
+                ) : dashOnCd ? (
                   <span className="rad-cd-num tabular-nums">{snapshot.p1.dashCd.toFixed(1)}</span>
                 ) : (
                   <span className="rad-sub-tag">DASH</span>
@@ -1024,9 +1036,12 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                 <img src={fighterIcons.atk} alt="" aria-hidden="true" className="hud-chip-icon" />
                 [{hints.attack}] ATK
               </span>
-              <span className={`hud-compact-chip ${snapshot.p1.dashCd > 0.08 ? 'is-cd' : ''}`}>
+              <span
+                className={`hud-compact-chip ${snapshot.p1.escapeReady ? 'is-escape' : dashOnCd ? 'is-cd' : ''}`}
+              >
                 <img src={COMMON_ACTION_ICONS.dash} alt="" aria-hidden="true" className="hud-chip-icon" />
-                [{hints.dash}] {snapshot.p1.dashCd > 0.08 ? snapshot.p1.dashCd.toFixed(1) : 'DASH'}
+                [{hints.dash}]{' '}
+                {snapshot.p1.escapeReady ? t('ESCAPAR') : dashOnCd ? snapshot.p1.dashCd.toFixed(1) : 'DASH'}
               </span>
               {p1Spec.specials.map((sp, i) => {
                 const cd = snapshot.p1.specialCds[i];

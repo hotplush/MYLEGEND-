@@ -176,7 +176,7 @@ testes['painel de desempenho: desligado de fábrica, liga nas configurações e 
     await p.tocar(/CONCLUIR/);
     await IR.horde(p);
     await lutar(p);
-    await p.touchscreen.tap(tamanho.width / 2, 60);
+    await p.touchscreen.tap(tamanho.width / 2, tamanho.height / 2);
     const painel = p.locator('.gm-perf');
     await painel.waitFor({ timeout: 8000 });
     await p.waitForFunction(() => /\d+ q\/s/.test(document.querySelector('.gm-perf').innerText), null, { timeout: 8000 });
@@ -225,6 +225,91 @@ testes['relatório: conta as falhas e mostra o texto para copiar'] = async (ok, 
   ok(visivel, 'o aviso de copiado ficou escondido');
   if (amb.fotos) await p.screenshot({ path: `${amb.fotos}/relatorio.png` });
   ok((await foraDaTela(p)).length === 0, 'botão fora da tela');
+};
+testes['energia pela tela: toque, segurar o especial, ESCAPAR no botão do Dash e teclado'] = async (ok, amb) => {
+  await Promise.all([{ width: 844, height: 390 }, { width: 1152, height: 720 }].map(async (tamanho) => {
+    const onde = `${tamanho.width}x${tamanho.height}`;
+    const p = await abrirJogo(amb, { tamanho });
+    await IR.arcade(p);
+    await lutar(p);
+    await p.touchscreen.tap(tamanho.width / 2, tamanho.height / 2);
+    const especial = p.locator('.rad-slot-sp1');
+    const dash = p.locator('.rad-slot-dash');
+    await especial.waitFor({ timeout: 8000 });
+    await p.waitForFunction(() => window.__e.fightRoundPhase === 'fighting', null, { timeout: 20000 });
+    await p.evaluate(() => {
+      const e = window.__e;
+      e.runModularAI = () => {}; // o rival não atrapalha
+      e.eruptionTimer = 1e9;
+      e.p1.maxHp = e.p1.hp = e.enemies[0].maxHp = e.enemies[0].hp = 1e6;
+    });
+    const encher = () => p.evaluate(() => { const e = window.__e; e.p1.energy = 100; e.p1.x = -150; e.p1.vx = 0; e.enemies[0].x = 150; e.p1.specialCooldowns = [0, 0, 0]; });
+    const livre = () => p.waitForFunction(() => window.__e.p1.state === 'idle', null, { timeout: 8000 });
+    const apertar = (onde, tipo) => onde.dispatchEvent(tipo, { pointerId: 5, isPrimary: true, bubbles: true });
+
+    ok((await p.locator('.gm-hud-notch').count()) === 1, `${onde}: a marca de metade devia aparecer só na barra de quem joga`);
+    await encher();
+    const aviso = p.locator('.gm-hud-status-tag', { hasText: /SEGURE O ESPECIAL/ });
+    await aviso.waitFor({ timeout: 4000 });
+    if (amb.fotos) await p.screenshot({ path: `${amb.fotos}/energia-cheia-${onde}.png` });
+
+    // Toque curto: sai o golpe, a barra fica
+    await apertar(especial, 'pointerdown');
+    await apertar(especial, 'pointerup');
+    await p.waitForFunction(() => window.__e.p1.state === 'special1', null, { timeout: 4000 }).catch(() => ok(false, `${onde}: o toque não soltou o especial`));
+    await livre();
+    ok((await p.evaluate(() => window.__e.p1.energy)) === 100, `${onde}: o toque gastou a barra`);
+
+    // Segurar: a barra vai toda
+    await encher();
+    await apertar(especial, 'pointerdown');
+    await p.waitForFunction(() => window.__e.p1.energy < 10, null, { timeout: 4000 }).catch(() => ok(false, `${onde}: segurar não deixou o especial forte`));
+    if (amb.fotos) await p.screenshot({ path: `${amb.fotos}/energia-forte-${onde}.png` });
+    await apertar(especial, 'pointerup');
+    await livre();
+
+    // Apanhando com energia: o botão do Dash vira ESCAPAR, mesmo com o Dash em recarga
+    await p.evaluate(() => {
+      const e = window.__e;
+      const [eu, rival] = [e.p1, e.enemies[0]];
+      eu.x = 0; rival.x = 44; rival.facing = -1; eu.energy = 70; eu.dashCooldown = 0.9;
+      window.__preso = setInterval(() => { if (eu.hitstunFrames < 12) { eu.hitstunFrames = 40; e.setActorState(eu, 'hit', true); } }, 5);
+    });
+    await dash.filter({ hasText: 'ESCAPAR' }).waitFor({ timeout: 4000 }).catch(() => ok(false, `${onde}: o botão não virou ESCAPAR`));
+    // Texto legível: dentro da tela, sem o círculo do botão cortar e sem cair em cima de outro botão
+    const cabe = await dash.evaluate((b) => {
+      const c = b.getBoundingClientRect();
+      const tag = b.querySelector('.rad-sub-tag');
+      const r = document.createRange();
+      r.selectNodeContents(tag);
+      const x = r.getBoundingClientRect();
+      const [cx, cy, meio] = [(c.left + c.right) / 2, (c.top + c.bottom) / 2, (x.top + x.bottom) / 2];
+      const cortado = getComputedStyle(b).overflow !== 'visible' && [x.left, x.right].some((q) => Math.hypot(q - cx, meio - cy) > c.width / 2);
+      const outros = [...document.querySelectorAll('.rad-btn')].filter((o) => o !== b).map((o) => o.getBoundingClientRect());
+      const bate = outros.some((o) => x.left < o.right && x.right > o.left && x.top < o.bottom && x.bottom > o.top);
+      return !cortado && !bate && x.left >= 0 && x.right <= innerWidth && x.top >= 0 && parseFloat(getComputedStyle(tag).fontSize) >= 9;
+    });
+    ok(cabe, `${onde}: ESCAPAR cortado, pequeno ou em cima de outro botão`);
+    if (amb.fotos) await p.screenshot({ path: `${amb.fotos}/energia-escapar-${onde}.png` });
+    await p.evaluate(() => { clearInterval(window.__preso); });
+    await apertar(dash, 'pointerdown');
+    await p.waitForFunction(() => window.__e.p1.energy < 40 && window.__e.p1.hitstunFrames === 0, null, { timeout: 4000 }).catch(() => ok(false, `${onde}: o botão não escapou`));
+    if (amb.fotos) await p.screenshot({ path: `${amb.fotos}/energia-escapou-${onde}.png` });
+    await livre();
+
+    // Teclado: segurar K
+    await encher();
+    await p.keyboard.down('k');
+    await p.waitForFunction(() => window.__e.p1.energy < 10, null, { timeout: 4000 }).catch(() => ok(false, `${onde}: segurar K não deixou forte`));
+    await p.keyboard.up('k');
+    await livre();
+    await encher();
+    await p.keyboard.press('k', { delay: 40 });
+    await p.waitForFunction(() => window.__e.p1.state === 'special1', null, { timeout: 4000 }).catch(() => ok(false, `${onde}: a tecla K não soltou o especial`));
+    await livre();
+    ok((await p.evaluate(() => window.__e.p1.energy)) === 100, `${onde}: tocar K gastou a barra`);
+    ok(p.erros.length === 0, p.erros.join(' | '));
+  }));
 };
 testes['erro na tela mostra aviso e volta ao início sem perder o progresso'] = async (ok, amb) => {
   const p = await abrirJogo(amb, { tamanho: { width: 844, height: 390 } });

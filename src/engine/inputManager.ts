@@ -16,9 +16,7 @@ export interface GamepadCombatFrame {
   blockHeld: boolean;
   downHeld: boolean;
   throwPressed: boolean;
-  special1Pressed: boolean;
-  special2Pressed: boolean;
-  special3Pressed: boolean;
+  specialsHeld: [boolean, boolean, boolean];
   pausePressed: boolean;
 }
 
@@ -68,9 +66,6 @@ interface PrevPadState {
   attack: boolean;
   dash: boolean;
   throwBtn: boolean;
-  special1: boolean;
-  special2: boolean;
-  special3: boolean;
   pause: boolean;
 }
 
@@ -80,9 +75,6 @@ function makeEmptyPrev(): PrevPadState {
     attack: false,
     dash: false,
     throwBtn: false,
-    special1: false,
-    special2: false,
-    special3: false,
     pause: false,
   };
 }
@@ -308,9 +300,7 @@ class UnifiedInputManager {
         blockHeld: false,
         downHeld: false,
         throwPressed: false,
-        special1Pressed: false,
-        special2Pressed: false,
-        special3Pressed: false,
+        specialsHeld: [false, false, false],
         pausePressed: false,
       };
     }
@@ -342,18 +332,12 @@ class UnifiedInputManager {
     const attackPressed = attackNow && !prev.attack;
     const dashPressed = dashNow && !prev.dash;
     const throwPressed = throwNow && !prev.throwBtn;
-    const special1Pressed = sp1Now && !prev.special1;
-    const special2Pressed = sp2Now && !prev.special2;
-    const special3Pressed = sp3Now && !prev.special3;
     const pausePressed = pauseNow && !prev.pause;
 
     prev.jump = jumpNow;
     prev.attack = attackNow;
     prev.dash = dashNow;
     prev.throwBtn = throwNow;
-    prev.special1 = sp1Now;
-    prev.special2 = sp2Now;
-    prev.special3 = sp3Now;
     prev.pause = pauseNow;
 
     const anyInput =
@@ -383,9 +367,7 @@ class UnifiedInputManager {
       blockHeld: blockNow,
       downHeld: axisY > 0.58 || this.isAnyBtnPressed(pad, [13]),
       throwPressed,
-      special1Pressed,
-      special2Pressed,
-      special3Pressed,
+      specialsHeld: [sp1Now, sp2Now, sp3Now],
       pausePressed,
     };
   }

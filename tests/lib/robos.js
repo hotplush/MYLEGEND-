@@ -115,10 +115,18 @@ export const ROBOS = {
   },
   /**
    * Pessoa que joga bem: reage com 0,25 s de atraso, defende e esquiva parte dos golpes, pune erro,
-   * fecha a sequência de 3 e varia com especial, agarrão e golpe carregado.
+   * fecha a sequência de 3 e varia com especial, agarrão e golpe carregado. Com a barra cheia segura o
+   * especial; preso num combo, às vezes gasta metade dela para escapar. `energia: false` ignora a barra.
    */
-  bom: ({ atraso = 15, acerto = 0.6 } = {}) => {
+  bom: ({ atraso = 15, acerto = 0.6, energia = true, forte = energia, escape = energia } = {}) => {
     const ver = comAtraso(atraso);
+    let segurando = 0;
+    let preso = 0;
+    const especial = (e, j, eu, idx) => {
+      if (!forte || eu.energy < eu.maxEnergy || eu.specialCooldowns[idx] > 0) return e.triggerAction(j, `special${idx + 1}`);
+      e.setSpecialHold(j, idx, true);
+      segurando = 18;
+    };
     let leu = '';
     let defesa = 0;
     let plano = 0;
@@ -126,6 +134,17 @@ export const ROBOS = {
     return (e, f, j, eu) => {
       const n = maisPerto(e, eu);
       const v = ver(n);
+      if (segurando > 0) {
+        segurando -= 1;
+        if (segurando === 0) for (const idx of [0, 1, 2]) e.setSpecialHold(j, idx, false);
+        // Quem segura o botão continua andando
+        const d = v ? v.x - eu.x : 0;
+        e.setMoveX(j, v && (Math.abs(d) > 45 || Math.sign(d) !== eu.facing) ? Math.sign(d) : 0);
+        if (segurando > 0) return;
+      }
+      // Reage ao combo com o mesmo atraso de uma pessoa, não ao primeiro golpe
+      preso = eu.hitstunFrames > 0 ? preso + 1 : Math.max(0, preso - 4);
+      if (escape && preso > atraso * 1.6 && eu.energy >= 50 && f % 6 === 0 && Math.random() < 0.35) e.triggerAction(j, 'dash');
       if (!n || !v) return e.setMoveX(j, 0);
       const d = n.x - eu.x;
       const dist = Math.abs(d);
@@ -144,7 +163,7 @@ export const ROBOS = {
       if (dist > alcance * 0.85) {
         e.setMoveX(j, Math.sign(d));
         if (dist < 230 && plano === 0 && f % 6 === 0 && Math.random() < 0.12) {
-          e.triggerAction(j, Math.random() < 0.6 ? 'special1' : 'special3');
+          especial(e, j, eu, Math.random() < 0.6 ? 0 : 2);
           plano = 40;
         }
         return;
@@ -155,7 +174,8 @@ export const ROBOS = {
         e.triggerAction(j, 'throw');
         plano = 34;
       } else {
-        e.triggerAction(j, seq % 4 === 3 ? 'special2' : 'attack');
+        if (seq % 4 === 3) especial(e, j, eu, 1);
+        else e.triggerAction(j, 'attack');
         seq += 1;
         plano = seq % 4 === 3 ? 20 : 17;
       }

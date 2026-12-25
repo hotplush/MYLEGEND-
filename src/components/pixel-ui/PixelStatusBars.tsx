@@ -19,6 +19,8 @@ interface GothicCombatHudPlateProps {
   roundWins?: number;
   roundsToWin?: number;
   overdriveReady?: boolean;
+  /** Uma pessoa escolhe como gastar: mostra a marca de metade (escape) e como usar a barra cheia */
+  spendsEnergy?: boolean;
   reversed?: boolean;
   /** Só na Horda: nível e quanto falta para o próximo (0-1) */
   level?: { level: number; progress: number };
@@ -46,6 +48,7 @@ export const GothicCombatHudPlate: React.FC<GothicCombatHudPlateProps> = ({
   roundWins = 0,
   roundsToWin = 0,
   overdriveReady = false,
+  spendsEnergy = false,
   reversed = false,
   level,
 }) => {
@@ -142,6 +145,7 @@ export const GothicCombatHudPlate: React.FC<GothicCombatHudPlateProps> = ({
         {/* Barra de Energia fina */}
         <div className={`gm-hud-track is-en ${overdriveReady ? 'is-overdrive' : ''}`}>
           <span className="gm-hud-fill is-en" style={{ width: `${enPct}%` }} />
+          {spendsEnergy && <span className="gm-hud-notch" aria-hidden="true" />}
         </div>
 
         {level && (
@@ -154,7 +158,9 @@ export const GothicCombatHudPlate: React.FC<GothicCombatHudPlateProps> = ({
         {guardCrushed ? (
           <span className="gm-hud-status-tag is-crush">{t('GUARDA QUEBRADA!')}</span>
         ) : overdriveReady ? (
-          <span className="gm-hud-status-tag is-overdrive">{t('OVERDRIVE MÁX!')}</span>
+          <span className="gm-hud-status-tag is-overdrive">
+            {spendsEnergy ? t('SEGURE O ESPECIAL') : t('OVERDRIVE MÁX!')}
+          </span>
         ) : null}
       </div>
     </div>

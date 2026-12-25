@@ -11,7 +11,7 @@
 - **Status das Builds CI (GitHub Actions):**
   - `Build HTML5 Compact (Y8 / Portals)` (`.github/workflows/build-html5-y8.yml`) → **VERDE** · Pacote `grimm-mara-html5-y8.zip`: **18.76 MB**
   - `Android APK Builder (Capacitor)` (`.github/workflows/android-apk.yml`) → **VERDE** · APK: **28 MB** (antes 52)
-  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 121 testes
+  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 142 testes
 
 ---
 
@@ -213,7 +213,7 @@ Medido com o robô bom no Normal, só tempo de luta (sem menus). Nada disto foi 
 
 - **Pouco conteúdo na Horda:** os 7 biomas somam 5 a 8 min de luta (7 a 9 partidas) e o nível 10 chega em 9 a 11 min (13 a 15 partidas). Depois disso não há motivo para voltar.
 - **Bênçãos entre ondas:** são só 3, sempre as mesmas, e todas mudam só número (`HORDE_UPGRADES`).
-- **Energia sem decisão:** todo especial tem `energyCost`, mas o motor nunca cobra. A barra enche sozinha e o OVERDRIVE sai no próximo especial, sem o jogador escolher.
+- ~~**Energia sem decisão**~~ (feito, ver 3.9): todo especial tem `energyCost`, mas o motor nunca cobra. A barra enche sozinha e o OVERDRIVE sai no próximo especial, sem o jogador escolher.
 - **Combate só no chão:** lançar inimigo para cima (`melee_launcher`) existe no motor, mas só os caranguejos usam. O ataque no ar é o mesmo do chão.
 - **Arenas parecidas:** plataformas e 2 cristais em todas; armadilha (erupção) só nos biomas 03 e 06.
 - **Conquistas:** 10, nenhuma sobre equipe, evolução ou dificuldade.
@@ -233,7 +233,7 @@ Tudo com a arte que já existe. O que é provisório está em [`docs/SPRITES_DO_
 - [x] Medido contra a versão anterior: 1x1 igual (150 lutas por linha). Campanha, biomas 02 e 05: até 10 pontos menos para quem escolhe carta ao acaso; bioma 07 igual. Infinita no Normal: jogador simulado bom cai entre as ondas 11 e 19, em 4 a 6 minutos.
 - [x] Análises novas: `npm run analise -- infinita` e `npm run analise -- cartas` (quanto vale cada bênção).
 - [ ] Falta sentir no tablet: tempo do pulo + ataque, puxar o direcional para baixo + ATK, e se a infinita cansa ou prende.
-- [ ] Próximas da auditoria: energia com escolha, regra por bioma e líderes com poder, golpe em dupla.
+- [ ] Próximas da auditoria: ~~energia com escolha~~ (feito, ver 3.9), regra por bioma e líderes com poder, golpe em dupla.
 
 ---
 
@@ -260,7 +260,7 @@ Uma auditoria externa pediu a inspeção do código da 2.4.0. Os 6 erros da list
 | Horda bioma 07, Normal / Difícil | 30% / 3% | 27% / 3% |
 
 - [ ] Sentir no tablet: o tempo do parry e o pulo.
-- [ ] **Próximas da auditoria, nesta ordem:** ~~painel de desempenho e registro de falhas~~ (feito, ver 3.8); energia com escolha (já aprovada); P1 e P2 iguais na luta entre duas pessoas (golpes no mesmo quadro e bônus da barra cheia); alcance do agarrão na Horda.
+- [ ] **Próximas da auditoria, nesta ordem:** ~~painel de desempenho e registro de falhas~~ (feito, ver 3.8); ~~energia com escolha~~ (feito, ver 3.9); P1 e P2 iguais na luta entre duas pessoas (golpes no mesmo quadro; o bônus da barra cheia já ficou igual na 2.5.0); alcance do agarrão na Horda.
 - [ ] **Decisão do dono:** Dash e agarrão podem cancelar uma ULT que ainda não saiu? Hoje podem, e a recarga é perdida.
 - [ ] **Antes da Play Store:** o Capacitor 6 do projeto mira o Android 14 (API 34) e a loja já exige API 36. Subir para o Capacitor 8 numa entrega só para isso.
 
@@ -279,6 +279,31 @@ Itens T6 e T7 da auditoria. Não muda a luta nem o progresso salvo (o save só g
 - [x] A versão do `package.json` agora entra no jogo (`__APP_VERSION__`, em `vite.config.ts`).
 - Lógica e desenho medem o processador. Se o quadro demora muito e os dois números são baixos, o peso está na placa de vídeo.
 - [ ] **Dono:** ligar o painel, jogar uns 10 minutos no tablet (Horda e 1x1) e mandar o relatório. É ele que decide se é preciso otimizar e onde.
+
+---
+
+## 3.9 Energia com escolha, versão 2.5.0 (`2026-12-25`, Claude)
+
+A barra de energia não gasta mais sozinha. Quem joga decide entre bater mais forte ou guardar para escapar. Números em `ENERGY`, no começo de `src/engine/combatEngine.ts`. O save não mudou.
+
+- [x] **Especial forte:** com a barra cheia, segurar o botão do especial (0,22 s) gasta a barra toda. Dano 40% maior, quebra a defesa e a recarga fica 22% menor. O golpe sai na hora do toque; se o botão continuar apertado, ele vira forte antes de acertar. **Toque curto é o especial normal e não gasta nada.** Levar golpe antes de virar forte não gasta a barra.
+- [x] **Escapar:** apertar Dash enquanto apanha, com metade da barra, gasta 50, solta o lutador e empurra quem está a até 110 px. Não tira vida. Funciona com o Dash em recarga. Não vale com a guarda quebrada nem atordoado por parry, e apertar antes do golpe chegar não conta.
+- [x] **Na tela:** marca de metade na barra, aviso SEGURE O ESPECIAL com a barra cheia, botão do Dash aceso com ESCAPAR acima dele, e as duas regras na LISTA DE GOLPES. Na equipe, cada pessoa vê a própria energia embaixo da vida, em cima do lutador.
+- [x] Vale para toque, teclado (P1 e P2) e controle (P1 a P4). O P2 humano agora tem o mesmo bônus do P1.
+- [x] **CPU:** o rival continua usando a barra cheia sozinho, sem o dano extra, e continua com a recuperação dele. Parceiro da CPU usa a versão forte sozinho.
+- [x] Testes: `tests/suites/energia.js` (20) e um de tela em 844×390 e 1152×720.
+
+| Vitórias do robô que joga bem (1x1: 96 lutas; Horda: 112 nos 7 biomas) | 2.4.2 | 2.5.0 usando a energia | 2.5.0 sem usar |
+|---|---|---|---|
+| 1x1 Normal | 47% | 58% | 41% |
+| 1x1 Difícil | 16% | 22% | 20% |
+| Horda Normal | 80% | 81% | 79% |
+| Horda Difícil | 67% | 71% | 70% |
+
+Com essa quantidade de lutas, diferença de até uns 10 pontos pode ser acaso.
+
+- [ ] Sentir no tablet: se 0,22 s é bom para segurar, se dá tempo de ver ESCAPAR e apertar, e se o 1x1 Normal ficou fácil demais.
+- [ ] Um ULT forte cancelado por Dash ou agarrão perde também a barra (mesma decisão do dono que está em 3.7).
 
 ---
 

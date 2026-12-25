@@ -10085,3 +10085,47 @@ button:focus:not(:focus-visible) {
   left: 0;
   opacity: 0;
 }
+
+/* Energia com escolha: marca de metade (escape) e botão do Dash aceso quando dá para escapar */
+.gm-hud-notch {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  background: #05030c;
+  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.55);
+}
+
+.rad-btn.is-sat.rad-slot-dash.is-escape {
+  border-color: #54ffe8 !important;
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.62),
+    0 0 18px 3px rgba(84, 255, 232, 0.85);
+}
+
+/* O círculo cortaria a palavra: ela fica acima do botão, maior */
+.rad-btn.rad-slot-dash.is-escape {
+  overflow: visible;
+}
+
+.rad-slot-dash.is-escape .rad-icon {
+  border-radius: 50%;
+}
+
+.rad-btn.rad-slot-dash.is-escape .rad-sub-tag {
+  inset: auto auto 100% 50%;
+  transform: translateX(-50%);
+  padding: 0 0 5px;
+  background: none;
+  overflow: visible;
+  color: #54ffe8;
+  font-size: 11px;
+  text-shadow: 0 0 4px #000, 0 1px 3px #000, 0 0 10px rgba(84, 255, 232, 0.7);
+}
+
+.hud-compact-chip.is-escape {
+  border-color: #54ffe8;
+  color: #54ffe8;
+}

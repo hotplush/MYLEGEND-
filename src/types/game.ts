@@ -783,6 +783,8 @@ export interface FighterActor {
   aiDecisionTimer: number;
   aiPreferredDist: number;
   aiStrafeDir: 1 | -1;
+  /** Botão do especial ainda apertado com a barra cheia: o golpe espera para saber se sai forte */
+  strongWait?: boolean;
   activeDashRush?: {
     remaining: number;
     duration: number;
@@ -798,7 +800,10 @@ export interface FighterActor {
     color: string;
     secondaryColor: string;
     vfxSrc?: string;
+    /** Quebra a defesa só na explosão do fim */
     armorBreak?: boolean;
+    /** Versão forte: quebra também no contato */
+    contactBreak?: boolean;
     onHitStatus?: { effect: StatusEffectType; duration: number; power?: number };
     moveId: 'special1' | 'special2' | 'special3';
   } | null;
@@ -990,6 +995,8 @@ export interface CombatSnapshot {
     guardMax: number;
     guardCrushed: boolean;
     overdriveReady: boolean;
+    /** Apanhando com energia bastante: o Dash agora escapa */
+    escapeReady: boolean;
     chargeRatio: number;
     blocking: boolean;
     dashCd: number;

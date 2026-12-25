@@ -34,6 +34,7 @@ import {
 } from './energyVfx';
 import { paletteCanvasFilter, tintForPalette } from './paletteTint';
 
+const RING_SEC = 0.32;
 const MAX_PARTICLES = 120;
 const MAX_DECALS = 14;
 
@@ -81,6 +82,8 @@ export class PixelVfxSystem {
   public particles: PixelParticle[] = [];
   public hitsparks: PixelHitspark[] = [];
   public dustEffects: PixelDustEffect[] = [];
+  /** Onda de choque do escape: só desenho, o empurrão é do motor da luta */
+  private rings: Array<{ x: number; y: number; radius: number; color: string; age: number }> = [];
   public floats: FloatingPixelNumber[] = [];
   public lootDrops: PixelLootDrop[] = [];
   private nextId = 1;
@@ -129,6 +132,7 @@ export class PixelVfxSystem {
       this.particles.length +
       this.hitsparks.length +
       this.dustEffects.length +
+      this.rings.length +
       this.floats.length +
       this.lootDrops.length
     );
@@ -144,6 +148,7 @@ export class PixelVfxSystem {
     this.particles = [];
     this.hitsparks = [];
     this.dustEffects = [];
+    this.rings = [];
     this.floats = [];
     this.lootDrops = [];
   }
@@ -158,6 +163,12 @@ export class PixelVfxSystem {
       timer: 0,
     });
     if (this.dustEffects.length > 10) this.dustEffects.shift();
+  }
+
+  /** Anel que cresce até `radius` (o alcance de verdade) e some. */
+  public spawnShockRing(x: number, y: number, radius: number, color: string): void {
+    this.rings.push({ x, y, radius, color, age: 0 });
+    if (this.rings.length > 4) this.rings.shift();
   }
 
   private pushParticle(pt: PixelParticle): void {
@@ -1002,6 +1013,11 @@ export class PixelVfxSystem {
     }
 
     // 6B. Dust Effects (dust_dash.jpg / dust_land.jpg 4x1 a 18 FPS)
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      this.rings[i].age += dt;
+      if (this.rings[i].age >= RING_SEC) this.rings.splice(i, 1);
+    }
+
     for (let i = this.dustEffects.length - 1; i >= 0; i--) {
       const du = this.dustEffects[i];
       du.timer += dt;
@@ -1173,6 +1189,22 @@ export class PixelVfxSystem {
       ctx.translate(sx, sy);
       ctx.scale(du.facing, 1);
       ctx.drawImage(fr, -Math.round(drawW * 0.5), -drawH + 4, drawW, drawH);
+      ctx.restore();
+    }
+
+    for (const r of this.rings) {
+      const p = r.age / RING_SEC;
+      // Abre rápido e freia na borda do alcance
+      const grow = 1 - (1 - p) ** 3;
+      ctx.save();
+      ctx.strokeStyle = r.color;
+      for (const [scale, width, alpha] of [[1, 3, 0.95], [0.78, 1, 0.4]]) {
+        ctx.globalAlpha = alpha * (1 - p) ** 0.7;
+        ctx.lineWidth = Math.max(1, width * (1 - p * 0.6));
+        ctx.beginPath();
+        ctx.ellipse(toScreenX(r.x), Math.round(GROUND_Y + r.y), r.radius * grow * scale, r.radius * grow * scale * 0.6, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 

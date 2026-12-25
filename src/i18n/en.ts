@@ -74,6 +74,13 @@ export const EN: Record<string, string> = {
   'Vitórias de round: {} de {}': 'Rounds won: {0} of {1}',
   'GUARDA QUEBRADA!': 'GUARD BROKEN!',
   'OVERDRIVE MÁX!': 'MAX OVERDRIVE!',
+  'SEGURE O ESPECIAL': 'HOLD YOUR SPECIAL',
+  'ESCAPAR': 'ESCAPE',
+  'ESCAPOU!': 'ESCAPED!',
+  'Escapar do combo': 'Escape the combo',
+  'ENERGIA: VOCÊ ESCOLHE': 'ENERGY: YOUR CHOICE',
+  'Barra cheia: o especial bate 40% mais forte, quebra a defesa e gasta tudo': 'Full bar: the special hits 40% harder, breaks guard and spends it all',
+  'Apanhando, com metade da barra: escapa do combo e empurra quem está perto': 'While being hit, with half a bar: escape the combo and push nearby enemies away',
 
   // Prêmios
   'Relíquia {} de {} · só na Horda': 'Relic {0} of {1} · Horde only',
