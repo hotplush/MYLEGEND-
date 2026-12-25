@@ -10,7 +10,8 @@
 - **Skills de jogo para os agentes:** 20 selecionadas em `.claude/skills/` (não entram nas builds). Guia de instalação para PC no Google Drive do dono, pasta **Programação no PC**
 - **Status das Builds CI (GitHub Actions):**
   - `Build HTML5 Compact (Y8 / Portals)` (`.github/workflows/build-html5-y8.yml`) → **VERDE** · Pacote `grimm-mara-html5-y8.zip`: **18.76 MB**
-  - `Android APK Builder (Capacitor)` (`.github/workflows/android-apk.yml`) → **VERDE** · APK: **52 MB**
+  - `Android APK Builder (Capacitor)` (`.github/workflows/android-apk.yml`) → **VERDE** · APK: **28 MB** (antes 52)
+  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 41 testes
 
 ---
 
