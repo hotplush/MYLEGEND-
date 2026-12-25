@@ -10,7 +10,9 @@ import type {
   SaveDataV2,
 } from '../types/game';
 import { CHARACTERS_DB, PLAYABLE_CHARACTERS } from '../data/charactersDb';
-import { HORDE_BIOMES, HORDE_LEVELS, countWaves, getLevelInfo } from '../data/hordeConfig';
+import { HORDE_BIOMES, HORDE_LEVELS, HORDE_TEAM, countWaves, getLevelInfo } from '../data/hordeConfig';
+import { evolveMoves, getSkillTracks } from '../data/skillEvolution';
+import { SkillEvolution } from '../components/pixel-ui/SkillEvolution';
 import { EXPANSION_PACKS, PALETTE_OPTIONS, getPaletteSpec } from '../data/expansionPacks';
 import { FIGHTER_MEDIA, getFighterActionIcons, shouldMirrorFighterMedia } from '../data/fighterMedia';
 import type { SquadMember } from '../engine/combatEngine';
@@ -232,6 +234,9 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
     };
   }, []);
 
+  /** Tela de evolução aberta (só na Horda) */
+  const [evolving, setEvolving] = useState(false);
+
   /** Parceiros além de P1 e P2: até 3 na Horda, um de cada lado na luta 2x2 */
   const [partners, setPartners] = useState<CharacterId[]>(() =>
     mode === 'horde'
@@ -370,6 +375,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
   };
 
   useEffect(() => {
+    if (evolving) return; // a tela de evolução tem os próprios controles
     const stepFighter = (delta: number) => {
       const idx = pickPool.findIndex((c) => c.id === focusCharId);
       const next = pickPool[(idx + delta + pickPool.length) % pickPool.length];
@@ -402,6 +408,10 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
       } else if (e.code === 'Tab') {
         e.preventDefault();
         handleRandomPick();
+      } else if (e.code === 'KeyV' && mode === 'horde') {
+        e.preventDefault();
+        soundEngine.playUiConfirm();
+        setEvolving(true);
       } else if (e.code === 'KeyQ') {
         e.preventDefault();
         stepPackTab(-1);
@@ -440,6 +450,9 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
       } else if (act === 'down') {
         soundEngine.playUiClick();
         setActiveSkillIdx((prev) => ((prev + 1) % 4) as 0 | 1 | 2 | 3);
+      } else if (act === 'tabPrev' && mode === 'horde') {
+        soundEngine.playUiConfirm();
+        setEvolving(true);
       } else if (act === 'tabPrev') stepPackTab(-1);
       else if (act === 'tabNext') stepPackTab(1);
       else if (act === 'altAction') {
@@ -471,6 +484,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
     fightTheme,
     focusCharId,
     focusIsP2,
+    evolving,
     activePackTab,
     pickPool.length,
     onBack,
@@ -505,6 +519,12 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
     return focusLevel.level >= need ? 0 : need;
   };
 
+  // Horda: os golpes já aparecem com as evoluções compradas
+  const ranks = saveManager.getSkillRanks(focusCharId);
+  const shownMoves = focusLevel ? evolveMoves(focusCharId, ranks) : focusSpec.specials;
+  const canEvolve = focusLevel !== null && getSkillTracks(focusCharId).length > 0;
+  const freePoints = canEvolve ? saveManager.getSkillPoints(focusCharId) : 0;
+
   const activeSkillInfo =
     activeSkillIdx === 0
       ? {
@@ -516,9 +536,11 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
           title: focusSpec.specials[activeSkillIdx - 1].name,
           meta: skillLock(activeSkillIdx)
             ? t`libera no nível ${skillLock(activeSkillIdx)}`
-            : `CD ${focusSpec.specials[activeSkillIdx - 1].cooldown.toFixed(1)}s · ${formatTitleCase(
-            focusSpec.specials[activeSkillIdx - 1].shortLabel
-          )}`,
+            : `CD ${shownMoves[activeSkillIdx - 1].cooldown.toFixed(1)}s · ${
+                ranks[activeSkillIdx] > 0 && canEvolve
+                  ? t`Evolução ${ranks[activeSkillIdx]}`
+                  : formatTitleCase(focusSpec.specials[activeSkillIdx - 1].shortLabel)
+              }`,
           desc: focusSpec.specials[activeSkillIdx - 1].description,
         };
 
@@ -664,6 +686,18 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                   ? t('MÁX.')
                   : `${Math.floor(focusLevel.progress * 100)}%`}
               </span>
+              {canEvolve && (
+                <button
+                  type="button"
+                  className={`gm-sel-evolve tabular-nums ${freePoints > 0 ? 'has-points' : ''}`}
+                  onClick={() => {
+                    soundEngine.playUiConfirm();
+                    setEvolving(true);
+                  }}
+                >
+                  {t('EVOLUIR')} ◆ {freePoints}
+                </button>
+              )}
             </div>
           )}
 
@@ -1101,7 +1135,11 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
               </button>
             ))}
             {partners.length > 0 && (
-              <span className="gm-sel-team-note">{t('Controle conectado entra no lugar da CPU')}</span>
+              <span className="gm-sel-team-note">
+                {mode === 'horde' &&
+                  t`Inimigos: +${Math.round((HORDE_TEAM[partners.length].mobs - 1) * 100)}% em número, +${Math.round((HORDE_TEAM[partners.length].hp - 1) * 100)}% de vida · `}
+                {t('Controle conectado entra no lugar da CPU')}
+              </span>
             )}
           </div>
         )}
@@ -1185,6 +1223,8 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
           </div>
         </footer>
       </div>
+
+      {evolving && <SkillEvolution charId={focusCharId} onClose={() => setEvolving(false)} />}
     </div>
   );
 };

@@ -14,6 +14,7 @@ import type {
   SkillModule,
 } from '../types/game';
 import { CHARACTERS_DB } from '../data/charactersDb';
+import { evolveMoves } from '../data/skillEvolution';
 import { COMMON_ACTION_ICONS, getFighterActionIcons } from '../data/fighterMedia';
 import { PixelCombatEngine, type SquadMember } from '../engine/combatEngine';
 import { inputManager } from '../engine/inputManager';
@@ -222,6 +223,7 @@ const LevelRow: React.FC<Pick<HordeResult, 'level' | 'difficulty'>> = ({ level, 
           : level.nextMove
             ? t`${level.nextMove.name} no nível ${level.nextMove.level}`
             : t('Todos os golpes liberados')}
+        {level.skillPoints > 0 && t` · ◆ ${level.skillPoints} para evoluir`}
       </span>
     </div>
   );
@@ -700,6 +702,10 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
   const hints = inputManager.getHints(activeDevice);
   const spHints: [string, string, string] = [hints.sp1, hints.sp2, hints.sp3];
   const activeFighterSpec = CHARACTERS_DB[snapshot.p1.characterId];
+  const activeMoves =
+    mode === 'horde'
+      ? evolveMoves(activeFighterSpec.id, saveManager.getSkillRanks(activeFighterSpec.id))
+      : activeFighterSpec.specials;
 
   return (
     <>
@@ -828,7 +834,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
 
                       <div className="gm-movelist-head">{t('ESPECIAIS')}</div>
                       <div className="gm-movelist-specials">
-                        {activeFighterSpec.specials.map((sp, i) => (
+                        {activeMoves.map((sp, i) => (
                           <div key={sp.id} className="gm-movelist-sp-row">
                             <div className="gm-movelist-sp-top">
                               <img

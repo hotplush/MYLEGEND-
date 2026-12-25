@@ -13,7 +13,8 @@ import type {
   SaveDataV2,
   SavedGamepadMap,
 } from '../types/game';
-import { HORDE_BIOMES, HORDE_CHESTS, HORDE_DIFFICULTIES } from '../data/hordeConfig';
+import { HORDE_BIOMES, HORDE_CHESTS, HORDE_DIFFICULTIES, HORDE_LEVELS, getLevelInfo } from '../data/hordeConfig';
+import { NO_RANKS, getSkillTracks, nextStepCost, skillPointsFor, spentPoints, type SkillRanks } from '../data/skillEvolution';
 import { ACHIEVEMENT_MAP, evaluateUnlockedAchievements } from '../data/achievements';
 
 const SAVE_STORAGE_KEY = 'grimm_mara_save_v2';
@@ -255,7 +256,20 @@ function sanitizeCampaign(raw: unknown): CampaignProgress {
     typeof obj.chests === 'number' && Number.isFinite(obj.chests)
       ? clamp(Math.floor(obj.chests), 0, HORDE_CHESTS.length)
       : 0;
-  return { selected: playable ? wanted : 0, cleared, records, xp, chests };
+  const stars = records.reduce((sum, r) => sum + r.stars.filter(Boolean).length, 0);
+  const skills: CampaignProgress['skills'] = {};
+  const rawSkills = (obj.skills && typeof obj.skills === 'object' ? obj.skills : {}) as Record<string, unknown>;
+  for (const id of VALID_CHARACTER_IDS) {
+    const list = rawSkills[id];
+    if (!Array.isArray(list)) continue;
+    const ranks = NO_RANKS.map((_, i) => {
+      const v = Number(list[i]);
+      return Number.isFinite(v) ? clamp(Math.floor(v), 0, getSkillTracks(id)[i]?.length ?? 0) : 0;
+    }) as SkillRanks;
+    // Se os custos mudarem numa atualização, devolve os pontos em vez de deixar o lutador no negativo
+    if (spentPoints(ranks) <= skillPointsFor(getLevelInfo(xp[id] ?? 0).level, stars)) skills[id] = ranks;
+  }
+  return { selected: playable ? wanted : 0, cleared, records, xp, chests, skills };
 }
 
 function sanitizeUiScale(raw: unknown, fallback: number): number {
@@ -322,7 +336,7 @@ function makeDefaultSave(): SaveDataV2 {
     characterStats: {},
     unlockedPalettes: [...BASE_PALETTES],
     lote03Unlocked: false,
-    campaign: { selected: 0, cleared: HORDE_BIOMES.map(() => false), records: HORDE_BIOMES.map(emptyRecord), xp: {}, chests: 0 },
+    campaign: { selected: 0, cleared: HORDE_BIOMES.map(() => false), records: HORDE_BIOMES.map(emptyRecord), xp: {}, chests: 0, skills: {} },
     preferences: {
       bgmVolume: 0.78,
       sfxVolume: 0.92,
@@ -688,6 +702,44 @@ class VersionedSaveManager {
     const { campaign } = this.data;
     const xp = { ...campaign.xp, [charId]: this.getHordeXp(charId) + Math.max(0, Math.round(amount)) };
     this.data = { ...this.data, campaign: { ...campaign, xp } };
+    this.persistAndNotify();
+  }
+
+  public getSkillRanks(charId: CharacterId): SkillRanks {
+    return this.data.campaign.skills[charId] ?? NO_RANKS;
+  }
+
+  /** Pontos de evolução que o lutador ainda pode gastar. */
+  public getSkillPoints(charId: CharacterId): number {
+    const { level } = getLevelInfo(this.getHordeXp(charId));
+    return skillPointsFor(level, this.getTotalStars()) - spentPoints(this.getSkillRanks(charId));
+  }
+
+  /** Nível que falta para a trilha abrir (0 = aberta). O ataque não tem trava. */
+  public getSkillLock(charId: CharacterId, track: number): number {
+    const need = track === 0 ? 1 : HORDE_LEVELS.specialLevels[track - 1];
+    return getLevelInfo(this.getHordeXp(charId)).level >= need ? 0 : need;
+  }
+
+  public canEvolveSkill(charId: CharacterId, track: number): boolean {
+    const cost = nextStepCost(charId, track, this.getSkillRanks(charId)[track]);
+    return cost !== null && cost <= this.getSkillPoints(charId) && this.getSkillLock(charId, track) === 0;
+  }
+
+  public evolveSkill(charId: CharacterId, track: number): boolean {
+    if (!this.canEvolveSkill(charId, track)) return false;
+    this.setSkillRanks(charId, this.getSkillRanks(charId).map((r, i) => (i === track ? r + 1 : r)) as SkillRanks);
+    return true;
+  }
+
+  /** Devolve todos os pontos do lutador. */
+  public resetSkills(charId: CharacterId): void {
+    this.setSkillRanks(charId, NO_RANKS);
+  }
+
+  private setSkillRanks(charId: CharacterId, ranks: SkillRanks): void {
+    const { campaign } = this.data;
+    this.data = { ...this.data, campaign: { ...campaign, skills: { ...campaign.skills, [charId]: ranks } } };
     this.persistAndNotify();
   }
 

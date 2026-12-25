@@ -19,4 +19,12 @@ for (const id of [...ELENCO, 'reaper_boss']) {
     }
   };
 }
+for (const id of ['soul_reaper', 'musg', 'curupira', 'cuca']) {
+  testes[`${id}: golpes evoluídos também acertam onde aparecem`] = (ok) => {
+    for (const i of [0, 1, 2]) for (const d of [-120, -45, 60, 120, 180, 260]) {
+      const m = medirGolpe(id, i, d, CHAO, 'fight', 3);
+      ok(m.falta <= FOLGA, `SP${i + 1} a ${d}: dano a ${m.falta} px do desenho`);
+    }
+  };
+}
 export default testes;

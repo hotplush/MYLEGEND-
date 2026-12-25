@@ -729,7 +729,13 @@ export class PixelVfxSystem {
           }
         }
       } else if (p.trajectory === 'homing') {
-        const nearest = targets.find((t) => t.state !== 'death' && !p.hitUids.has(t.uid));
+        // O mais perto à frente. Com vários alvos, o primeiro da lista podia estar do outro lado da arena
+        let nearest: FighterActor | null = null;
+        for (const t of targets) {
+          const ahead = (t.x - p.x) * Math.sign(p.vx);
+          if (t.state === 'death' || p.hitUids.has(t.uid) || ahead < -10) continue;
+          if (!nearest || ahead < (nearest.x - p.x) * Math.sign(p.vx)) nearest = t;
+        }
         if (nearest) {
           const desiredY = nearest.y - 28;
           const dy = desiredY - p.y;

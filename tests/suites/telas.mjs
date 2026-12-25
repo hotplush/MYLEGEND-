@@ -71,6 +71,32 @@ testes['equipe de 4 e luta 2x2 pela tela'] = async (ok, amb) => {
     ok(p.erros.length === 0, p.erros.join(' | '));
   }));
 };
+testes['evoluir um golpe pela tela'] = async (ok, amb) => {
+  await Promise.all([{ width: 1280, height: 800 }, { width: 844, height: 390 }].map(async (tamanho) => {
+    const p = await abrirJogo(amb, { tamanho });
+    await p.evaluate(async () => { const { saveManager: s } = await import('/src/engine/saveManager.ts'); s.getSave().campaign.xp.curupira = 700; });
+    await IR.horde(p);
+    await p.tocar(/^EVOLUIR/);
+    await p.locator('.gm-evo-buy').nth(1).click();
+    await p.waitForTimeout(700);
+    const r = await p.evaluate(async () => {
+      const { saveManager: s } = await import('/src/engine/saveManager.ts');
+      // Nada pode transbordar da coluna nem ficar por cima do botão
+      const vaza = [...document.querySelectorAll('.gm-evo-track')].filter((c) => {
+        const lista = c.querySelector('.gm-evo-steps');
+        const fim = Math.max(...[...lista.children].map((li) => li.getBoundingClientRect().bottom));
+        return fim > c.querySelector('.gm-evo-buy').getBoundingClientRect().top + 1 || c.getBoundingClientRect().bottom > innerHeight;
+      }).length;
+      return { ranks: String(s.getSkillRanks('curupira')), vaza };
+    });
+    if (amb.fotos) await p.screenshot({ path: `${amb.fotos}/evolucao-${tamanho.width}.png` });
+    ok(r.ranks === '0,1,0,0', `gravou ${r.ranks}`);
+    ok(r.vaza === 0, `${r.vaza} coluna(s) com texto por cima do botão em ${tamanho.width}x${tamanho.height}`);
+    ok((await foraDaTela(p)).length === 0, 'botão fora da tela');
+    await p.locator('.gm-evo .gm-sel-back-btn').click();
+    ok(p.erros.length === 0, p.erros.join(' | '));
+  }));
+};
 testes['guardar e restaurar o progresso pelas configurações'] = async (ok, amb) => {
   const p = await abrirJogo(amb);
   await p.evaluate(async () => { const { saveManager: s } = await import('/src/engine/saveManager.ts'); s.getSave().campaign.xp.musg = 777; });

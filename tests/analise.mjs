@@ -1,6 +1,6 @@
 /**
  * Análise de equilíbrio: robôs de vários estilos enfrentam a CPU. Não aprova nem reprova, só mede.
- *   npm run analise            (tudo)      npm run analise -- duelo | horda | arcade
+ *   npm run analise            (tudo)      npm run analise -- duelo | horda | equipe
  */
 import { abrir, naArena } from './lib/navegador.mjs';
 
@@ -8,7 +8,10 @@ const quais = process.argv.slice(2);
 const quer = (n) => quais.length === 0 || quais.includes(n);
 const { url, pagina, fechar } = await abrir();
 const tarefas = [];
-const DIFS = ['normal', 'hard', 'insane'];
+/** Páginas já carregadas, para reaproveitar em vez de abrir outra */
+const livres = [];
+const equipes = {};
+const DIFS = (process.env.DIFS ?? 'normal,hard,insane').split(',');
 
 if (quer('duelo')) {
   for (const dif of DIFS) {
@@ -60,8 +63,52 @@ if (quer('horda')) {
     });
   }
 }
+if (quer('equipe')) {
+  // De 1 a 4 lutadores, parceiros da CPU. Mostra se a dificuldade acompanha a equipe e se a luta continua fluida
+  // Filtros: DIFS=normal BIOMAS=5,7 EQUIPES=1,4 NIVEL=10 EVOLUIR=3
+  const NIVEL = +(process.env.NIVEL ?? 0);
+  const EVOLUIR = +(process.env.EVOLUIR ?? 0);
+  for (const dif of DIFS) for (const b of (process.env.BIOMAS ?? '1,4,5,7').split(',').map((x) => x - 1)) for (const n of (process.env.EQUIPES ?? '1,2,3,4').split(',').map(Number)) {
+    tarefas.push(async () => {
+      const p = livres.pop() ?? (await pagina());
+      const r = await naArena(p, url, async ([dif, b, n, NIVEL, EVOLUIR]) => {
+        const { jogar, media, saveManager } = window.R;
+        const saida = {};
+        const TODOS = ['curupira', 'musg', 'soul_reaper', 'cuca'];
+        {
+          const l = [];
+          for (const [i, p1Id] of TODOS.entries()) for (const semente of [5, 77, 901]) {
+            saveManager.getSave().campaign.selected = b;
+            if (EVOLUIR) for (const id of TODOS) saveManager.getSave().campaign.skills[id] = [EVOLUIR, EVOLUIR, EVOLUIR, EVOLUIR];
+            const squad = [1, 2, 3].slice(0, n - 1).map((k) => ({ characterId: TODOS[(i + k) % 4], palette: 'original', team: 'p1' }));
+            const x = { parado: 0, chefe: 0, chefeTonto: 0, quedas: 0 };
+            const cairam = new Set();
+            const m = jogar({ mode: 'horde', p1Id, difficulty: dif, semente, maxSeg: 240, squad, nivel: NIVEL || Math.min(10, 1 + b + { normal: 0, hard: 2, insane: 4 }[dif]), aoQuadro: (e) => {
+              if (e.hitstopFrames > 0) x.parado += 1;
+              const c = e.enemies.find((q) => q.isBoss && q.state !== 'death');
+              if (c) { x.chefe += 1; if (c.hitstunFrames > 0) x.chefeTonto += 1; }
+              for (const h of e.heroes()) { if (h.state !== 'death') cairam.delete(h); else if (!cairam.has(h)) { cairam.add(h); x.quedas += 1; } }
+            } });
+            m.motor = null;
+            l.push({ ...m, ...x });
+          }
+          saida[`${dif} bioma ${b + 1} · ${n}`] = {
+            'vence %': Math.round(100 * media(l, 'venceu')), 'seg': Math.round(media(l, 'seg')), 'quedas': +media(l, 'quedas').toFixed(1),
+            'vida P1 %': Math.round(100 * media(l, 'vida')), 'congelado %': Math.round((100 * media(l, 'parado')) / media(l, 'quadros')),
+            'chefe preso %': Math.round((100 * media(l, 'chefeTonto')) / Math.max(1, media(l, 'chefe'))), 'terminou %': Math.round(100 * media(l, 'fim')),
+          };
+        }
+        return saida;
+      }, [dif, b, n, NIVEL, EVOLUIR]);
+      Object.assign(equipes, r); if (p.erros.length) console.log(p.erros.splice(0));
+      livres.push(p);
+    });
+  }
+}
 const t0 = Date.now();
-const fim = await Promise.allSettled(tarefas.map((t) => t()));
+const fim = [];
+await Promise.all([0, 1, 2, 3].map(async () => { while (tarefas.length) fim.push(...(await Promise.allSettled([tarefas.shift()()]))); }));
+if (Object.keys(equipes).length) console.table(Object.fromEntries(Object.entries(equipes).sort(([a], [b]) => a.localeCompare(b))));
 fim.forEach((r) => r.reason && console.error(r.reason));
 console.log(`(${Math.round((Date.now() - t0) / 1000)} s)`);
 await fechar();

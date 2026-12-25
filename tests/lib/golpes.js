@@ -1,4 +1,5 @@
 /** Mede, para cada especial e distância, se o desenho do golpe cobre o corpo de quem levou dano. */
+import { evolveMoves } from '/src/data/skillEvolution.ts';
 import { CHARACTERS_DB, criarLuta, PASSO, semear } from './robos.js';
 
 const LARG = 640;
@@ -31,10 +32,11 @@ function cobertura(e, alvo, chao) {
   return { cob: n / (d.length / 4), falta };
 }
 
-export function medirGolpe(id, idx, dist, chao, modo = 'fight') {
+export function medirGolpe(id, idx, dist, chao, modo = 'fight', evolucao = 0) {
   semear(11);
   const e = criarLuta({ mode: modo, p1Id: id, p2Id: 'soul_reaper' });
   if (modo === 'fight') e.fightRoundPhase = 'fighting';
+  if (evolucao) e.p1.moves = evolveMoves(id, [evolucao, evolucao, evolucao, evolucao]);
   e.runModularAI = () => {};
   e.eruptionTimer = 1e9;
   const alvo = e.enemies[0];

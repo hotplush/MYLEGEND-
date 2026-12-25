@@ -26,6 +26,19 @@ export const HORDE_RULES = {
 };
 
 /**
+ * EQUIPE: a Horda cresce com a quantidade de lutadores (1 a 4), com CPU ou controle em cada vaga.
+ *   mobs = quantos inimigos vêm · hp / bossHp = vida · damage = dano que eles causam
+ *   onScreen = quantos cabem na tela · attackers = quantos atacam ao mesmo tempo, além do normal
+ *   xp = quanto rende a luta inteira (os inimigos a mais não multiplicam o XP)
+ */
+export const HORDE_TEAM = [
+  { mobs: 1, hp: 1, bossHp: 1, damage: 1, onScreen: 7, attackers: 0, xp: 1 },
+  { mobs: 1.4, hp: 1.3, bossHp: 1.8, damage: 1.15, onScreen: 9, attackers: 1, xp: 1.1 },
+  { mobs: 1.8, hp: 1.55, bossHp: 2.7, damage: 1.3, onScreen: 11, attackers: 3, xp: 1.2 },
+  { mobs: 2.2, hp: 1.8, bossHp: 3.6, damage: 1.45, onScreen: 12, attackers: 4, xp: 1.3 },
+];
+
+/**
  * Metas das estrelas (cada uma vale sozinha e fica guardada, mesmo em partidas diferentes):
  *   1ª concluir as ondas · 2ª terminar com esta vida ou mais · 3ª fazer este combo ou mais
  */

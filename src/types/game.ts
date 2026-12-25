@@ -1,3 +1,4 @@
+import type { AttackEvolution, SkillRanks } from '../data/skillEvolution';
 export type GameScene =
   | 'title'
   | 'horde_map'
@@ -699,6 +700,11 @@ export interface FighterActor {
   /** Escala visual (mini-chefes) */
   drawScale: number;
   isSummon?: boolean;
+  /** Quem invocou esta criatura */
+  ownerUid?: string;
+  /** Horda: especiais e ataque já com as evoluções compradas */
+  moves?: SpecialMoveSpec[];
+  attackEvo?: AttackEvolution;
   summonLife?: number;
   isTrainingDummy?: boolean;
   dummyRegenTimer?: number;
@@ -845,6 +851,8 @@ export interface CampaignProgress {
   xp: Partial<Record<CharacterId, number>>;
   /** Quantos baús já foram abertos (0-3, sempre em ordem) */
   chests: number;
+  /** Passos de evolução comprados por lutador: [ATAQUE, SP1, SP2, ULT] */
+  skills: Partial<Record<CharacterId, SkillRanks>>;
 }
 
 export interface BiomeRecord {
@@ -893,6 +901,8 @@ export interface HordeResult {
     /** 0 = SP1, 1 = SP2, 2 = ULT */
     newMoveSlots: number[];
     nextMove: { name: string; level: number } | null;
+    /** Pontos de evolução livres depois desta luta */
+    skillPoints: number;
   };
 }
 

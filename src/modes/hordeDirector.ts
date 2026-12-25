@@ -42,7 +42,7 @@ export class HordeDirector {
     return !mob.isBoss && !spec.isFlying && mob.aiProfile !== 'zoner' && mob.state !== 'death';
   }
 
-  public update(mobs: FighterActor[], pick: (mob: FighterActor) => FighterActor, dt: number, difficulty: DifficultyLevel, partners = 0): void {
+  public update(mobs: FighterActor[], pick: (mob: FighterActor) => FighterActor, dt: number, difficulty: DifficultyLevel, extraAttackers = 0): void {
     for (const mob of mobs) {
       const seat = this.seats.get(mob);
       if (!seat) continue;
@@ -65,7 +65,7 @@ export class HordeDirector {
       this.seats.set(mob, { turn: 0, rest: 0, side: mob.x >= pick(mob).x ? 1 : -1 });
     }
     const rule = RULES[difficulty];
-    const attackers = rule.attackers + Math.max(0, partners);
+    const attackers = rule.attackers + extraAttackers;
 
     // Cerco: se quase todos estão do mesmo lado, manda os mais leves pelas costas
     const right = pack.filter((m) => this.seats.get(m)!.side === 1);

@@ -1,5 +1,5 @@
 import type { CharacterId, HordeBiome, HordeUpgradeChoice, StageConfig } from '../types/game';
-import { HORDE_RULES, countWaves } from '../data/hordeConfig';
+import { HORDE_RULES, countWaves, HORDE_TEAM } from '../data/hordeConfig';
 import { t } from '../i18n';
 
 /** Transforma um bioma de `data/hordeConfig.ts` na fase que o motor joga. */
@@ -125,7 +125,15 @@ export class StageManager {
   private spawnTimer = 0;
   private currentInterval = 1.1;
 
-  constructor(stages: StageConfig[], skipUpgrades = false) {
+  /** Sobra da conta de inimigos a mais, para o total da onda bater */
+  private extra = 0;
+
+  constructor(
+    stages: StageConfig[],
+    skipUpgrades = false,
+    /** Quantos lutadores há na equipe (Horda) */
+    private readonly team: (typeof HORDE_TEAM)[number] = HORDE_TEAM[0]
+  ) {
     this.stages = stages;
     this.skipUpgrades = skipUpgrades;
     this.loadStage(0, 0);
@@ -152,7 +160,8 @@ export class StageManager {
     const wave = stage.waves[waveIdx];
 
     // Horda rápida: inimigos chegam mais juntos. O Boss Rush (skipUpgrades) mantém o ritmo original.
-    this.currentInterval = wave.spawnInterval * (this.skipUpgrades ? 1 : 0.62);
+    this.currentInterval = (wave.spawnInterval * (this.skipUpgrades ? 1 : 0.62)) / this.team.mobs;
+    this.extra = 0;
     this.spawnTimer = this.skipUpgrades ? 0.55 : 0.35;
     this.spawnQueue = [];
 
@@ -171,9 +180,17 @@ export class StageManager {
   private enqueue(groups: StageConfig['waves'][number]['enemies']): void {
     let sideToggle = 0;
     for (const group of groups) {
-      for (let i = 0; i < group.count; i++) {
+      // Equipe maior enfrenta mais inimigos. Líder e chefe continuam sendo um só, com mais vida
+      let count = group.count;
+      if (!group.isBoss && !group.elite) {
+        this.extra += group.count * (this.team.mobs - 1);
+        const more = Math.floor(this.extra + 1e-6);
+        this.extra -= more;
+        count += more;
+      }
+      for (let i = 0; i < count; i++) {
         const resolvedSide: 'left' | 'right' =
-          group.side === 'both' ? (sideToggle++ % 2 === 0 ? 'right' : 'left') : group.side;
+          group.side === 'both' || i >= group.count ? (sideToggle++ % 2 === 0 ? 'right' : 'left') : group.side;
         this.spawnQueue.push({
           characterId: group.characterId,
           side: resolvedSide,
@@ -205,7 +222,7 @@ export class StageManager {
     if (this.allStagesCleared || this.pendingStageUpgrade || this.spawnQueue.length === 0) {
       return null;
     }
-    if (activeEnemyCount >= (this.skipUpgrades ? 5 : 7)) return null;
+    if (activeEnemyCount >= (this.skipUpgrades ? 5 : this.team.onScreen)) return null;
 
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {

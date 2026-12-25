@@ -468,7 +468,7 @@ class UnifiedInputManager {
    */
   public rumble(
     kind: 'light' | 'heavy' | 'parry' | 'guardBreak' | 'ko',
-    padSlot: 0 | 1 = 0
+    padSlot = 0
   ): void {
     if (!soundEngine.isHapticsEnabled()) return;
     const pads = this.getConnectedPads();

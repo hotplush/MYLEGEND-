@@ -11,7 +11,7 @@
 - **Status das Builds CI (GitHub Actions):**
   - `Build HTML5 Compact (Y8 / Portals)` (`.github/workflows/build-html5-y8.yml`) → **VERDE** · Pacote `grimm-mara-html5-y8.zip`: **18.76 MB**
   - `Android APK Builder (Capacitor)` (`.github/workflows/android-apk.yml`) → **VERDE** · APK: **28 MB** (antes 52)
-  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 41 testes
+  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 59 testes
 
 ---
 
@@ -161,8 +161,34 @@ Robôs, não pessoas: servem para comparar, não para dizer a dificuldade exata.
 - [ ] **Biomas 01, 03, 04 e 06 estão fáceis:** até o apertador vence 94 a 100% das vezes. O desafio vem só do lutador no fim dos biomas 02, 05 e 07.
 - [ ] **Bioma 07 no Difícil e no Insano** quase não foi vencido pelos robôs (nível de lutador abaixo do 10). Precisa de teste do dono antes de mexer mais.
 - **Arcade** usa o mesmo rival do 1x1: o robô bom vence 60% no Normal, 20% no Difícil e 8% no Insano; o apertador, 0%.
-- **Equipe vale a pena:** todas as partidas terminaram e 4 lutadores custam cerca de 12% a mais de desenho por quadro. Com 4, a Horda fica fácil (88 a 100% mesmo no bioma 07).
+- **Equipe vale a pena:** todas as partidas terminaram e 4 lutadores custam cerca de 12% a mais de desenho por quadro. A Horda ficava fácil com 4; resolvido na seção 3.3.
 - [ ] Testar no Galaxy Tab: equipe com controles Bluetooth de verdade, desempenho com 4 lutadores e a sensação do novo rival.
+
+---
+
+## 3.3 Dificuldade por equipe, acerto com vários e evolução (`2026-12-25`, Claude)
+
+- [x] **A Horda cresce com a equipe** (`HORDE_TEAM` em `hordeConfig.ts`): número de inimigos, vida, vida do chefe, dano, quantos cabem na tela e quantos atacam juntos. Vale igual para parceiro humano ou CPU. O XP não se multiplica com os inimigos a mais. **Jogando sozinho nada mudou.**
+
+| Vitórias dos robôs (12 partidas cada) | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|
+| Normal, bioma 05 | 75% | 100% | 100% | 100% |
+| Normal, bioma 07 (antes) | 42% | 92% | 92% | 100% |
+| Normal, bioma 07 (agora) | 33% | 42% | 42% | 58% |
+| Difícil, bioma 07 (agora) | 8% | 8% | – | 0% |
+
+- [x] **Acerto com vários jogadores:** o golpe acerta igual em qualquer vaga, a área acerta cada um uma vez só e a equipe não se machuca (testado). Corrigido:
+  - A pausa de impacto congela só quem bateu e quem apanhou. Antes parava a partida inteira: 25 a 30% do tempo com 4 lutadores, agora 1 a 5%. Sozinho e no 1x1 continua como era.
+  - O combo da tela, a estrela de combo, os troféus e o tutorial contam só o P1 (antes somavam a equipe).
+  - Projétil teleguiado segue o inimigo mais perto à frente, não o primeiro da lista.
+  - Agarrão de inimigo usa a força do inimigo, não o bônus de dano do jogador.
+  - Cristal recarrega a equipe toda; coração cai se qualquer um estiver ferido; erupção do cenário mira em qualquer um.
+  - Vibração vai para o controle de quem bateu ou apanhou. Parceiros da CPU se dividem entre os inimigos e não param a tela no especial.
+- [x] **Evolução dos golpes** (`src/data/skillEvolution.ts`, tela `SkillEvolution.tsx`): na Horda, botão EVOLUIR ao lado do nível. 4 trilhas por lutador (ataque e carga, SP1, SP2, ULT), 3 passos cada, custo 1, 1 e 2. Pontos: 1 por nível e 1 a cada 3 estrelas; nível 10 com todas as estrelas completa tudo. Devolver pontos é grátis. Save antigo abre normal e já recebe os pontos dos níveis que tem.
+  - **Para acrescentar um passo ou mudar um valor**, edite as listas `TRACKS` e `SKILL_RULES`. O tamanho do desenho e do dano muda junto; o teste `golpes` confere também os golpes evoluídos.
+  - Medição no Insano, bioma 05, nível 10: sozinho vence 8% sem evoluir e 33% completo; com 4, 58% e 100%.
+  - Só vale na Horda. 1x1, Arcade e Boss Rush continuam sem evolução, para a luta ser justa.
+- [ ] Testar no Galaxy Tab: a dificuldade com pessoas de verdade em cada vaga, a vibração por controle e a sensação da pausa de impacto em equipe.
 
 ---
 
