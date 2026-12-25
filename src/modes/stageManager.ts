@@ -156,12 +156,7 @@ export class StageManager {
     this.spawnTimer = this.skipUpgrades ? 0.55 : 0.35;
     this.spawnQueue = [];
 
-    // O bando fraco (bucha) vem em dobro na Horda
-    this.enqueue(
-      this.skipUpgrades
-        ? wave.enemies
-        : wave.enemies.map((g) => (g.characterId === 'bucha' ? { ...g, count: g.count * 2 } : g))
-    );
+    this.enqueue(wave.enemies);
 
     const hasBoss = this.spawnQueue.some((s) => s.isBoss);
     this.currentWaveHasBoss = hasBoss;

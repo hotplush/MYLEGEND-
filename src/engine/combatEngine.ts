@@ -1811,7 +1811,10 @@ export class PixelCombatEngine {
     );
   }
 
-  /** Vira para o inimigo colado nas costas e avança o que falta para o golpe alcançar. */
+  /**
+   * Avança o que falta para o golpe alcançar quem está na frente. Não vira sozinho para quem está
+   * nas costas: com isso, só apertar ataque vencia a Horda sem perder vida.
+   */
   private assistMelee(actor: FighterActor): void {
     const reach = CHARACTERS_DB[actor.characterId].attackRange;
     const nearest = (dir: 1 | -1, max: number) => {
@@ -1827,15 +1830,7 @@ export class PixelCombatEngine {
       }
       return found;
     };
-    let target = nearest(actor.facing, reach + 50);
-    if (!target && Math.abs(this.p1Input.moveX) < 0.15) {
-      const back = actor.facing === 1 ? -1 : 1;
-      target = nearest(back, reach + 20);
-      if (target) {
-        actor.facing = back;
-        actor.vx = -actor.vx;
-      }
-    }
+    const target = nearest(actor.facing, reach + 50);
     if (!target) return;
     const gap = (target.x - actor.x) * actor.facing - (reach - 14 + hurtBonus(target));
     if (gap > 0) {
@@ -2220,7 +2215,6 @@ export class PixelCombatEngine {
   private updateActorAnimationOnly(actor: FighterActor, dt: number): void {
     // Fora da luta (K.O., resultado) ninguém mais apaga o clarão: sem isto o derrotado fica branco
     if (actor.hitFlashFrames > 0) actor.hitFlashFrames -= 1;
-    if (actor.impactFrames && actor.impactFrames > 0) actor.impactFrames -= 1;
     const sprites = spriteNormalizer.getCharacter(actor.characterId);
     if (!sprites) return;
     const sheet = sprites.sheets[actor.state];
@@ -3014,7 +3008,8 @@ export class PixelCombatEngine {
         }
       }
       if (mob) target.airTechReady = false;
-      target.hitstunFrames = mob ? Math.max(resolved.hitstunFrames, launch ? 34 : 22) : resolved.hitstunFrames;
+      // Só o finalizador prende o inimigo; nos golpes leves ele pode reagir.
+      target.hitstunFrames = launch ? Math.max(resolved.hitstunFrames, 34) : resolved.hitstunFrames;
       if (guardShattered) {
         target.guardCrushFrames = GUARD_CRUSH_STUN_FRAMES;
         target.hitstunFrames = GUARD_CRUSH_STUN_FRAMES;
@@ -3127,7 +3122,7 @@ export class PixelCombatEngine {
     this.hitstopGapFrames = 14;
   }
 
-  /** Inimigo comum da Horda: aceita combo longo e é arremessado no finalizador. */
+  /** Inimigo comum da Horda: é arremessado no finalizador. */
   private isHordeMob(actor: FighterActor): boolean {
     return (
       this.isWaveMode() &&

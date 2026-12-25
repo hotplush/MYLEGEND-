@@ -126,7 +126,10 @@
 - [x] Som: efeitos trocados por gravações CC0 do Kenney (82 arquivos `.ogg` em `public/audio/sfx/`), com um som próprio para cada um dos 27 golpes especiais e um para cada um dos 6 inimigos novos da Horda. Para ajustar, editar `scripts/build_sfx.py` e gerar de novo. O sintetizador continua só como reserva se um arquivo não carregar. Não usar Sonniss/GDC no repositório: ele é público.
 - [ ] Teste de ouvido do dono no Galaxy Tab (volumes e timbre de cada especial).
 - Trilhas, vozes e narrador não mudaram.
-- [ ] **Horda ficou fácil demais depois de juntar** (robô só atacando: lançamento termina a onda 1 com 383/1000 e combo 3; versão junta, 1000/1000 e combo 42). Causa provável: inimigo comum fica atordoado o combo inteiro e o bucha vem em dobro, o que desfaz o "só bater não vence". Aguardando o dono decidir o ajuste.
+- [x] **Horda mais difícil** (25/12): sem giro automático para as costas, sem bucha em dobro, atordoamento longo só no finalizador. Robô só atacando (40 partidas, onda 1, bioma 01): 44% de vida perdida (antes 0%, lançamento 77%). Quem se vira para o inimigo quase não perde vida, como no lançamento. Se ainda estiver fácil, o próximo ajuste é reduzir o avanço automático.
+- [x] Skill `grimm-direcao-visual` (resumo do LoL VFX Style Guide + referência da caixa de diálogo pedida pelo dono).
+- [ ] Revisar os efeitos atuais pelos 8 itens da skill (principalmente área desenhada = área de dano).
+- [ ] Caixa de diálogo no novo layout (`.claude/skills/grimm-direcao-visual/references/caixa-de-dialogo.md`); retratos recortados ainda não existem.
 
 ---
 
