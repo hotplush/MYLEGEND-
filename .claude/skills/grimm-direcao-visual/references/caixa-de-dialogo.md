@@ -13,9 +13,16 @@ O dono mandou em 25/12/2026 a captura de uma cena de conversa de outro jogo como
 
 ## O que já existe
 
-`StoryDialogueBox` em `src/components/pixel-ui/StoryDialogueBox.tsx` (estilos `gm-ed-dialogue-*` e `gm-story-*` em `src/styles/pixel-arcade.css`) é usado no Arcade e tem dois retratos pequenos lado a lado. A mudança é de layout: manter PULAR, teclado, controle e toque.
+- `StoryDialogueBox` em `src/components/pixel-ui/StoryDialogueBox.tsx`, estilos `gm-talk-*` em `src/styles/pixel-arcade.css`. Aberto pela cena `arcade_story`. O jogador fala pela esquerda e o adversário pela direita, com a arte espelhada.
+- Expressões em `public/ui/expressoes/<id>_<expressao>.webp`, lidas por `src/data/fighterExpressions.ts`. Cada fala pode indicar `expression`.
+- Quem não tem retrato (Caranguejo Neon, Ceifador Antigo) aparece com o sprite.
 
-## Pendências
+## Formato das folhas
 
-- Retratos grandes recortados (fundo transparente) ainda não existem. Os banners em `public/ui/banners_select/` têm fundo; servem de provisório.
-- Falas e rótulos vêm de `docs/LORE.md` ou do dono. Não inventar.
+- PNG com fundo transparente de verdade, 3 colunas x 2 linhas de células iguais, personagem olhando para a direita.
+- Ordem: calmo, sério, fúria / sorriso, dor, aura.
+- Mesma escala e cabeça no mesmo ponto em todas as células; nada encostando na lateral da célula.
+- Recorte: `python3 scripts/build_expressoes.py <id> <folha.png>`.
+- **Corpo inteiro (micro cutscenes, ainda não produzido):** mesmo formato e ordem, com os pés na mesma linha em todas as células.
+
+Falas e rótulos vêm de `docs/LORE.md`, de `charactersDb.ts` ou do dono. Não inventar.

@@ -3,15 +3,13 @@ import type { ArenaTheme, CharacterId, PaletteId } from '../../types/game';
 import { CHARACTERS_DB } from '../../data/charactersDb';
 import type { ArcadeDialogueLine } from '../../data/arcadeStory';
 import { getArcadeRoute } from '../../data/arcadeStory';
+import { getExpressionSrc } from '../../data/fighterExpressions';
 import { PixelPortrait } from './PixelPortrait';
 import { soundEngine } from '../../audio/soundEngine';
 import { inputManager } from '../../engine/inputManager';
 import { t } from '../../i18n';
 
 interface StoryDialogueBoxProps {
-  routeTagline: string;
-  stageNum: number;
-  totalStages: number;
   stageTitle: string;
   theme: ArenaTheme;
   p1Id: CharacterId;
@@ -41,10 +39,8 @@ const BiomeBackdrop: React.FC<{ theme: ArenaTheme; className?: string }> = ({
   className = '',
 }) => <img src={`./backgrounds/${theme}.jpg`} alt="" className={className} aria-hidden="true" />;
 
+/** Cena de conversa: retrato grande de quem fala, placa com o nome e caixa escura sobre a arena. */
 export const StoryDialogueBox: React.FC<StoryDialogueBoxProps> = ({
-  routeTagline,
-  stageNum,
-  totalStages,
   stageTitle,
   theme,
   p1Id,
@@ -55,52 +51,56 @@ export const StoryDialogueBox: React.FC<StoryDialogueBoxProps> = ({
 }) => {
   const [lineIdx, setLineIdx] = useState(0);
 
-  useEffect(() => {
-    setLineIdx(0);
-  }, [stageNum, p1Id, opponentId]);
-
-  const p1Spec = CHARACTERS_DB[p1Id];
-  const oppSpec = CHARACTERS_DB[opponentId];
-  const currentLine = dialogue[Math.min(lineIdx, Math.max(0, dialogue.length - 1))];
+  const line = dialogue[lineIdx];
   const isFinalLine = lineIdx >= dialogue.length - 1;
-  const isP1Speaking = !currentLine || currentLine.speaker === 'p1';
-  const speakerSpec = isP1Speaking ? p1Spec : oppSpec;
-  const bgUrl = BIOME_BG_MAP[theme];
+  const isP1Speaking = line.speaker === 'p1';
+  const speakerId = isP1Speaking ? p1Id : opponentId;
+  const speaker = CHARACTERS_DB[speakerId];
+  const portraitSrc = getExpressionSrc(speakerId, line.expression ?? 'calmo');
 
-  const advanceDialogue = () => {
+  // Os próximos retratos já ficam prontos, sem piscar na troca de fala
+  useEffect(() => {
+    for (const l of dialogue) {
+      const src = getExpressionSrc(l.speaker === 'p1' ? p1Id : opponentId, l.expression ?? 'calmo');
+      if (src) new Image().src = src;
+    }
+  }, [dialogue, p1Id, opponentId]);
+
+  const advance = () => {
     if (isFinalLine) {
       soundEngine.playUiConfirm();
       onComplete();
     } else {
       soundEngine.playUiClick();
-      setLineIdx((idx) => Math.min(dialogue.length - 1, idx + 1));
+      setLineIdx(lineIdx + 1);
     }
   };
 
-  const advanceRef = useRef(advanceDialogue);
-  advanceRef.current = advanceDialogue;
-  const completeRef = useRef(onComplete);
-  completeRef.current = onComplete;
+  const skip = () => {
+    soundEngine.playUiClick();
+    onComplete();
+  };
+
+  const advanceRef = useRef(advance);
+  advanceRef.current = advance;
+  const skipRef = useRef(skip);
+  skipRef.current = skip;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Enter' || e.code === 'Space') {
         e.preventDefault();
-        advanceRef.current();
+        // Tecla segurada desde a tela anterior não pula a fala
+        if (!e.repeat) advanceRef.current();
       } else if (e.code === 'Escape') {
         e.preventDefault();
-        soundEngine.playUiClick();
-        completeRef.current();
+        skipRef.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     const unsubGamepad = inputManager.subscribeMenuGamepad((action) => {
-      if (action === 'confirm') {
-        advanceRef.current();
-      } else if (action === 'back' || action === 'pause') {
-        soundEngine.playUiClick();
-        completeRef.current();
-      }
+      if (action === 'confirm') advanceRef.current();
+      else if (action === 'back' || action === 'pause') skipRef.current();
     });
     return () => {
       window.removeEventListener('keydown', onKeyDown);
@@ -109,84 +109,56 @@ export const StoryDialogueBox: React.FC<StoryDialogueBoxProps> = ({
   }, []);
 
   return (
-    <div className="gm-ed-story-screen" onClick={advanceDialogue} role="dialog" aria-label={stageTitle}>
-      {bgUrl ? (
-        <img src={bgUrl} alt="" aria-hidden="true" className="gm-ed-story-bg" />
-      ) : (
-        <BiomeBackdrop theme={theme} className="gm-ed-story-bg" />
-      )}
-      <div className="gm-ed-story-scrim" aria-hidden="true" />
+    <div
+      className={`gm-talk ${isP1Speaking ? '' : 'is-right'}`}
+      style={{ '--speaker': speaker.primaryColor } as React.CSSProperties}
+      onClick={advance}
+      role="dialog"
+      aria-label={stageTitle}
+    >
+      <img src={BIOME_BG_MAP[theme]} alt="" aria-hidden="true" className="gm-talk-bg" />
+      <div className="gm-talk-scrim" aria-hidden="true" />
 
-      <div className="gm-ed-story-shell" onClick={(e) => e.stopPropagation()}>
-        <header className="gm-ed-epi-header">
-          <div className="gm-ed-epi-kicker">
-            {t('MODO ARCADE · LUTA')} {stageNum}/{totalStages}
-          </div>
-          <h1 className="gm-ed-epi-heading is-story">{stageTitle}</h1>
-          <div className="gm-ed-epi-sub">{routeTagline}</div>
-        </header>
+      <header className="gm-talk-bar is-top">
+        <span>{stageTitle}</span>
+        <button
+          type="button"
+          className="gm-talk-skip"
+          onClick={(e) => {
+            e.stopPropagation();
+            skip();
+          }}
+        >
+          {t('PULAR')}
+        </button>
+      </header>
 
-        <div className="gm-story-portraits">
-          <div className={`gm-story-fighter ${isP1Speaking ? 'is-speaking' : 'is-dim'}`}>
-            <PixelPortrait
-              characterId={p1Id}
-              palette={p1Palette}
-              facing={1}
-              width={148}
-              height={148}
-              scale={1.6}
-              showFloor={false}
-            />
-          </div>
-          <div className={`gm-story-fighter ${!isP1Speaking ? 'is-speaking' : 'is-dim'}`}>
-            <PixelPortrait
-              characterId={opponentId}
-              palette="original"
-              facing={-1}
-              width={148}
-              height={148}
-              scale={1.6}
-              showFloor={false}
-            />
-          </div>
-        </div>
-
-        <div className="gm-ed-dialogue-band">
-          <div className="gm-ed-dialogue-head">
-            <span className="gm-ed-dialogue-speaker" style={{ color: speakerSpec.primaryColor }}>
-              <span className="gm-ed-tr-dia is-open" aria-hidden="true" />
-              {speakerSpec.name}
-            </span>
-            <span className="gm-ed-dialogue-step tabular-nums">
-              {lineIdx + 1}/{Math.max(1, dialogue.length)}
-            </span>
-          </div>
-
-          <p className="gm-ed-dialogue-text">
-            {currentLine?.text ?? t('Prepare-se para o confronto.')}
-          </p>
-
-          <div className="gm-ed-dialogue-actions">
-            <button
-              type="button"
-              className="gm-outcome-ghost-cta"
-              onClick={() => {
-                soundEngine.playUiClick();
-                onComplete();
-              }}
-            >
-              {t('PULAR')}
-            </button>
-            <button
-              type="button"
-              className="gm-outcome-primary-cta is-compact"
-              onClick={advanceDialogue}
-            >
-              {isFinalLine ? t('LUTAR') : t('PRÓXIMO ›')}
-            </button>
-          </div>
-        </div>
+      <div key={lineIdx} className="gm-talk-portrait" aria-hidden="true">
+        {portraitSrc ? (
+          <img src={portraitSrc} alt="" draggable={false} />
+        ) : (
+          <PixelPortrait
+            characterId={speakerId}
+            palette={isP1Speaking ? p1Palette : 'original'}
+            facing={1}
+            width={300}
+            height={300}
+            scale={5}
+            showFloor={false}
+          />
+        )}
       </div>
+
+      <section className="gm-talk-box" aria-live="polite">
+        <div className="gm-talk-plate">
+          <strong>{speaker.name}</strong>
+          <span>{speaker.title}</span>
+        </div>
+        <p>{line.text}</p>
+        <span className="gm-talk-next">{isFinalLine ? t('LUTAR') : t('PRÓXIMO ›')}</span>
+      </section>
+
+      <div className="gm-talk-bar is-bottom" aria-hidden="true" />
     </div>
   );
 };

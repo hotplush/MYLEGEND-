@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type {
   ArenaTheme,
   CharacterId,
@@ -9,7 +9,7 @@ import type {
   PaletteId,
   PlayerPreferences,
 } from './types/game';
-import { getArcadeRoute } from './data/arcadeStory';
+import { getArcadeRoute, getStageDialogue } from './data/arcadeStory';
 import { PLAYABLE_CHARACTERS } from './data/charactersDb';
 import { TitleScene } from './scenes/TitleScene';
 import { HordeMapScene } from './scenes/HordeMapScene';
@@ -89,6 +89,10 @@ export const App: React.FC = () => {
   const arcadeRoute = getArcadeRoute(p1Id);
   const activeArcadeStage =
     arcadeRoute.stages[Math.min(arcadeStageIdx, Math.max(0, arcadeRoute.stages.length - 1))];
+  const arcadeDialogue = useMemo(
+    () => getStageDialogue(activeArcadeStage, p1Id),
+    [activeArcadeStage, p1Id]
+  );
   const isArcadeFinalStage = arcadeStageIdx >= arcadeRoute.stages.length - 1;
 
   const handleArcadeVictoryAdvance = () => {
@@ -103,7 +107,7 @@ export const App: React.FC = () => {
     setP2Palette('original');
     setOpponentType('cpu');
     setFightTheme(nextStage.theme);
-    setScene('vs');
+    setScene('arcade_story');
   };
 
   return (
@@ -164,7 +168,7 @@ export const App: React.FC = () => {
                 setP2Palette('original');
                 setOpponentType('cpu');
                 setFightTheme(firstStage.theme);
-                setScene('vs');
+                setScene('arcade_story');
               } else {
                 setP2Id(chosenP2);
                 setP2Palette(chosenP2Pal);
@@ -178,15 +182,12 @@ export const App: React.FC = () => {
 
         {scene === 'arcade_story' && activeArcadeStage && (
           <StoryDialogueBox
-            routeTagline={arcadeRoute.tagline}
-            stageNum={activeArcadeStage.stageNum}
-            totalStages={arcadeRoute.stages.length}
             stageTitle={activeArcadeStage.title}
             theme={activeArcadeStage.theme}
             p1Id={p1Id}
             opponentId={activeArcadeStage.opponentId}
             p1Palette={p1Palette}
-            dialogue={activeArcadeStage.dialogue}
+            dialogue={arcadeDialogue}
             onComplete={() => setScene('vs')}
           />
         )}

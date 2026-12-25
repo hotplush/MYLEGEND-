@@ -1,9 +1,12 @@
 import type { ArenaTheme, CharacterId } from '../types/game';
+import { CHARACTERS_DB } from './charactersDb';
+import type { FighterExpression } from './fighterExpressions';
 import { t } from '../i18n';
 
 export interface ArcadeDialogueLine {
   speaker: 'p1' | 'opponent';
   text: string;
+  expression?: FighterExpression;
 }
 
 export interface ArcadeStageNode {
@@ -126,4 +129,13 @@ export const ARCADE_ROUTES: Record<string, ArcadeRoute> = {
 
 export function getArcadeRoute(charId: CharacterId): ArcadeRoute {
   return ARCADE_ROUTES[charId] ?? ARCADE_ROUTES.curupira;
+}
+
+/** Falas da cena antes da luta. Sem roteiro próprio, cada um diz a sua frase de entrada. */
+export function getStageDialogue(stage: ArcadeStageNode, p1Id: CharacterId): ArcadeDialogueLine[] {
+  if (stage.dialogue.length > 0) return stage.dialogue;
+  return [
+    { speaker: 'opponent', text: CHARACTERS_DB[stage.opponentId].introQuote, expression: 'sorriso' },
+    { speaker: 'p1', text: CHARACTERS_DB[p1Id].introQuote, expression: 'serio' },
+  ];
 }
