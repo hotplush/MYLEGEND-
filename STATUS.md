@@ -75,7 +75,9 @@
 - [x] **Só Horda:** drones em dobro, surgem 38% mais rápido, até 7 na tela (Boss Rush mantém o ritmo).
 - [x] Ataque básico de Ceifador, Caboclo e Cuca de 18 para 22 fps.
 - [ ] Teste do dono no Galaxy Tab: sensação e dificuldade. Em teste automático a fase 1 ficou bem mais fácil.
-- [ ] Som: o dono achou o motor atual artificial e não quer ElevenLabs. Proposta: trocar os efeitos sintetizados por gravações CC0 (ex.: Kenney), aguardando aprovação.
+- [x] Som: efeitos trocados por gravações CC0 do Kenney (76 arquivos `.ogg` em `public/audio/sfx/`), com um som próprio para cada um dos 27 golpes especiais. Para ajustar, editar `scripts/build_sfx.py` e gerar de novo. O sintetizador continua só como reserva se um arquivo não carregar. Não usar Sonniss/GDC no repositório: ele é público.
+- [ ] Teste de ouvido do dono no Galaxy Tab (volumes e timbre de cada especial).
+- Trilhas, vozes e narrador não mudaram.
 
 ---
 

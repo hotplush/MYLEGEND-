@@ -63,17 +63,37 @@ const EXTERNAL_BGM_TRACKS = [
   'sunset_abyss',
   'victory',
 ] as const;
-const EXTERNAL_SFX_KEYS = [
-  'hit_light',
-  'hit_heavy',
-  'parry',
-  'dash',
-  'fx_scythe',
-  'fx_plasma',
-  'fx_sludge',
-  'fx_curupira',
-  'fx_lava',
-] as const;
+/** Efeitos gravados (Kenney, CC0). Gerados por `scripts/build_sfx.py`. */
+const SFX_VARIANTS: Record<string, number> = {
+  hit_light: 4,
+  hit_heavy: 3,
+  hit_finisher: 3,
+  swing_light: 3,
+  swing_heavy: 3,
+  swing_finisher: 1,
+  dash: 2,
+  block: 3,
+  crystal: 2,
+  footstep: 5,
+  land: 3,
+};
+const SFX_SINGLES = [
+  'charge_tick', 'charge_max', 'charge_release', 'parry', 'guard_crush', 'ko', 'perfect_dodge',
+  'super_flash', 'boss_intro', 'boss_phase', 'loot_heal', 'loot_energy', 'loot_item', 'wave_clear',
+  'ui_click', 'ui_confirm', 'ui_switch',
+];
+/** Um som próprio por golpe especial: `sp_<personagem>_<1|2|3>`. */
+const SPECIAL_CHARACTERS = [
+  'soul_reaper', 'musg', 'curupira', 'cuca', 'neon_crab', 'reaper_boss',
+  'crab_drone', 'crab_medium', 'crab_giant',
+];
+const EXTERNAL_SFX_KEYS: string[] = [
+  ...SFX_SINGLES,
+  ...Object.entries(SFX_VARIANTS).flatMap(([base, n]) =>
+    Array.from({ length: n }, (_, i) => `${base}_${i + 1}`)
+  ),
+  ...SPECIAL_CHARACTERS.flatMap((id) => [1, 2, 3].map((tier) => `sp_${id}_${tier}`)),
+];
 
 export type VoiceCue = 'intro' | 'win' | 'lose';
 
@@ -321,7 +341,8 @@ class VisceralSoundEngine {
 
     const names = this.getAudioKeyAliases(folder, key);
     for (const name of names) {
-      for (const ext of ['mp3', 'ogg'] as const) {
+      // Efeitos são .ogg (sem o silêncio inicial do MP3); trilhas continuam .mp3
+      for (const ext of folder === 'sfx' ? (['ogg', 'mp3'] as const) : (['mp3', 'ogg'] as const)) {
         const url = `./audio/${folder}/${name}.${ext}`;
         const decoded = await this.fetchAndDecodeAudio(url);
         if (decoded) {
@@ -587,7 +608,8 @@ class VisceralSoundEngine {
     key: string,
     volume = 0.4,
     pitchSpread = 0.08,
-    pan = 0
+    pan = 0,
+    rate = 1
   ): boolean {
     if (this.sfxMuted) return true;
     const ctx = this.ensureContext();
@@ -596,13 +618,32 @@ class VisceralSoundEngine {
 
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.playbackRate.value = this.randPitch(pitchSpread);
+    src.playbackRate.value = this.randPitch(pitchSpread) * rate;
     const gain = ctx.createGain();
     gain.gain.value = volume;
     src.connect(gain);
     gain.connect(this.createPanNode(ctx, pan));
     src.start(ctx.currentTime);
     return true;
+  }
+
+  private lastVariant = new Map<string, number>();
+  private lastPlayedAt = new Map<string, number>();
+
+  /** Toca uma variação de `base`. Retorna false se o arquivo ainda não carregou (cai no sintetizador). */
+  private playVariant(base: string, volume: number, pitchSpread = 0.08, pan = 0): boolean {
+    if (this.sfxMuted) return true;
+    const count = SFX_VARIANTS[base] ?? 1;
+    let pick = Math.floor(Math.random() * count);
+    if (count > 1 && pick === this.lastVariant.get(base)) pick = (pick + 1) % count;
+    const key = SFX_VARIANTS[base] ? `${base}_${pick + 1}` : base;
+    if (!this.sampleCache.has(key)) return false;
+    // Golpe que acerta vários inimigos de uma vez toca um som só.
+    const now = this.ctx?.currentTime ?? 0;
+    if (now - (this.lastPlayedAt.get(base) ?? -1) < 0.045) return true;
+    this.lastPlayedAt.set(base, now);
+    this.lastVariant.set(base, pick);
+    return this.tryPlaySample(key, volume, pitchSpread, pan);
   }
 
   public getBgmVolume(): number {
@@ -936,32 +977,27 @@ class VisceralSoundEngine {
 
   public playUiClick(): void {
     if (this.sfxMuted) return;
+    if (this.playVariant('ui_click', 0.35, 0.03)) return;
     this.playFilteredUiTone(440 * this.randPitch(0.03), 260, 0.03, 0.055);
   }
 
   public playUiConfirm(): void {
     this.vibrate(10);
     if (this.sfxMuted) return;
+    if (this.playVariant('ui_confirm', 0.4, 0.02)) return;
     this.playFilteredUiTone(360, 390, 0.038, 0.055, 0);
     this.playFilteredUiTone(480, 520, 0.045, 0.06, 0.032);
   }
 
   public playModeSwitch(): void {
     if (this.sfxMuted) return;
+    if (this.playVariant('ui_switch', 0.35, 0.03)) return;
     this.playFilteredUiTone(300 * this.randPitch(0.02), 440, 0.034, 0.055);
   }
 
   public playSwing(heavy: boolean, isFinisher = false, pan = 0): void {
-    if (
-      this.tryPlaySample(
-        isFinisher ? 'swing_finisher' : heavy ? 'swing_heavy' : 'swing_light',
-        0.36,
-        0.08,
-        pan
-      )
-    ) {
-      return;
-    }
+    const swing = isFinisher ? 'swing_finisher' : heavy ? 'swing_heavy' : 'swing_light';
+    if (this.playVariant(swing, isFinisher ? 0.34 : 0.26, 0.1, pan)) return;
     if (this.sfxMuted || !this.claimVoice(0.22)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -1005,34 +1041,8 @@ class VisceralSoundEngine {
     if (heavy || isFinisher) {
       this.duckBgm(isFinisher ? 0.24 : 0.42, 0.08, 0.24);
     }
-    const hitSampleKey = isFinisher
-      ? this.sampleCache.has('hit_finisher')
-        ? 'hit_finisher'
-        : 'hit_heavy'
-      : heavy
-        ? 'hit_heavy'
-        : 'hit_light';
-    if (this.tryPlaySample(hitSampleKey, isFinisher ? 0.62 : heavy ? 0.54 : 0.46, 0.08, pan)) {
-      // Mantém o ping pentatônico de dopamina em combos mesmo tocando o MP3 real!
-      if (comboCount >= 2 && !this.sfxMuted) {
-        const ctx = this.ensureContext();
-        if (ctx) {
-          const now = ctx.currentTime;
-          const idx = Math.min(PENTATONIC_HZ.length - 1, comboCount - 2);
-          const pingOsc = ctx.createOscillator();
-          const pingGain = ctx.createGain();
-          pingOsc.type = 'triangle';
-          pingOsc.frequency.setValueAtTime(PENTATONIC_HZ[idx], now + 0.01);
-          pingGain.gain.setValueAtTime(Math.min(0.13, 0.05 + comboCount * 0.006), now + 0.01);
-          pingGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-          pingOsc.connect(pingGain);
-          pingGain.connect(this.createPanNode(ctx, pan));
-          pingOsc.start(now + 0.01);
-          pingOsc.stop(now + 0.15);
-        }
-      }
-      return;
-    }
+    const hitKey = isFinisher ? 'hit_finisher' : heavy ? 'hit_heavy' : 'hit_light';
+    if (this.playVariant(hitKey, isFinisher ? 0.7 : heavy ? 0.6 : 0.5, 0.1, pan)) return;
     if (this.sfxMuted || !this.claimVoice(0.26, heavy || isFinisher)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -1133,41 +1143,11 @@ class VisceralSoundEngine {
     this.vibrate(tier === 3 || overdrive ? [16, 20, 28] : 14);
     this.duckBgm(tier === 3 || overdrive ? 0.2 : 0.45, 0.18, 0.36);
 
-    const charFxKey =
-      characterId === 'soul_reaper' || characterId === 'reaper_boss'
-        ? 'fx_scythe'
-        : characterId === 'neon_crab' ||
-            characterId === 'crab_drone' ||
-            characterId === 'crab_medium' ||
-            characterId === 'crab_giant'
-          ? 'fx_plasma'
-          : characterId === 'musg'
-            ? 'fx_sludge'
-            : characterId === 'curupira'
-              ? 'fx_curupira'
-              : characterId === 'cuca'
-                ? tier === 1
-                  ? 'fx_curupira'
-                  : 'fx_sludge'
-                : style === 'lava'
-                  ? 'fx_lava'
-                  : 'fx_plasma';
-    if (this.tryPlaySample(charFxKey, overdrive ? 0.68 : tier === 3 ? 0.62 : 0.54, 0.07, pan)) {
-      // Sub-bass sutil por baixo do MP3 para máximo impacto tátil no tablet
-      const ctx = this.ensureContext();
-      if (ctx && !this.sfxMuted) {
-        this.playSubSnapLayer(
-          ctx,
-          ctx.currentTime,
-          overdrive ? 88 : 78,
-          55,
-          overdrive ? 0.22 : 0.15,
-          0.22,
-          3600,
-          0.08,
-          pan
-        );
-      }
+    if (this.sfxMuted) return;
+    if (
+      characterId &&
+      this.tryPlaySample(`sp_${characterId}_${tier}`, overdrive ? 0.85 : tier === 3 ? 0.75 : 0.65, 0.02, pan)
+    ) {
       return;
     }
 
@@ -1251,6 +1231,7 @@ class VisceralSoundEngine {
   public playSuperFlash(): void {
     this.vibrate([12, 18, 32]);
     this.duckBgm(0.14, 0.28, 0.38);
+    if (this.playVariant('super_flash', 0.7, 0)) return;
     if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -1288,6 +1269,7 @@ class VisceralSoundEngine {
   public playBossIntro(): void {
     this.vibrate([22, 35, 35]);
     this.duckBgm(0.22, 0.45, 0.5);
+    if (this.playVariant('boss_intro', 0.75, 0)) return;
     if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -1320,6 +1302,7 @@ class VisceralSoundEngine {
   public playPerfectDodge(pan = 0): void {
     this.vibrate(14);
     this.duckBgm(0.35, 0.1, 0.22);
+    if (this.playVariant('perfect_dodge', 0.55, 0.03, pan)) return;
     if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -1342,7 +1325,7 @@ class VisceralSoundEngine {
   }
 
   public playDash(pan = 0): void {
-    if (this.tryPlaySample('dash', 0.46, 0.09, pan)) return;
+    if (this.playVariant('dash', 0.4, 0.09, pan)) return;
     if (this.sfxMuted || !this.claimVoice(0.14)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -1380,6 +1363,8 @@ class VisceralSoundEngine {
 
   public playLootPickup(kind: 'health_heart' | 'energy_orb' | 'star' | 'rage' | 'shield'): void {
     this.vibrate(8);
+    const loot = kind === 'health_heart' ? 'loot_heal' : kind === 'energy_orb' ? 'loot_energy' : 'loot_item';
+    if (this.playVariant(loot, 0.5, 0.03)) return;
     if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -1408,6 +1393,7 @@ class VisceralSoundEngine {
 
   public playWaveClear(): void {
     this.duckBgm(0.32, 0.22, 0.35);
+    if (this.playVariant('wave_clear', 0.55, 0)) return;
     if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -1519,6 +1505,13 @@ class VisceralSoundEngine {
    */
   public playChargePulse(ratio: number, maxReached = false, pan = 0): void {
     if (maxReached) this.vibrate([12, 16, 18]);
+    if (maxReached) {
+      if (this.playVariant('charge_max', 0.5, 0, pan)) return;
+    } else if (this.sampleCache.has('charge_tick')) {
+      // O tom sobe junto com a carga
+      this.tryPlaySample('charge_tick', 0.18 + ratio * 0.14, 0.01, pan, 1 + Math.min(1, ratio) * 0.8);
+      return;
+    }
     if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -1604,6 +1597,7 @@ class VisceralSoundEngine {
    */
   public playBlock(pan = 0): void {
     this.vibrate(10);
+    if (this.playVariant('block', 0.5, 0.08, pan)) return;
     if (this.sfxMuted || !this.claimVoice(0.14)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -1691,6 +1685,7 @@ class VisceralSoundEngine {
 
   public playCrystalBreak(pan = 0): void {
     this.vibrate(12);
+    if (this.playVariant('crystal', 0.5, 0.06, pan)) return;
     if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -1714,6 +1709,7 @@ class VisceralSoundEngine {
   public playBossPhase(): void {
     this.vibrate([20, 24, 34]);
     this.duckBgm(0.16, 0.35, 0.45);
+    if (this.playVariant('boss_phase', 0.75, 0)) return;
     if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -1738,6 +1734,7 @@ class VisceralSoundEngine {
    * Foley 32-bit de passos leves/pesados e pouso com impacto no solo
    */
   public playFootstep(heavy = false, pan = 0): void {
+    if (this.playVariant('footstep', heavy ? 0.3 : 0.16, 0.1, pan)) return;
     if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.claimVoice(0.05)) return;
@@ -1760,6 +1757,7 @@ class VisceralSoundEngine {
   }
 
   public playLand(heavy = false, pan = 0): void {
+    if (this.playVariant('land', heavy ? 0.45 : 0.28, 0.1, pan)) return;
     if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.claimVoice(0.09)) return;
