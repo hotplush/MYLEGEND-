@@ -7170,69 +7170,6 @@ button:focus:not(:focus-visible) {
   border-bottom-color: rgba(201, 162, 79, 0.65);
 }
 
-/* Fim do 1x1 e do Arcade: vencedor e derrotado nas laterais, atrás do texto do resultado */
-.gm-duel-end {
-  position: absolute;
-  z-index: -1;
-  left: 0;
-  bottom: 0;
-  width: min(29cqw, 78cqh);
-  margin: 0;
-  animation: gmTalkIn 0.3s ease-out both;
-}
-
-.gm-duel-end.is-right {
-  left: auto;
-  right: 0;
-  animation-name: gmTalkInRight;
-}
-
-.gm-duel-end-art {
-  aspect-ratio: 1;
-}
-
-.gm-duel-end-art > * {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: bottom;
-  display: block;
-}
-
-.gm-duel-end.is-right .gm-duel-end-art {
-  transform: scaleX(-1);
-}
-
-.gm-duel-end.is-loser .gm-duel-end-art {
-  filter: brightness(0.62) saturate(0.7);
-}
-
-.gm-duel-end figcaption {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 5cqh 1.2cqw max(2.4cqh, env(safe-area-inset-bottom, 0px));
-  background: linear-gradient(180deg, transparent, rgba(5, 3, 12, 0.92) 55%);
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  font-style: italic;
-  font-weight: 600;
-  font-size: clamp(14px, 1.7cqw, 21px);
-  line-height: 1.2;
-  text-align: center;
-  color: #fff3d6;
-}
-
-.gm-duel-end.is-loser figcaption {
-  color: #cbbfe6;
-}
-
-@container stage (max-height: 395px) {
-  .gm-duel-end {
-    width: 22cqw;
-  }
-}
-
 /* Cartas de Bênção (Horda) no padrão editorial */
 .gm-upgrade-editorial {
   width: min(760px, 92cqw);
@@ -8749,8 +8686,7 @@ button:focus:not(:focus-visible) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gm-talk-portrait,
-  .gm-duel-end {
+  .gm-talk-portrait {
     animation: none;
   }
 }

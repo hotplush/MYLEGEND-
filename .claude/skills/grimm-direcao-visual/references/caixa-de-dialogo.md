@@ -11,10 +11,14 @@ O dono mandou em 25/12/2026 a captura de uma cena de conversa de outro jogo como
 - **Caixa de texto** escura, semitransparente, na parte de baixo, à direita do retrato. Poucas linhas por vez.
 - **Avançar** discreto no canto inferior direito.
 
+## Onde usar
+
+Só na campanha / modo história. O dono testou retratos de busto antes e depois das lutas do Arcade e do 1x1 (25/12/2026) e mandou tirar: ficou comprimido, sem profundidade e tirou o foco do jogo. Ele vai fazer artes de corpo inteiro e mostrar como quer usar.
+
 ## O que já existe
 
-- `StoryDialogueBox` em `src/components/pixel-ui/StoryDialogueBox.tsx`, estilos `gm-talk-*` em `src/styles/pixel-arcade.css`. Aberto pela cena `arcade_story`. O jogador fala pela esquerda e o adversário pela direita, com a arte espelhada.
-- Expressões em `public/ui/expressoes/<id>_<expressao>.webp`, lidas por `src/data/fighterExpressions.ts`. Cada fala pode indicar `expression`.
+- `StoryDialogueBox` em `src/components/pixel-ui/StoryDialogueBox.tsx`, estilos `gm-talk-*` em `src/styles/pixel-arcade.css`. Fica na cena `arcade_story`, hoje sem nenhum caminho até ela. O jogador fala pela esquerda e o adversário pela direita, com a arte espelhada.
+- Expressões guardadas em `docs/arte/expressoes/<id>_<expressao>.webp` (fora do pacote; mover para `public/ui/expressoes/` ao usar), lidas por `src/data/fighterExpressions.ts`. Cada fala pode indicar `expression`.
 - Quem não tem retrato (Caranguejo Neon, Ceifador Antigo) aparece com o sprite.
 
 ## Formato das folhas

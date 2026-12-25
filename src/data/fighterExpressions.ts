@@ -1,6 +1,10 @@
 import type { CharacterId } from '../types/game';
 
-/** Mesma ordem das folhas do dono (ver scripts/build_expressoes.py). */
+/**
+ * Guardado para o modo história. As artes estão em docs/arte/expressoes, fora do pacote do jogo:
+ * para usar, mova a pasta para public/ui/expressoes. Mesma ordem das folhas do dono
+ * (ver scripts/build_expressoes.py).
+ */
 export type FighterExpression = 'calmo' | 'serio' | 'furia' | 'sorriso' | 'dor' | 'aura';
 
 const WITH_EXPRESSIONS: CharacterId[] = ['curupira', 'cuca', 'musg', 'soul_reaper'];

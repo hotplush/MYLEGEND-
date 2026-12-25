@@ -3,7 +3,7 @@
 
 Uso: python3 scripts/build_expressoes.py <id_do_personagem> <folha.png>
 Ordem das células: calmo, serio, furia / sorriso, dor, aura.
-Saída: public/ui/expressoes/<id>_<expressao>.webp
+Saída: docs/arte/expressoes/<id>_<expressao>.webp (fora do jogo; copiar para public/ui/ quando for usar)
 """
 import sys
 from pathlib import Path
@@ -12,7 +12,7 @@ from PIL import Image
 
 EXPRESSOES = ["calmo", "serio", "furia", "sorriso", "dor", "aura"]
 TAMANHO = 640
-SAIDA = Path(__file__).resolve().parent.parent / "public/ui/expressoes"
+SAIDA = Path(__file__).resolve().parent.parent / "docs/arte/expressoes"
 
 
 def main() -> None:

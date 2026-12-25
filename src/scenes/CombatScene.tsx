@@ -19,7 +19,6 @@ import { PixelCombatEngine } from '../engine/combatEngine';
 import { inputManager } from '../engine/inputManager';
 import { saveManager } from '../engine/saveManager';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, RENDER_SCALE } from '../renderer/pixelArenaRenderer';
-import { ExpressionPortrait } from '../components/pixel-ui/ExpressionPortrait';
 import { RewardReveal, getHordeRewards } from '../components/pixel-ui/RewardReveal';
 import { ArcadeHud } from '../components/pixel-ui/ArcadeHud';
 import { SettingsPanels, type SettingsCategory } from '../components/pixel-ui/SettingsModal';
@@ -914,25 +913,6 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
 
       {snapshot.outcome && !revealing && (
         <div className="gm-outcome-overlay" role="dialog" aria-modal="true" aria-label={snapshot.outcome.headline}>
-          {(mode === 'arcade' || mode === 'fight') &&
-            ([
-              [p1Id, p1Palette, snapshot.outcome.victory],
-              [p2Id, p2Palette, !snapshot.outcome.victory],
-            ] as const).map(([id, palette, won], i) => (
-              <figure
-                key={i}
-                className={`gm-duel-end ${i === 1 ? 'is-right' : ''} ${won ? '' : 'is-loser'}`}
-              >
-                <div className="gm-duel-end-art" aria-hidden="true">
-                  <ExpressionPortrait
-                    characterId={id}
-                    expression={won ? 'sorriso' : 'dor'}
-                    palette={palette}
-                  />
-                </div>
-                <figcaption>{won ? CHARACTERS_DB[id].winQuote : CHARACTERS_DB[id].loseQuote}</figcaption>
-              </figure>
-            ))}
           <div
             className={`gm-outcome-title ${snapshot.outcome.victory ? 'is-victory' : 'is-defeat'}`}
           >
