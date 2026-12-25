@@ -616,6 +616,8 @@ export interface PixelHitspark {
   secondaryColor: string;
   heavy: boolean;
   kind?: HitsparkKind;
+  /** Tamanho desenhado, para explosões que causam dano em área */
+  size?: number;
   frame: number;
   timer: number;
 }

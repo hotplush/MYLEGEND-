@@ -1,0 +1,60 @@
+/** Confere os arquivos do projeto, sem abrir o jogo. */
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { RAIZ } from '../lib/navegador.mjs';
+
+const listar = (pasta) => !existsSync(join(RAIZ, pasta)) ? [] : readdirSync(join(RAIZ, pasta), { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? listar(`${pasta}/${d.name}`) : [`${pasta}/${d.name}`]));
+const ler = (f) => readFileSync(join(RAIZ, f), 'utf8');
+
+/** Lê t`...` a partir de `i` e troca cada ${...} por {}, mesmo com outro modelo dentro. */
+function chaveDoModelo(s, i) {
+  let chave = '';
+  while (s[i] !== '`') {
+    if (s[i] === '$' && s[i + 1] === '{') {
+      let fundo = 1;
+      for (i += 2; fundo > 0; i++) fundo += s[i] === '{' ? 1 : s[i] === '}' ? -1 : 0;
+      chave += '{}';
+    } else chave += s[i++];
+  }
+  return chave;
+}
+
+export default {
+  'nada do que foi removido voltou'(ok) {
+    const publicos = listar('public');
+    for (const ruim of [/lava_knight/, /obsidian_titan/, /^public\/sprites\/(musg|curupira)\//, /^public\/vs\/.*\.gif$/i]) {
+      const achou = publicos.filter((f) => ruim.test(f));
+      ok(achou.length === 0, `${ruim}: ${achou.slice(0, 3)}`);
+    }
+    const codigo = listar('src').filter((f) => /\.tsx?$/.test(f) && /lava_knight|obsidian_titan/.test(ler(f)));
+    ok(codigo.length === 0, `código ainda cita: ${codigo}`);
+  },
+  'toda imagem e som citados no código existem'(ok) {
+    // Opcionais: o jogo só pede estes dois se alguém ligar em AVAILABLE_STAGE_CRYSTALS
+    const opcionais = /crystal_(heal|cooldown)\.png/;
+    const faltam = new Set();
+    for (const f of listar('src').filter((x) => /\.(tsx?|css)$/.test(x)))
+      for (const [, src] of ler(f).matchAll(/['"(]\.?\/((?:sprites|ui|vs|backgrounds|audio)\/[\w./-]+\.(?:png|jpe?g|webp|gif|mp3|ogg|wav|m4a))['")]/g))
+        if (!opcionais.test(src) && !existsSync(join(RAIZ, 'public', src))) faltam.add(`${src} (${f})`);
+    ok(faltam.size === 0, [...faltam].slice(0, 6).join(', '));
+  },
+  'todo texto da tela tem tradução'(ok) {
+    const en = ler('src/i18n/en.ts');
+    const faltam = new Set();
+    for (const f of listar('src').filter((x) => /\.tsx?$/.test(x) && !x.includes('i18n/'))) {
+      const s = ler(f);
+      const chaves = [...s.matchAll(/\bt\(\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")\s*\)/g)].map((m) => m[1] ?? m[2]);
+      for (const m of s.matchAll(/\bt`/g)) chaves.push(chaveDoModelo(s, m.index + 2));
+      for (const bruta of chaves) {
+        const chave = bruta.replace(/\\(['"])/g, '$1');
+        const formas = [chave, chave.replace(/'/g, "\\'")].flatMap((c) => [`'${c}'`, `"${c}"`, `\n  ${c}:`, `\`${c}\``]);
+        if (!formas.some((c) => en.includes(c))) faltam.add(`"${chave.slice(0, 50)}" (${f})`);
+      }
+    }
+    ok(faltam.size === 0, `${faltam.size} sem tradução: ${[...faltam].slice(0, 6).join(', ')}`);
+  },
+  'nenhum arquivo do jogo passou de 4 MB'(ok) {
+    const grandes = listar('public').filter((f) => statSync(join(RAIZ, f)).size > 4 * 1024 * 1024);
+    ok(grandes.length === 0, grandes.join(', '));
+  },
+};

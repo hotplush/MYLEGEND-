@@ -13,6 +13,7 @@ import { CHARACTERS_DB, PLAYABLE_CHARACTERS } from '../data/charactersDb';
 import { HORDE_BIOMES, HORDE_LEVELS, countWaves, getLevelInfo } from '../data/hordeConfig';
 import { EXPANSION_PACKS, PALETTE_OPTIONS, getPaletteSpec } from '../data/expansionPacks';
 import { FIGHTER_MEDIA, getFighterActionIcons, shouldMirrorFighterMedia } from '../data/fighterMedia';
+import type { SquadMember } from '../engine/combatEngine';
 import { inputManager } from '../engine/inputManager';
 import { saveManager } from '../engine/saveManager';
 import { LockIcon } from '../components/pixel-ui/LockIcon';
@@ -28,6 +29,7 @@ interface SelectSceneProps {
   initialOpponentType: FightOpponentType;
   initialDifficulty: DifficultyLevel;
   initialFightTheme: ArenaTheme;
+  initialSquad: SquadMember[];
   onBack: () => void;
   onStart: (
     p1: CharacterId,
@@ -36,7 +38,8 @@ interface SelectSceneProps {
     p2Palette: PaletteId,
     opponentType: FightOpponentType,
     difficulty: DifficultyLevel,
-    fightTheme: ArenaTheme
+    fightTheme: ArenaTheme,
+    squad: SquadMember[]
   ) => void;
 }
 
@@ -117,6 +120,21 @@ function cycleDifficulty(current: DifficultyLevel): DifficultyLevel {
   return DIFFICULTY_LABELS[(idx + 1) % DIFFICULTY_LABELS.length].id;
 }
 
+/** Dá a cada lutador repetido uma cor diferente, para não confundir quem é quem. */
+function buildSquad(
+  mode: GameMode,
+  partners: CharacterId[],
+  taken: Array<{ id: CharacterId; palette: PaletteId }>
+): SquadMember[] {
+  const used = [...taken];
+  return partners.map((characterId, i) => {
+    const palette =
+      PALETTE_OPTIONS.find((p) => !used.some((u) => u.id === characterId && u.palette === p.id))?.id ?? 'original';
+    used.push({ id: characterId, palette });
+    return { characterId, palette, team: mode === 'fight' && i === 1 ? 'p2' : 'p1' };
+  });
+}
+
 function cycleArena(current: ArenaTheme, allowAllSeven: boolean): ArenaTheme {
   const pool = allowAllSeven ? ARENA_LABELS : ARENA_LABELS.filter((a) => a.baseUnlocked);
   const idx = pool.findIndex((a) => a.id === current);
@@ -175,6 +193,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
   initialOpponentType,
   initialDifficulty,
   initialFightTheme,
+  initialSquad,
   onBack,
   onStart,
 }) => {
@@ -212,6 +231,53 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
       unsubSave();
     };
   }, []);
+
+  /** Parceiros além de P1 e P2: até 3 na Horda, um de cada lado na luta 2x2 */
+  const [partners, setPartners] = useState<CharacterId[]>(() =>
+    mode === 'horde'
+      ? initialSquad.map((m) => m.characterId).filter((id) => saveManager.isFighterUnlocked(id))
+      : mode === 'fight' && initialSquad.length === 2
+        ? initialSquad.map((m) => m.characterId)
+        : []
+  );
+  const canTeamUp = mode === 'horde' || mode === 'fight';
+  const squad = buildSquad(mode, partners, [
+    { id: p1, palette: p1Palette },
+    ...(mode === 'fight' ? [{ id: p2, palette: p2Palette }] : []),
+  ]);
+
+  const partnerPool = (index: number) =>
+    PLAYABLE_CHARACTERS.filter(
+      (c) => (mode === 'fight' && index === 1 && opponentType === 'cpu') || saveManager.isFighterUnlocked(c.id)
+    ).map((c) => c.id);
+
+  const cycleTeamSize = () => {
+    soundEngine.playModeSwitch();
+    setPartners((prev) => {
+      const pick = (index: number, busy: CharacterId[]) => {
+        const pool = partnerPool(index);
+        return pool.find((id) => !busy.includes(id)) ?? pool[0] ?? 'curupira';
+      };
+      if (mode === 'fight') {
+        if (prev.length > 0) return [];
+        const mate = pick(0, [p1, p2]);
+        return [mate, pick(1, [p1, p2, mate])];
+      }
+      if (prev.length >= 3) return [];
+      return [...prev, pick(prev.length, [p1, ...prev])];
+    });
+  };
+
+  const cyclePartner = (index: number) => {
+    soundEngine.playUiClick();
+    setPartners((prev) =>
+      prev.map((id, i) => {
+        if (i !== index) return id;
+        const pool = partnerPool(index);
+        return pool[(pool.indexOf(id) + 1) % pool.length] ?? id;
+      })
+    );
+  };
 
   const hints = inputManager.getHints(activeDevice);
   const packTabIds = ['all', ...EXPANSION_PACKS.map((pk) => pk.id)];
@@ -332,7 +398,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
       } else if (e.code === 'Enter') {
         e.preventDefault();
         soundEngine.playUiConfirm();
-        onStart(p1, p2, p1Palette, p2Palette, opponentType, difficulty, fightTheme);
+        onStart(p1, p2, p1Palette, p2Palette, opponentType, difficulty, fightTheme, squad);
       } else if (e.code === 'Tab') {
         e.preventDefault();
         handleRandomPick();
@@ -386,7 +452,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
         onBack();
       } else if (act === 'confirm' || act === 'pause') {
         soundEngine.playUiConfirm();
-        onStart(p1, p2, p1Palette, p2Palette, opponentType, difficulty, fightTheme);
+        onStart(p1, p2, p1Palette, p2Palette, opponentType, difficulty, fightTheme, squad);
       }
     });
 
@@ -1006,6 +1072,40 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
         </section>
 
         {/* ==================== RODAPÉ LIMPO (3 ZONAS) ==================== */}
+        {canTeamUp && (
+          <div className="gm-sel-team" role="group" aria-label={t('Equipe')}>
+            <button
+              type="button"
+              className="gm-sel-team-btn is-size"
+              onClick={cycleTeamSize}
+              title={t('Mudar quantos lutam juntos')}
+            >
+              {mode === 'fight'
+                ? partners.length > 0
+                  ? t('LUTA 2x2')
+                  : t('LUTA 1x1')
+                : partners.length > 0
+                  ? t`EQUIPE DE ${partners.length + 1}`
+                  : t('SÓ EU')}{' '}
+              ↻
+            </button>
+            {squad.map((m, i) => (
+              <button
+                key={i}
+                type="button"
+                className={`gm-sel-team-btn is-slot-${mode === 'fight' ? i + 3 : i + 2}`}
+                onClick={() => cyclePartner(i)}
+                title={t('Trocar parceiro')}
+              >
+                {m.team === 'p2' ? t('RIVAL') : t('PARCEIRO')} · {CHARACTERS_DB[m.characterId].name}
+              </button>
+            ))}
+            {partners.length > 0 && (
+              <span className="gm-sel-team-note">{t('Controle conectado entra no lugar da CPU')}</span>
+            )}
+          </div>
+        )}
+
         <footer className="gm-sel-footer">
           <div className="gm-sel-footer-left">
             <button
@@ -1077,7 +1177,7 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
               className="gm-sel-confirm-btn"
               onClick={() => {
                 soundEngine.playUiConfirm();
-                onStart(p1, p2, p1Palette, p2Palette, opponentType, difficulty, fightTheme);
+                onStart(p1, p2, p1Palette, p2Palette, opponentType, difficulty, fightTheme, squad);
               }}
             >
               {t('CONFIRMAR')}

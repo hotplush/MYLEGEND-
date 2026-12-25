@@ -51,6 +51,12 @@ jobs:
       - name: Build web production bundle
         run: npm run build
 
+      # Só no pacote: os PNG originais do repositório não mudam
+      - name: Shrink PNGs in the bundle
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow
+          python3 scripts/shrink_png.py dist
+
       - name: Initialize & Sync Capacitor Android project
         run: |
           if [ ! -d "android" ]; then

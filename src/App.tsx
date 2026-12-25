@@ -23,6 +23,7 @@ import {
 } from './components/pixel-ui/StoryDialogueBox';
 import { AchievementToast } from './components/pixel-ui/AchievementToast';
 import { SettingsModal } from './components/pixel-ui/SettingsModal';
+import type { SquadMember } from './engine/combatEngine';
 import { saveManager } from './engine/saveManager';
 import { HORDE_BIOMES } from './data/hordeConfig';
 import { PixelArenaRenderer } from './renderer/pixelArenaRenderer';
@@ -47,6 +48,7 @@ export const App: React.FC = () => {
   const [p2Id, setP2Id] = useState<CharacterId>('cuca');
   const [p1Palette, setP1Palette] = useState<PaletteId>('original');
   const [p2Palette, setP2Palette] = useState<PaletteId>('original');
+  const [squad, setSquad] = useState<SquadMember[]>([]);
   const [arcadeStageIdx, setArcadeStageIdx] = useState<number>(0);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [prefs, setPrefs] = useState<PlayerPreferences>(
@@ -155,11 +157,13 @@ export const App: React.FC = () => {
             initialOpponentType={opponentType}
             initialDifficulty={difficulty}
             initialFightTheme={fightTheme}
+            initialSquad={squad}
             onBack={() => setScene(mode === 'horde' ? 'horde_map' : 'title')}
-            onStart={(chosenP1, chosenP2, chosenP1Pal, chosenP2Pal, oppType, diff, theme) => {
+            onStart={(chosenP1, chosenP2, chosenP1Pal, chosenP2Pal, oppType, diff, theme, chosenSquad) => {
               setP1Id(chosenP1);
               setP1Palette(chosenP1Pal);
               setDifficulty(diff);
+              setSquad(mode === 'horde' || mode === 'fight' ? chosenSquad : []);
               if (mode === 'arcade') {
                 const route = getArcadeRoute(chosenP1);
                 const firstStage = route.stages[0];
@@ -206,6 +210,7 @@ export const App: React.FC = () => {
             p2Id={p2Id}
             p1Palette={p1Palette}
             p2Palette={p2Palette}
+            squad={squad}
             onComplete={() => setScene('combat')}
           />
         )}
@@ -220,6 +225,7 @@ export const App: React.FC = () => {
             p2Id={p2Id}
             p1Palette={p1Palette}
             p2Palette={p2Palette}
+            squad={squad}
             arcadeIsFinal={mode === 'arcade' && isArcadeFinalStage}
             onArcadeAdvance={mode === 'arcade' ? handleArcadeVictoryAdvance : undefined}
             onCycleTrainingFighter={cycleTrainingFighter}

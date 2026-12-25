@@ -143,9 +143,9 @@ const leader = (characterId: CharacterId, side: Spawn['side'] = 'right'): Spawn 
 
 /** Ceifador, chefe do bioma 07. Muda de fase com 60% e 30% de vida e chama reforços. */
 export const HORDE_BOSS = {
-  hpMult: 1.9,
+  hpMult: 1.45,
   /** Dano extra em cada fase */
-  damageMult: { 1: 1.3, 2: 1.45, 3: 1.6 } as Record<1 | 2 | 3, number>,
+  damageMult: { 1: 0.95, 2: 1.05, 3: 1.2 } as Record<1 | 2 | 3, number>,
   reinforcements: {
     2: [sp('bucha', 2), sp('corredor', 1)],
     3: [sp('urubu', 1), sp('corredor', 1)],
@@ -154,9 +154,9 @@ export const HORDE_BOSS = {
 
 /**
  * DESAFIO: depois das ondas, o lutador que o bioma libera entra na arena. Só ganha quem vencer.
- * `hpMult` vale para os desafiantes do 02 e do 05; o Ceifador usa HORDE_BOSS.
+ * `hpMult` e `damageMult` valem para os desafiantes do 02 e do 05; o Ceifador usa HORDE_BOSS.
  */
-export const HORDE_CHALLENGE = { hpMult: 0.95 };
+export const HORDE_CHALLENGE = { hpMult: 0.85, damageMult: 0.85 };
 
 const challenge = (characterId: CharacterId): StageConfig['waves'][number] => ({
   spawnInterval: 0.9,

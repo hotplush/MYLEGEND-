@@ -17,6 +17,12 @@ import { HORDE_BIOMES, HORDE_CHESTS, HORDE_DIFFICULTIES } from '../data/hordeCon
 import { ACHIEVEMENT_MAP, evaluateUnlockedAchievements } from '../data/achievements';
 
 const SAVE_STORAGE_KEY = 'grimm_mara_save_v2';
+/** Cópia do último progresso que abriu sem erro. Entra em cena se o principal estragar. */
+const SAVE_BACKUP_KEY = 'grimm_mara_save_v2_backup';
+/** Guarda o que estava salvo antes de um RESTAURAR, para nunca perder nada. */
+const SAVE_BEFORE_IMPORT_KEY = 'grimm_mara_save_v2_before_import';
+/** Começo do código de backup. O número é a versão do save. */
+const BACKUP_PREFIX = 'GRIMMMARA';
 const LEGACY_V1_SAVE_KEY = 'esoteric_battle_save_v1';
 const LEGACY_CONTROLS_KEY = 'esoteric_battle_controls_v1';
 
@@ -400,64 +406,86 @@ function migrateFromV1(rawV1: Partial<SaveDataV1>, fallback: SaveDataV2): SaveDa
   return reconcileDerivedUnlocks(hydrated);
 }
 
+/** Confere campo por campo: o que vier estranho volta ao padrão, sem derrubar o resto. */
+function hydrateV2(parsed: Partial<SaveDataV2>, fallback: SaveDataV2): SaveDataV2 {
+  const hydrated: SaveDataV2 = {
+    version: 2,
+    hordeHighScore:
+      typeof parsed.hordeHighScore === 'number' && Number.isFinite(parsed.hordeHighScore)
+        ? Math.max(0, Math.floor(parsed.hordeHighScore))
+        : 0,
+    hordeMaxStage:
+      typeof parsed.hordeMaxStage === 'number' && Number.isFinite(parsed.hordeMaxStage)
+        ? clamp(Math.floor(parsed.hordeMaxStage), 1, 99)
+        : 1,
+    hordeMaxWave:
+      typeof parsed.hordeMaxWave === 'number' && Number.isFinite(parsed.hordeMaxWave)
+        ? clamp(Math.floor(parsed.hordeMaxWave), 1, 99)
+        : 1,
+    hordeCleared: Boolean(parsed.hordeCleared),
+    totalFightWins:
+      typeof parsed.totalFightWins === 'number' && Number.isFinite(parsed.totalFightWins)
+        ? Math.max(0, Math.floor(parsed.totalFightWins))
+        : 0,
+    arcadeClearedCharacters: sanitizeCharacterList(parsed.arcadeClearedCharacters),
+    bossRushCleared: Boolean(parsed.bossRushCleared),
+    bossRushBestTimeSec:
+      typeof parsed.bossRushBestTimeSec === 'number' &&
+      Number.isFinite(parsed.bossRushBestTimeSec) &&
+      parsed.bossRushBestTimeSec > 0
+        ? Math.round(parsed.bossRushBestTimeSec * 10) / 10
+        : null,
+    unlockedAchievements: sanitizeAchievements(parsed.unlockedAchievements),
+    perfectRounds:
+      typeof parsed.perfectRounds === 'number' && Number.isFinite(parsed.perfectRounds)
+        ? Math.max(0, Math.floor(parsed.perfectRounds))
+        : 0,
+    totalParries:
+      typeof parsed.totalParries === 'number' && Number.isFinite(parsed.totalParries)
+        ? Math.max(0, Math.floor(parsed.totalParries))
+        : 0,
+    totalGuardCrushes:
+      typeof parsed.totalGuardCrushes === 'number' && Number.isFinite(parsed.totalGuardCrushes)
+        ? Math.max(0, Math.floor(parsed.totalGuardCrushes))
+        : 0,
+    characterStats: sanitizeCharacterStats(parsed.characterStats),
+    unlockedPalettes: sanitizePalettes(parsed.unlockedPalettes),
+    lote03Unlocked: Boolean(parsed.lote03Unlocked),
+    campaign: sanitizeCampaign(parsed.campaign),
+    preferences: sanitizePreferences(parsed.preferences, fallback.preferences),
+  };
+  return reconcileDerivedUnlocks(hydrated);
+}
+
+function readV2(raw: string | null, fallback: SaveDataV2): SaveDataV2 | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<SaveDataV2>;
+    if (!parsed || typeof parsed !== 'object' || parsed.version !== 2) return null;
+    return hydrateV2(parsed, fallback);
+  } catch {
+    return null;
+  }
+}
+
 function loadValidatedSave(): SaveDataV2 {
   const fallback = makeDefaultSave();
   if (typeof window === 'undefined') return fallback;
 
   try {
     const rawV2 = window.localStorage.getItem(SAVE_STORAGE_KEY);
-    if (rawV2) {
-      const parsed = JSON.parse(rawV2) as Partial<SaveDataV2>;
-      if (parsed && typeof parsed === 'object' && parsed.version === 2) {
-        const hydrated: SaveDataV2 = {
-          version: 2,
-          hordeHighScore:
-            typeof parsed.hordeHighScore === 'number' && Number.isFinite(parsed.hordeHighScore)
-              ? Math.max(0, Math.floor(parsed.hordeHighScore))
-              : 0,
-          hordeMaxStage:
-            typeof parsed.hordeMaxStage === 'number' && Number.isFinite(parsed.hordeMaxStage)
-              ? clamp(Math.floor(parsed.hordeMaxStage), 1, 99)
-              : 1,
-          hordeMaxWave:
-            typeof parsed.hordeMaxWave === 'number' && Number.isFinite(parsed.hordeMaxWave)
-              ? clamp(Math.floor(parsed.hordeMaxWave), 1, 99)
-              : 1,
-          hordeCleared: Boolean(parsed.hordeCleared),
-          totalFightWins:
-            typeof parsed.totalFightWins === 'number' && Number.isFinite(parsed.totalFightWins)
-              ? Math.max(0, Math.floor(parsed.totalFightWins))
-              : 0,
-          arcadeClearedCharacters: sanitizeCharacterList(parsed.arcadeClearedCharacters),
-          bossRushCleared: Boolean(parsed.bossRushCleared),
-          bossRushBestTimeSec:
-            typeof parsed.bossRushBestTimeSec === 'number' &&
-            Number.isFinite(parsed.bossRushBestTimeSec) &&
-            parsed.bossRushBestTimeSec > 0
-              ? Math.round(parsed.bossRushBestTimeSec * 10) / 10
-              : null,
-          unlockedAchievements: sanitizeAchievements(parsed.unlockedAchievements),
-          perfectRounds:
-            typeof parsed.perfectRounds === 'number' && Number.isFinite(parsed.perfectRounds)
-              ? Math.max(0, Math.floor(parsed.perfectRounds))
-              : 0,
-          totalParries:
-            typeof parsed.totalParries === 'number' && Number.isFinite(parsed.totalParries)
-              ? Math.max(0, Math.floor(parsed.totalParries))
-              : 0,
-          totalGuardCrushes:
-            typeof parsed.totalGuardCrushes === 'number' && Number.isFinite(parsed.totalGuardCrushes)
-              ? Math.max(0, Math.floor(parsed.totalGuardCrushes))
-              : 0,
-          characterStats: sanitizeCharacterStats(parsed.characterStats),
-          unlockedPalettes: sanitizePalettes(parsed.unlockedPalettes),
-          lote03Unlocked: Boolean(parsed.lote03Unlocked),
-          campaign: sanitizeCampaign(parsed.campaign),
-          preferences: sanitizePreferences(parsed.preferences, fallback.preferences),
-        };
-        return reconcileDerivedUnlocks(hydrated);
+    const main = readV2(rawV2, fallback);
+    if (main && rawV2) {
+      try {
+        window.localStorage.setItem(SAVE_BACKUP_KEY, rawV2);
+      } catch {
+        // Sem espaço para a cópia: segue com o principal
       }
+      return main;
     }
+    // Principal estragado ou sumido: volta para a cópia
+    const spare = readV2(window.localStorage.getItem(SAVE_BACKUP_KEY), fallback);
+    if (spare) return spare;
 
     // Migração automática do save v1 sem perda de progresso
     const rawV1 = window.localStorage.getItem(LEGACY_V1_SAVE_KEY);
@@ -484,6 +512,14 @@ function loadValidatedSave(): SaveDataV2 {
   }
 }
 
+export type BackupError = 'invalid' | 'damaged' | 'newer';
+
+function checksum(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+
 export interface MatchOutcomeRecordResult {
   newlyUnlockedLote03: boolean;
   newlyUnlockedPalettes: PaletteId[];
@@ -497,6 +533,35 @@ class VersionedSaveManager {
 
   public getSave(): SaveDataV2 {
     return this.data;
+  }
+
+  /** Código de texto com todo o progresso, para guardar fora do aparelho. */
+  public exportBackup(): string {
+    const body = btoa(unescape(encodeURIComponent(JSON.stringify(this.data))));
+    return `${BACKUP_PREFIX}.${this.data.version}.${checksum(body)}.${body}`;
+  }
+
+  /** Confere o código antes de trocar qualquer coisa. Com erro, o progresso atual fica como está. */
+  public importBackup(code: string): { ok: true } | { ok: false; error: BackupError } {
+    const [prefix, version, sum, body] = code.replace(/\s+/g, '').split('.');
+    if (prefix !== BACKUP_PREFIX || !body) return { ok: false, error: 'invalid' };
+    if (Number(version) > 2) return { ok: false, error: 'newer' };
+    if (checksum(body) !== sum) return { ok: false, error: 'damaged' };
+    let next: SaveDataV2 | null = null;
+    try {
+      next = readV2(decodeURIComponent(escape(atob(body))), makeDefaultSave());
+    } catch {
+      next = null;
+    }
+    if (!next) return { ok: false, error: 'damaged' };
+    try {
+      window.localStorage.setItem(SAVE_BEFORE_IMPORT_KEY, JSON.stringify(this.data));
+    } catch {
+      // Sem espaço para guardar o anterior: a troca continua valendo
+    }
+    this.data = next;
+    this.persistAndNotify();
+    return { ok: true };
   }
 
   public subscribe(cb: (save: SaveDataV2) => void): () => void {

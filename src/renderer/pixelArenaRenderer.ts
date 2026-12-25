@@ -600,15 +600,28 @@ export class PixelArenaRenderer {
     if (fgImg) {
       const tileW = LOGICAL_WIDTH;
       const tileH = LOGICAL_HEIGHT;
-      const fgDrawX = -cameraX * FG_PARALLAX_FACTOR;
-      const wrappedX = ((Math.round(fgDrawX) % tileW) + tileW) % tileW;
+      const fgDrawX = Math.round(-cameraX * FG_PARALLAX_FACTOR);
+      // Folga para a câmera afastada, que mostra além das laterais
+      const spare = 64;
       const fy = Math.round(Math.max(-6, Math.min(6, -cameraY * 0.08)));
       ctx.save();
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       ctx.globalAlpha = 0.9;
-      ctx.drawImage(fgImg, wrappedX - tileW, fy, tileW, tileH);
-      ctx.drawImage(fgImg, wrappedX, fy, tileW, tileH);
+      const first = Math.floor((-spare - fgDrawX) / tileW);
+      for (let k = first; fgDrawX + k * tileW < LOGICAL_WIDTH + spare; k++) {
+        const x = fgDrawX + k * tileW;
+        if (k % 2 === 0) {
+          ctx.drawImage(fgImg, x, fy, tileW, tileH);
+        } else {
+          // Repetição espelhada: as bordas casam e não aparece emenda
+          ctx.save();
+          ctx.translate(x + tileW, fy);
+          ctx.scale(-1, 1);
+          ctx.drawImage(fgImg, 0, 0, tileW, tileH);
+          ctx.restore();
+        }
+      }
       ctx.restore();
     }
 

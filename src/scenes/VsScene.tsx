@@ -4,6 +4,7 @@ import { CHARACTERS_DB } from '../data/charactersDb';
 import { getPaletteSpec } from '../data/expansionPacks';
 import { HORDE_BIOMES, countWaves, getChallenger } from '../data/hordeConfig';
 import { getBattleCast } from '../data/battleCast';
+import type { SquadMember } from '../engine/combatEngine';
 import { saveManager } from '../engine/saveManager';
 import { FIGHTER_MEDIA, shouldMirrorFighterMedia } from '../data/fighterMedia';
 import { spriteNormalizer } from '../engine/spriteNormalizer';
@@ -21,6 +22,7 @@ interface VsSceneProps {
   p2Id: CharacterId;
   p1Palette: PaletteId;
   p2Palette: PaletteId;
+  squad: SquadMember[];
   onComplete: () => void;
 }
 
@@ -44,6 +46,7 @@ export const VsScene: React.FC<VsSceneProps> = ({
   p2Id,
   p1Palette,
   p2Palette,
+  squad,
   onComplete,
 }) => {
   const isWave = mode === 'horde' || mode === 'boss_rush';
@@ -84,7 +87,7 @@ export const VsScene: React.FC<VsSceneProps> = ({
   useEffect(() => {
     let alive = true;
     const finish = () => alive && setReady(true);
-    const cast = getBattleCast(mode, p1Id, p2Id, saveManager.getSave().campaign.selected);
+    const cast = getBattleCast(mode, p1Id, p2Id, saveManager.getSave().campaign.selected, squad.map((m) => m.characterId));
     void spriteNormalizer.prepare(cast, (r) => alive && setProgress(r)).then(finish);
     // Nunca prende o jogador nesta tela se um arquivo falhar
     const limit = window.setTimeout(finish, 25000);
@@ -92,7 +95,7 @@ export const VsScene: React.FC<VsSceneProps> = ({
       alive = false;
       window.clearTimeout(limit);
     };
-  }, [mode, p1Id, p2Id]);
+  }, [mode, p1Id, p2Id, squad]);
 
   useEffect(() => {
     if (ready && wantsStart) onComplete();

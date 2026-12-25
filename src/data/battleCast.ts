@@ -8,9 +8,10 @@ export function getBattleCast(
   mode: GameMode,
   p1: CharacterId,
   p2: CharacterId,
-  biomeIndex: number
+  biomeIndex: number,
+  squad: CharacterId[] = []
 ): CharacterId[] {
-  const cast = new Set<CharacterId>([p1]);
+  const cast = new Set<CharacterId>([p1, ...squad]);
   const waves =
     mode === 'horde'
       ? (HORDE_BIOMES[biomeIndex]?.waves ?? [])

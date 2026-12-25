@@ -15,7 +15,7 @@ import type {
 } from '../types/game';
 import { CHARACTERS_DB } from '../data/charactersDb';
 import { COMMON_ACTION_ICONS, getFighterActionIcons } from '../data/fighterMedia';
-import { PixelCombatEngine } from '../engine/combatEngine';
+import { PixelCombatEngine, type SquadMember } from '../engine/combatEngine';
 import { inputManager } from '../engine/inputManager';
 import { saveManager } from '../engine/saveManager';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, RENDER_SCALE } from '../renderer/pixelArenaRenderer';
@@ -35,6 +35,7 @@ interface CombatSceneProps {
   p2Id: CharacterId;
   p1Palette: PaletteId;
   p2Palette: PaletteId;
+  squad: SquadMember[];
   arcadeIsFinal?: boolean;
   onArcadeAdvance?: () => void;
   onCycleTrainingFighter?: () => void;
@@ -240,6 +241,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
   p2Id,
   p1Palette,
   p2Palette,
+  squad,
   arcadeIsFinal = false,
   onArcadeAdvance,
   onCycleTrainingFighter,
@@ -384,6 +386,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       p2Id,
       p1Palette,
       p2Palette,
+      squad,
       arcadeIsFinal,
       onSnapshot: setSnapshot,
       onRequestPause: () => {
@@ -494,6 +497,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     p2Id,
     p1Palette,
     p2Palette,
+    squad,
     arcadeIsFinal,
     rematchId,
     togglePause,

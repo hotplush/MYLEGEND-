@@ -47,6 +47,7 @@ import {
   FightBalancer,
   HIT_WEIGHT,
 } from '../modes/fightBalancer';
+import { HordeDirector } from '../modes/hordeDirector';
 import { AI_SKILLS, evaluateModularAI } from '../modes/aiProfiles';
 import { soundEngine } from '../audio/soundEngine';
 import { t } from '../i18n';
@@ -130,6 +131,37 @@ function createBufferedInput(): BufferedInput {
   };
 }
 
+export type PlayerSlot = 'p1' | 'p2' | 'p3' | 'p4';
+
+export interface SquadMember {
+  characterId: CharacterId;
+  palette: PaletteId;
+  team: 'p1' | 'p2';
+}
+
+/** Lutador extra em jogo, com comandos próprios. */
+interface SquadPlayer {
+  slot: PlayerSlot;
+  actor: FighterActor;
+  input: BufferedInput;
+  coyote: number;
+  startX: number;
+  /** Sem controle conectado: a CPU joga por ele */
+  cpu: boolean;
+}
+
+const SLOT_COLORS: Record<PlayerSlot, string> = {
+  p1: '#FFD966',
+  p2: '#54E6FF',
+  p3: '#7CFF8A',
+  p4: '#FF8AD0',
+};
+/** Quem está do outro lado na luta 2x2 */
+const RIVAL_COLOR = '#FF5A5A';
+
+/** Regras da Horda em equipe. Cada parceiro soma isto à vida dos inimigos. */
+const SQUAD_RULES = { mobHp: 0.5, bossHp: 0.5, reviveHp: 0.4, leash: 345 };
+
 export interface PixelCombatConfig {
   mode: GameMode;
   opponentType: FightOpponentType;
@@ -140,6 +172,8 @@ export interface PixelCombatConfig {
   p1Palette: PaletteId;
   p2Palette: PaletteId;
   arcadeIsFinal?: boolean;
+  /** Lutadores além de P1 e P2 (até 4 na tela). Controle conectado assume; sem controle, a CPU joga. */
+  squad?: SquadMember[];
   onSnapshot: (snap: CombatSnapshot) => void;
   onRequestPause?: () => void;
   onCombatMilestone?: (event: CombatMilestoneEvent) => void;
@@ -191,10 +225,12 @@ export class PixelCombatEngine {
   private arena = new PixelArenaRenderer();
   private vfx = new PixelVfxSystem();
   private stageManager: StageManager;
+  private hordeDirector = new HordeDirector();
   private readonly biomeIndex: number;
   private hurtFlashTimer = 0;
   private lastP1Hp = 0;
   private comboGoalShown = false;
+  private p1OnPad = inputManager.getActiveDevice() === 'gamepad';
   private hordeStartXp = 0;
   private hordeKillXp = 0;
   /** Relíquias dos baús (só na Horda) */
@@ -218,9 +254,11 @@ export class PixelCombatEngine {
   private p2Input: BufferedInput = createBufferedInput();
   private p1CoyoteTimer = 0;
   private p2CoyoteTimer = 0;
-  private padWasMoving: [boolean, boolean] = [false, false];
-  private padWasAttackHeld: [boolean, boolean] = [false, false];
-  private padWasBlockHeld: [boolean, boolean] = [false, false];
+  private padWasMoving: Partial<Record<PlayerSlot, boolean>> = {};
+  private padWasAttackHeld: Partial<Record<PlayerSlot, boolean>> = {};
+  private padWasBlockHeld: Partial<Record<PlayerSlot, boolean>> = {};
+  private squad: SquadPlayer[] = [];
+  private foeOf = new WeakMap<FighterActor, FighterActor>();
 
   // Sistema Competitivo Melhor de 3 Rounds (Fight 1x1 e Arcade)
   private fightRoundNumber = 1;
@@ -240,7 +278,7 @@ export class PixelCombatEngine {
   private hitstopFrames = 0;
   private hitstopGapFrames = 0;
   private shakeTotalFrames = 0;
-  private p1Lunging = false;
+  private lunging = new WeakSet<FighterActor>();
   private shakeFrames = 0;
   private shakeIntensity = 0;
   private zoomPunch = 0;
@@ -351,6 +389,7 @@ export class PixelCombatEngine {
       this.enemies.push(
         this.createActor('p2', config.p2Id, 'p2', 115, -1, false, resolvedP2Pal)
       );
+      this.createSquad();
       this.startFightRound(1, true);
     } else if (config.mode === 'training') {
       const dummy = this.createActor('dummy', config.p2Id, 'p2', 115, -1, false, 'eclipse');
@@ -362,10 +401,17 @@ export class PixelCombatEngine {
       this.enemies.push(dummy);
     } else {
       this.stageManager.loadStage(0, 0);
+      this.createSquad();
     }
 
     this.setupStageHazards(this.getActiveTheme());
-    this.cast = getBattleCast(config.mode, config.p1Id, config.p2Id, this.biomeIndex);
+    this.cast = getBattleCast(
+      config.mode,
+      config.p1Id,
+      config.p2Id,
+      this.biomeIndex,
+      config.squad?.map((m) => m.characterId)
+    );
     void spriteNormalizer.prepare(this.cast);
     this.emitSnapshot();
   }
@@ -503,12 +549,14 @@ export class PixelCombatEngine {
       this.p1CooldownBonus *= 0.8;
       this.vfx.spawnDamageNumber(this.p1.x, -74, t('FLUXO UP!'), '#FFBE33');
     } else {
-      this.p1.maxHp += 220;
-      this.p1.hp = this.p1.maxHp;
-      this.p1.trailHp = this.p1.maxHp;
+      for (const hero of this.heroes()) {
+        hero.maxHp += 220;
+        hero.hp = hero.maxHp;
+        hero.trailHp = hero.maxHp;
+      }
       this.vfx.spawnDamageNumber(this.p1.x, -74, 'MAX HP!', '#54FFE8');
     }
-    this.p1.energy = this.p1.maxEnergy;
+    for (const hero of this.heroes()) hero.energy = hero.maxEnergy;
     soundEngine.playWaveClear();
     this.stageManager.advanceAfterUpgrade();
     this.setupStageHazards(this.getActiveTheme());
@@ -606,13 +654,155 @@ export class PixelCombatEngine {
     return Math.max(-0.85, Math.min(0.85, (worldX - this.cameraX) / 280));
   }
 
-  public setMoveX(player: 'p1' | 'p2', moveX: number): void {
-    const target = player === 'p1' ? this.p1Input : this.p2Input;
+  private squadOf(actor: FighterActor): SquadPlayer | undefined {
+    return this.squad.find((s) => s.actor === actor);
+  }
+
+  private inputOf(player: PlayerSlot): BufferedInput {
+    if (player === 'p1') return this.p1Input;
+    return this.squad.find((s) => s.slot === player)?.input ?? this.p2Input;
+  }
+
+  private actorOf(player: PlayerSlot): FighterActor | undefined {
+    if (player === 'p1') return this.p1;
+    return this.squad.find((s) => s.slot === player)?.actor ?? this.enemies[0];
+  }
+
+  /** P1 e parceiros, sem contar criaturas invocadas. */
+  private heroes(): FighterActor[] {
+    return [this.p1, ...this.squad.filter((s) => s.actor.team === 'p1').map((s) => s.actor)];
+  }
+
+  private livingHeroes(): FighterActor[] {
+    return this.heroes().filter((h) => h.state !== 'death');
+  }
+
+  private isHumanHero(actor: FighterActor): boolean {
+    if (actor === this.p1) return true;
+    const member = this.squadOf(actor);
+    return member !== undefined && actor.team === 'p1' && !member.cpu;
+  }
+
+  /** Rival mais perto. Só troca de alvo quando outro está bem mais perto, para não ficar indeciso. */
+  private foeFor(actor: FighterActor): FighterActor {
+    const pool = actor.team === 'p1' ? this.enemies : this.heroes();
+    if (pool.length === 1) return pool[0];
+    const current = this.foeOf.get(actor);
+    let best: FighterActor | null = null;
+    let bestDist = Infinity;
+    for (const foe of pool) {
+      if (foe.state === 'death') continue;
+      const dist = Math.abs(foe.x - actor.x) - (foe === current ? 70 : 0);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = foe;
+      }
+    }
+    if (best) this.foeOf.set(actor, best);
+    return best ?? pool[0] ?? this.p1;
+  }
+
+  /** Cria os lutadores extras. Na Horda são todos da equipe do P1; na luta, um de cada lado. */
+  private createSquad(): void {
+    const members = (this.config.squad ?? []).slice(0, this.isDuelMode() ? 2 : 3);
+    if (members.length === 0 || this.config.mode === 'training') return;
+    const slots: PlayerSlot[] = this.isDuelMode() ? ['p3', 'p4'] : ['p2', 'p3', 'p4'];
+    members.forEach((member, i) => {
+      const team = this.isDuelMode() ? member.team : 'p1';
+      const startX = this.isDuelMode() ? (team === 'p1' ? -185 : 185) : [-60, 60, -120][i];
+      const actor = this.createActor(
+        slots[i],
+        member.characterId,
+        team,
+        startX,
+        team === 'p1' ? 1 : -1,
+        false,
+        member.palette
+      );
+      if (this.config.mode === 'horde') {
+        actor.maxHp = Math.round(actor.maxHp * getLevelInfo(this.hordeStartXp).hpMult);
+        actor.hp = actor.maxHp;
+        actor.trailHp = actor.maxHp;
+      }
+      this.squad.push({ slot: slots[i], actor, input: createBufferedInput(), coyote: 0, startX, cpu: true });
+      (team === 'p1' ? this.allies : this.enemies).push(actor);
+    });
+  }
+
+  /** Quem caiu volta quando a equipe vence a onda. */
+  private reviveDowned(): void {
+    for (const hero of this.heroes()) {
+      if (hero.state !== 'death') continue;
+      hero.hp = Math.round(hero.maxHp * SQUAD_RULES.reviveHp);
+      hero.trailHp = hero.hp;
+      hero.y = 0;
+      hero.vx = 0;
+      hero.vy = 0;
+      hero.statuses = [];
+      hero.hitstunFrames = 0;
+      hero.invulnFrames = 90;
+      this.setActorState(hero, 'idle', true);
+      this.vfx.spawnBurst(hero.x, hero.y - 34, '#7CFF8A', '#FFFFFF', 18);
+      this.vfx.spawnDamageNumber(hero.x, hero.y - 84, t('DE VOLTA!'), '#7CFF8A');
+    }
+  }
+
+  /** Reparte os controles: o P1 fica com o primeiro só se não estiver jogando no toque ou teclado. */
+  private pollPads(): boolean {
+    const localP2 = this.config.mode === 'fight' && this.config.opponentType === 'p2';
+    if (this.squad.length === 0) {
+      if (this.pollGamepadSlot(0, 'p1')) return true;
+      if (localP2) this.pollGamepadSlot(1, 'p2');
+      return false;
+    }
+    const guests: PlayerSlot[] = [...(localP2 ? (['p2'] as const) : []), ...this.squad.map((s) => s.slot)];
+    const pads = inputManager.connectedPadCount();
+    const p1HasPad = pads > guests.length || this.p1OnPad;
+    if (p1HasPad && this.pollGamepadSlot(0, 'p1')) return true;
+    const first = p1HasPad ? 1 : 0;
+    guests.forEach((slot, i) => {
+      const pad = first + i;
+      const member = this.squad.find((s) => s.slot === slot);
+      if (member) member.cpu = pad >= pads;
+      if (pad < pads || !member) this.pollGamepadSlot(pad, slot);
+    });
+    return false;
+  }
+
+  private stepSquad(dt: number, rawDt: number, platforms: StagePlatform[]): void {
+    for (const member of this.squad) {
+      const { actor } = member;
+      if (member.cpu) {
+        const foe = this.foeFor(actor);
+        if (actor.state !== 'death' && foe && foe.state !== 'death') {
+          this.runModularAI(actor, foe, dt, 1);
+        } else if (actor.state !== 'death' && actor.y === 0 && actor.hitstunFrames <= 0) {
+          actor.vx *= 0.7;
+          actor.isBlocking = false;
+          if (actor.state === 'walk' || actor.state === 'run' || actor.state === 'block') this.setActorState(actor, 'idle');
+        }
+      } else {
+        member.coyote = this.isActorGrounded(actor, platforms) ? COYOTE_TIME_SEC : Math.max(0, member.coyote - dt);
+        this.applyPlayerControls(actor, member.input, member.coyote > 0, dt);
+      }
+      this.decayBuffer(member.input, rawDt);
+      if (actor.team === 'p1') this.updateActor(actor, dt, platforms);
+    }
+    // Ninguém da equipe sai da tela
+    if (this.isWaveMode()) {
+      for (const hero of this.heroes()) {
+        hero.x = Math.max(this.cameraX - SQUAD_RULES.leash, Math.min(this.cameraX + SQUAD_RULES.leash, hero.x));
+      }
+    }
+  }
+
+  public setMoveX(player: PlayerSlot, moveX: number): void {
+    const target = this.inputOf(player);
     target.moveX = Math.max(-1, Math.min(1, moveX));
   }
 
-  public setAttackHold(player: 'p1' | 'p2', held: boolean): void {
-    const target = player === 'p1' ? this.p1Input : this.p2Input;
+  public setAttackHold(player: PlayerSlot, held: boolean): void {
+    const target = this.inputOf(player);
     if (held) {
       if (!target.attackHeld && !this.paused) {
         target.attack = INPUT_BUFFER_SEC;
@@ -630,9 +820,9 @@ export class PixelCombatEngine {
    * Defesa Ativa & Parry: segurar DEF protege (75% menos dano); ativar nos 10 frames antes do golpe faz PARRY!
    * Pressionar DEF no ar após o hitstun inicial aciona Air Tech!
    */
-  public setBlockHold(player: 'p1' | 'p2', held: boolean): void {
-    const target = player === 'p1' ? this.p1Input : this.p2Input;
-    const actor = player === 'p1' ? this.p1 : this.enemies[0];
+  public setBlockHold(player: PlayerSlot, held: boolean): void {
+    const target = this.inputOf(player);
+    const actor = this.actorOf(player);
     if (held && !target.blockHeld && !this.paused) {
       target.blockJustPressed = INPUT_BUFFER_SEC;
       if (actor && actor.blockCooldown <= 0 && actor.guardCrushFrames <= 0) {
@@ -645,15 +835,16 @@ export class PixelCombatEngine {
   }
 
   public triggerAction(
-    player: 'p1' | 'p2',
+    player: PlayerSlot,
     action: 'jump' | 'attack' | 'dash' | 'throw' | 'special1' | 'special2' | 'special3'
   ): void {
     if (this.paused) return;
-    const target = player === 'p1' ? this.p1Input : this.p2Input;
-    if (player === 'p1' && action.startsWith('special')) {
+    const target = this.inputOf(player);
+    const actor = this.actorOf(player);
+    if (actor?.team === 'p1' && action.startsWith('special')) {
       const need = this.specialLockLevel(Number(action.slice(-1)) - 1);
       if (need > 0) {
-        this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 94, t`LIBERA NO NÍVEL ${need}`, '#CFC6E6');
+        this.vfx.spawnDamageNumber(actor.x, actor.y - 94, t`LIBERA NO NÍVEL ${need}`, '#CFC6E6');
         return;
       }
     }
@@ -749,8 +940,12 @@ export class PixelCombatEngine {
     this.superFlashFrames = 0;
     this.screenSmokeTimer = 0;
     this.afterimages = [];
-    this.allies = [];
+    this.allies = this.squad.filter((m) => m.actor.team === 'p1').map((m) => m.actor);
     this.vfx.clear();
+    for (const m of this.squad) {
+      m.input = createBufferedInput();
+      this.resetActorForRound(m.actor, m.startX, m.actor.team === 'p1' ? 1 : -1);
+    }
 
     this.p1Input = createBufferedInput();
     this.p2Input = createBufferedInput();
@@ -812,51 +1007,51 @@ export class PixelCombatEngine {
     return slow ? Math.max(0.45, Math.min(0.85, slow.power || 0.6)) : 1.0;
   }
 
-  private pollGamepadSlot(slot: 0 | 1, player: 'p1' | 'p2'): boolean {
+  private pollGamepadSlot(slot: number, player: PlayerSlot): boolean {
     const pad = inputManager.pollCombatGamepad(slot);
     if (!pad.connected) {
-      if (this.padWasMoving[slot]) {
-        this.padWasMoving[slot] = false;
+      if (this.padWasMoving[player]) {
+        this.padWasMoving[player] = false;
         this.setMoveX(player, 0);
       }
-      if (this.padWasAttackHeld[slot]) {
-        this.padWasAttackHeld[slot] = false;
+      if (this.padWasAttackHeld[player]) {
+        this.padWasAttackHeld[player] = false;
         this.setAttackHold(player, false);
       }
-      if (this.padWasBlockHeld[slot]) {
-        this.padWasBlockHeld[slot] = false;
+      if (this.padWasBlockHeld[player]) {
+        this.padWasBlockHeld[player] = false;
         this.setBlockHold(player, false);
       }
       return false;
     }
 
-    if (pad.pausePressed && slot === 0) {
+    if (pad.pausePressed && (slot === 0 || this.squad.length > 0)) {
       this.config.onRequestPause?.();
       return true;
     }
 
     // Só sobrescreve moveX / holds quando o controle está ativo ou acabou de soltar (preserva Teclado e Touch!)
     if (Math.abs(pad.moveX) > 0.01) {
-      this.padWasMoving[slot] = true;
+      this.padWasMoving[player] = true;
       this.setMoveX(player, pad.moveX);
-    } else if (this.padWasMoving[slot]) {
-      this.padWasMoving[slot] = false;
+    } else if (this.padWasMoving[player]) {
+      this.padWasMoving[player] = false;
       this.setMoveX(player, 0);
     }
 
     if (pad.attackHeld) {
-      this.padWasAttackHeld[slot] = true;
+      this.padWasAttackHeld[player] = true;
       this.setAttackHold(player, true);
-    } else if (this.padWasAttackHeld[slot]) {
-      this.padWasAttackHeld[slot] = false;
+    } else if (this.padWasAttackHeld[player]) {
+      this.padWasAttackHeld[player] = false;
       this.setAttackHold(player, false);
     }
 
     if (pad.blockHeld) {
-      this.padWasBlockHeld[slot] = true;
+      this.padWasBlockHeld[player] = true;
       this.setBlockHold(player, true);
-    } else if (this.padWasBlockHeld[slot]) {
-      this.padWasBlockHeld[slot] = false;
+    } else if (this.padWasBlockHeld[player]) {
+      this.padWasBlockHeld[player] = false;
       this.setBlockHold(player, false);
     }
 
@@ -874,10 +1069,7 @@ export class PixelCombatEngine {
 
     // Polling nativo de Gamepads (P1 e P2) a 60Hz no motor, preservando o Input Buffer de 120ms!
     if (!this.outcome && !this.stageManager.pendingStageUpgrade) {
-      if (this.pollGamepadSlot(0, 'p1')) return;
-      if (this.config.mode === 'fight' && this.config.opponentType === 'p2') {
-        this.pollGamepadSlot(1, 'p2');
-      }
+      if (this.pollPads()) return;
     }
 
     if (this.zoomPunch > 0) this.zoomPunch = Math.max(0, this.zoomPunch - rawDt * 0.24);
@@ -888,7 +1080,7 @@ export class PixelCombatEngine {
     if (this.bossIntroTimer > 0) this.bossIntroTimer = Math.max(0, this.bossIntroTimer - rawDt);
 
     if (this.stageManager.pendingStageUpgrade) {
-      this.updateActorAnimationOnly(this.p1, rawDt);
+      for (const h of this.heroes()) this.updateActorAnimationOnly(h, rawDt);
       return;
     }
 
@@ -934,7 +1126,7 @@ export class PixelCombatEngine {
     if (this.isDuelMode() && !this.outcome) {
       if (this.fightRoundPhase === 'intro') {
         this.fightPhaseTimer = Math.max(0, this.fightPhaseTimer - rawDt);
-        this.updateActorAnimationOnly(this.p1, rawDt);
+        for (const h of this.heroes()) this.updateActorAnimationOnly(h, rawDt);
         for (const e of this.enemies) this.updateActorAnimationOnly(e, rawDt);
         this.decayBuffer(this.p1Input, rawDt);
         this.decayBuffer(this.p2Input, rawDt);
@@ -962,10 +1154,10 @@ export class PixelCombatEngine {
         }
       } else if (this.fightRoundPhase === 'round_ko') {
         this.fightPhaseTimer = Math.max(0, this.fightPhaseTimer - rawDt);
-        this.updateActorAnimationOnly(this.p1, dt);
+        for (const h of this.heroes()) this.updateActorAnimationOnly(h, dt);
         for (const e of this.enemies) this.updateActorAnimationOnly(e, dt);
         this.decayAfterimages(dt);
-        this.vfx.update(dt, ARENA_HALF_WIDTH, this.p1, () => [], () => {}, () => {});
+        this.vfx.update(dt, ARENA_HALF_WIDTH, [], () => [], () => {}, () => {});
 
         if (this.fightPhaseTimer <= 0) {
           if (this.p1RoundWins >= 2 || this.p2RoundWins >= 2) {
@@ -1026,10 +1218,10 @@ export class PixelCombatEngine {
     }
 
     if (this.outcome) {
-      this.updateActorAnimationOnly(this.p1, dt);
+      for (const h of this.heroes()) this.updateActorAnimationOnly(h, dt);
       for (const e of this.enemies) this.updateActorAnimationOnly(e, dt);
       this.decayAfterimages(dt);
-      this.vfx.update(dt, ARENA_HALF_WIDTH, this.p1, () => [], () => {}, () => {});
+      this.vfx.update(dt, ARENA_HALF_WIDTH, [], () => [], () => {}, () => {});
       return;
     }
 
@@ -1094,6 +1286,7 @@ export class PixelCombatEngine {
     // Invocações aliadas (Summons) perseguem inimigos!
     for (let i = this.allies.length - 1; i >= 0; i--) {
       const ally = this.allies[i];
+      if (this.squadOf(ally)) continue;
       if (ally.summonLife !== undefined) {
         ally.summonLife -= dt;
         if (ally.summonLife <= 0 || ally.hp <= 0) {
@@ -1109,11 +1302,22 @@ export class PixelCombatEngine {
       this.updateActor(ally, dt, hazardCfg.platforms);
     }
 
+    if (this.squad.length > 0) this.stepSquad(dt, rawDt, hazardCfg.platforms);
+
     if (this.isWaveMode()) {
       this.updateHordeSpawns(dt);
+      if (this.config.mode === 'horde') {
+        this.hordeDirector.update(
+          this.enemies,
+          (mob) => this.foeFor(mob),
+          dt,
+          this.config.difficulty,
+          this.livingHeroes().length - 1
+        );
+      }
       for (const mob of this.enemies) {
         if (mob.state !== 'death') {
-          this.runModularAI(mob, this.p1, dt, DIFFICULTY_TUNING[this.config.difficulty].aiThinkScale);
+          this.runModularAI(mob, this.foeFor(mob), dt, DIFFICULTY_TUNING[this.config.difficulty].aiThinkScale);
         }
       }
     } else if (this.isDuelMode() && this.enemies[0]) {
@@ -1123,7 +1327,7 @@ export class PixelCombatEngine {
       } else {
         this.runModularAI(
           this.enemies[0],
-          this.p1,
+          this.foeFor(this.enemies[0]),
           dt,
           DIFFICULTY_TUNING[this.config.difficulty].aiThinkScale
         );
@@ -1160,7 +1364,7 @@ export class PixelCombatEngine {
     this.vfx.update(
       dt,
       ARENA_HALF_WIDTH,
-      this.p1,
+      this.lootTakers(),
       (team) => (team === 'p1' ? this.enemies : [this.p1, ...this.allies]),
       (payload: VfxHitPayload) => {
         const attacker = this.findActorByUid(payload.ownerUid);
@@ -1185,26 +1389,26 @@ export class PixelCombatEngine {
           payload.onHitStatus
         );
       },
-      (drop) => {
+      (drop, hero) => {
         if (drop.kind === 'health_heart') {
-          this.p1.hp = Math.min(this.p1.maxHp, this.p1.hp + drop.value);
-          this.p1.trailHp = Math.max(this.p1.trailHp, this.p1.hp);
-          this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, `+${drop.value} HP`, '#FF4E78');
+          hero.hp = Math.min(hero.maxHp, hero.hp + drop.value);
+          hero.trailHp = Math.max(hero.trailHp, hero.hp);
+          this.vfx.spawnDamageNumber(hero.x, hero.y - 66, `+${drop.value} HP`, '#FF4E78');
         } else if (drop.kind === 'energy_orb') {
-          this.p1.energy = Math.min(this.p1.maxEnergy, this.p1.energy + drop.value);
-          this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, `+${drop.value} EN`, '#FFD166');
+          hero.energy = Math.min(hero.maxEnergy, hero.energy + drop.value);
+          this.vfx.spawnDamageNumber(hero.x, hero.y - 66, `+${drop.value} EN`, '#FFD166');
         } else if (drop.kind === 'star') {
           this.p1Score += drop.value;
-          this.p1.specialCooldowns = this.p1.specialCooldowns.map((cd) => cd * 0.5) as [number, number, number];
-          this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, 'CD -50%!', '#FFE047');
+          hero.specialCooldowns = hero.specialCooldowns.map((cd) => cd * 0.5) as [number, number, number];
+          this.vfx.spawnDamageNumber(hero.x, hero.y - 66, 'CD -50%!', '#FFE047');
         } else if (drop.kind === 'rage') {
-          this.p1.energy = Math.min(this.p1.maxEnergy, this.p1.energy + drop.value);
-          this.applyStatus(this.p1, 'superArmor', 2.4);
-          this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, t('FÚRIA!'), '#FF5A1F');
+          hero.energy = Math.min(hero.maxEnergy, hero.energy + drop.value);
+          this.applyStatus(hero, 'superArmor', 2.4);
+          this.vfx.spawnDamageNumber(hero.x, hero.y - 66, t('FÚRIA!'), '#FF5A1F');
         } else {
-          this.p1.guardGauge = this.p1.guardMax;
-          this.applyStatus(this.p1, 'superArmor', 3.0);
-          this.vfx.spawnDamageNumber(this.p1.x, this.p1.y - 66, t('ESCUDO!'), '#54FFE8');
+          hero.guardGauge = hero.guardMax;
+          this.applyStatus(hero, 'superArmor', 3.0);
+          this.vfx.spawnDamageNumber(hero.x, hero.y - 66, t('ESCUDO!'), '#54FFE8');
         }
         this.p1Score += 150;
         soundEngine.playLootPickup(drop.kind);
@@ -1218,10 +1422,14 @@ export class PixelCombatEngine {
     }
 
     // Câmera Dinâmica (Zoom IN cinematográfico em Ultimates/SlowMo/Carga + Zoom OUT em 1v1 afastado!)
-    const targetCamX =
-      (this.isDuelMode() || this.config.mode === 'training') && this.enemies[0]
-        ? (this.p1.x + this.enemies[0].x) * 0.5
-        : this.p1.x;
+    const framed = this.livingHeroes();
+    if (framed.length === 0) framed.push(this.p1);
+    if (this.isDuelMode() || this.config.mode === 'training') {
+      framed.push(...this.enemies.filter((e, i) => i === 0 || e.state !== 'death'));
+    }
+    const framedLeft = Math.min(...framed.map((a) => a.x));
+    const framedRight = Math.max(...framed.map((a) => a.x));
+    const targetCamX = (framedLeft + framedRight) * 0.5;
     const clampedCam = Math.max(
       -(ARENA_HALF_WIDTH - LOGICAL_WIDTH * 0.48),
       Math.min(ARENA_HALF_WIDTH - LOGICAL_WIDTH * 0.48, targetCamX)
@@ -1233,8 +1441,8 @@ export class PixelCombatEngine {
       targetZoom = 1.15;
     } else if (this.p1.state === 'heavy' || this.p1.state === 'special3') {
       targetZoom = 1.09;
-    } else if (this.isDuelMode() && this.enemies[0]) {
-      const sep = Math.abs(this.p1.x - this.enemies[0].x);
+    } else if (this.isDuelMode() || this.squad.length > 0) {
+      const sep = framedRight - framedLeft;
       if (sep > 260) {
         targetZoom = Math.max(0.86, 1 - ((sep - 260) / 360) * 0.14);
       }
@@ -1248,6 +1456,13 @@ export class PixelCombatEngine {
       this.hudEmitAccum = 0;
       this.emitSnapshot();
     }
+  }
+
+  /** Quem pega os itens do chão: quem joga. A CPU só pega se não sobrou ninguém. */
+  private lootTakers(): FighterActor[] {
+    const living = this.livingHeroes();
+    const humans = living.filter((h) => this.isHumanHero(h));
+    return humans.length > 0 ? humans : living;
   }
 
   private handleCrystalBreak(crystal: StageCrystal): void {
@@ -1296,6 +1511,24 @@ export class PixelCombatEngine {
       // Aliado invocado luta sempre no mesmo nível, seja qual for a dificuldade
       skill: AI_SKILLS[actor.team === 'p1' ? 'hard' : this.config.difficulty],
       isRival: actor.isBoss || !this.isWaveMode(),
+      order:
+        this.config.mode === 'horde' && actor.team === 'p2'
+          ? this.hordeDirector.orderFor(actor, target, this.enemies)
+          : null,
+      duel: this.isCpuRival(actor) || this.squadOf(actor)
+        ? {
+            difficulty: this.config.difficulty,
+            arenaHalf: ARENA_HALF_WIDTH,
+            shots: this.vfx.projectiles,
+            heavy: (max) => this.startChargedAttack(actor, max),
+            jump: (dir) => {
+              actor.vy = CHARACTERS_DB[actor.characterId].jumpVelocity;
+              actor.vx = dir * CHARACTERS_DB[actor.characterId].runSpeed;
+              this.setActorState(actor, 'jump', true);
+              soundEngine.playDash(this.getSpatialPan(actor.x));
+            },
+          }
+        : undefined,
       onStartBlock: (a, perfect) => {
         a.isBlocking = true;
         a.parryWindowFrames = perfect ? PARRY_WINDOW_FRAMES : 0;
@@ -1759,7 +1992,7 @@ export class PixelCombatEngine {
     }
 
     const pan = this.getSpatialPan(actor.x);
-    const foes = actor.team === 'p1' ? this.enemies : [this.p1];
+    const foes = actor.team === 'p1' ? this.enemies : this.heroes();
     const meleeThreat = foes.some(
       (f) =>
         f.state !== 'death' &&
@@ -1799,8 +2032,8 @@ export class PixelCombatEngine {
     actor.attackCooldown =
       (actor.characterId === 'neon_crab' ? 0.19 : 0.27) + (isFinisher ? (this.isCpu(actor) ? 0.08 : FINISHER_RECOVERY_SEC) : 0);
     actor.vx = actor.facing * (isFinisher ? 92 : 52);
-    if (actor === this.p1) {
-      this.p1Lunging = false;
+    if (this.isHumanHero(actor)) {
+      this.lunging.delete(actor);
       if (this.isWaveMode()) this.assistMelee(actor);
     }
     this.setActorState(actor, 'attack', true);
@@ -1835,7 +2068,7 @@ export class PixelCombatEngine {
     const gap = (target.x - actor.x) * actor.facing - (reach - 14 + hurtBonus(target));
     if (gap > 0) {
       actor.vx = actor.facing * Math.max(Math.abs(actor.vx), Math.min(430, gap * 9));
-      this.p1Lunging = true;
+      this.lunging.add(actor);
     }
   }
 
@@ -1870,6 +2103,8 @@ export class PixelCombatEngine {
   }
 
   private isCpu(actor: FighterActor): boolean {
+    const member = this.squadOf(actor);
+    if (member) return member.cpu;
     return actor.team === 'p2' && !(this.config.mode === 'fight' && this.config.opponentType === 'p2');
   }
 
@@ -1899,11 +2134,12 @@ export class PixelCombatEngine {
     this.setActorState(attacker, 'hit', true);
   }
 
-  /** Só o Ceifador do bioma 07 bate mais forte a cada fase. */
+  /** O Ceifador do bioma 07 bate mais forte a cada fase; os outros desafiantes têm um valor só. */
   private finalBossDamage(actor: FighterActor): number {
-    return this.config.mode === 'horde' && actor.isBoss && this.biomeIndex === HORDE_BIOMES.length - 1
+    if (this.config.mode !== 'horde' || !actor.isBoss) return 1;
+    return this.biomeIndex === HORDE_BIOMES.length - 1
       ? HORDE_BOSS.damageMult[actor.bossPhase]
-      : 1;
+      : HORDE_CHALLENGE.damageMult;
   }
 
   /** Horda: nível que libera o especial, ou 0 se o lutador já pode usar. */
@@ -2038,7 +2274,7 @@ export class PixelCombatEngine {
           mod.vfxSrc,
           paletteCanvasFilter(actor.palette)
         );
-      } else if (mod.kind === 'summon' && actor.team === 'p1' && this.allies.length < 2) {
+      } else if (mod.kind === 'summon' && actor.team === 'p1' && this.allies.filter((a) => a.isSummon).length < 2) {
         const sx = Math.max(
           -ARENA_HALF_WIDTH + 30,
           Math.min(ARENA_HALF_WIDTH - 30, actor.x + actor.facing * mod.offsetX)
@@ -2262,9 +2498,7 @@ export class PixelCombatEngine {
             `${st.type === 'poison' ? '☠' : '🔥'}${dotDmg}`,
             st.type === 'poison' ? '#3BFF6F' : '#FF6E0F'
           );
-          if (!actor.isTrainingDummy && actor.hp <= 0) {
-            this.setActorState(actor, 'death', true);
-          }
+          if (!actor.isTrainingDummy && actor.hp <= 0) this.handleActorDeath(actor, 0);
         }
       }
       if (st.remaining <= 0) {
@@ -2445,7 +2679,7 @@ export class PixelCombatEngine {
           primaryColor: rush.color,
           secondaryColor: rush.secondaryColor,
           vfxSrc: rush.vfxSrc,
-          vfxHeight: 112,
+          vfxHeight: 132,
           anchorGround: false,
           armorBreak: rush.armorBreak,
           onHitStatus: rush.onHitStatus,
@@ -2463,11 +2697,11 @@ export class PixelCombatEngine {
       actor.state === 'heavy' ||
       actor.state.startsWith('special')
     ) {
-      if (actor === this.p1 && this.p1Lunging && actor.state === 'attack') {
+      if (this.lunging.has(actor) && actor.state === 'attack') {
         // Mantém o avanço até o quadro do golpe e freia logo depois.
         if (actor.stateTriggerFired) {
           actor.vx *= 0.2;
-          this.p1Lunging = false;
+          this.lunging.delete(actor);
         } else {
           actor.vx *= 0.97;
         }
@@ -2873,7 +3107,7 @@ export class PixelCombatEngine {
     }
 
     // Lifesteal buff no atacante
-    if (attacker && this.hasStatus(attacker, 'lifesteal')) {
+    if (attacker && attacker.state !== 'death' && this.hasStatus(attacker, 'lifesteal')) {
       const ls = attacker.statuses.find((s) => s.type === 'lifesteal');
       const heal = Math.max(6, Math.round(resolved.damage * (ls?.power ?? 0.22)));
       attacker.hp = Math.min(attacker.maxHp, attacker.hp + heal);
@@ -2935,7 +3169,13 @@ export class PixelCombatEngine {
     }
     target.impactFrames = isHeavy ? 10 : 7;
 
-    const contactX = attacker ? Math.round((attacker.x + target.x) * 0.5) : target.x;
+    // A faísca sai onde o golpe encosta: na borda do corpo atingido, do lado de quem bateu
+    const contactX = attacker
+      ? Math.round(
+          target.x +
+            Math.sign(attacker.x - target.x) * Math.min(20, Math.abs(attacker.x - target.x) * 0.5)
+        )
+      : target.x;
     const contactY = Math.round(target.y - 30);
     const dir: 1 | -1 = attacker ? attacker.facing : 1;
     this.vfx.spawnHitspark(
@@ -3189,6 +3429,12 @@ export class PixelCombatEngine {
         mob.hp = mob.maxHp;
         mob.trailHp = mob.maxHp;
       }
+      if (this.squad.length > 0) {
+        const perPartner = nextSpawn.isBoss ? SQUAD_RULES.bossHp : SQUAD_RULES.mobHp;
+        mob.maxHp = Math.round(mob.maxHp * (1 + perPartner * this.squad.length));
+        mob.hp = mob.maxHp;
+        mob.trailHp = mob.maxHp;
+      }
       this.enemies.push(mob);
       this.vfx.spawnBurst(
         spawnX,
@@ -3212,12 +3458,15 @@ export class PixelCombatEngine {
     // Conta quem acabou de entrar: sem isso, chefe sozinho na onda era dado como vencido no mesmo quadro
     const prog = this.stageManager.checkWaveProgression(alive + (nextSpawn ? 1 : 0));
     if (prog.advanced) {
-      if (prog.healRatio > 0 && this.p1.hp > 0) {
+      if (prog.healRatio > 0) {
         const extra = this.relics >= 1 ? HORDE_RELICS.extraWaveHeal : 0;
-        const heal = Math.round(this.p1.maxHp * (prog.healRatio + extra));
-        this.p1.hp = Math.min(this.p1.maxHp, this.p1.hp + heal);
-        this.vfx.spawnDamageNumber(this.p1.x, -66, `+${heal}`, '#FF4E78');
+        for (const hero of this.livingHeroes()) {
+          const heal = Math.round(hero.maxHp * (prog.healRatio + extra));
+          hero.hp = Math.min(hero.maxHp, hero.hp + heal);
+          this.vfx.spawnDamageNumber(hero.x, -66, `+${heal}`, '#FF4E78');
+        }
       }
+      if (this.squad.length > 0) this.reviveDowned();
       soundEngine.playWaveClear();
       const nextTheme = this.getActiveTheme();
       if (this.loadedHazardTheme !== nextTheme) {
@@ -3242,8 +3491,9 @@ export class PixelCombatEngine {
       if (this.fightRoundPhase !== 'fighting') return;
       const p2 = this.enemies[0];
       if (!p2) return;
-      const p1Dead = this.p1.hp <= 0;
-      const p2Dead = p2.hp <= 0;
+      const down = (a: FighterActor) => a.hp <= 0 || a.state === 'death';
+      const p1Dead = this.heroes().every(down);
+      const p2Dead = this.enemies.every(down);
       if (!p1Dead && !p2Dead) return;
 
       this.fightRoundPhase = 'round_ko';
@@ -3284,7 +3534,7 @@ export class PixelCombatEngine {
     if (this.slowMoTimer > 0.05) return;
 
     const finalRank = computeComboRank(this.p1MaxCombo);
-    if (this.p1.hp <= 0) {
+    if (this.heroes().every((h) => h.hp <= 0 || h.state === 'death')) {
       const rec = saveManager.recordMatchOutcome({
         mode: this.config.mode,
         charId: this.config.p1Id,
@@ -3685,6 +3935,18 @@ export class PixelCombatEngine {
     if (this.config.mode === 'horde' && HORDE_RULES.enemyHealthBars) {
       for (const enemy of this.enemies) this.drawEnemyHealthBar(ctx, enemy, camInt);
     }
+    if (this.squad.length > 0) {
+      this.drawPlayerTag(ctx, this.p1, 'P1', SLOT_COLORS.p1, camInt, false);
+      if (this.isDuelMode() && this.enemies[0]) {
+        const human = this.config.opponentType === 'p2';
+        this.drawPlayerTag(ctx, this.enemies[0], human ? 'P2' : t('RIVAL'), RIVAL_COLOR, camInt, false);
+      }
+      for (const m of this.squad) {
+        const rival = m.actor.team === 'p2';
+        const label = m.cpu ? (rival ? t('RIVAL') : 'CPU') : m.slot.toUpperCase();
+        this.drawPlayerTag(ctx, m.actor, label, rival ? RIVAL_COLOR : SLOT_COLORS[m.slot], camInt, true);
+      }
+    }
 
     // Camada dedicada de Iluminação Aditiva (`globalCompositeOperation = 'lighter'`) + reflexos no piso
     const extraLights: AdditiveLightSource[] = [];
@@ -3940,6 +4202,38 @@ export class PixelCombatEngine {
     ctx.fillRect(left, top, fill(enemy.trailHp), 3);
     ctx.fillStyle = '#FF4E6E';
     ctx.fillRect(left, top, fill(enemy.hp), 3);
+  }
+
+  /** Nome de quem joga em cima do lutador; parceiros também mostram a vida ali. */
+  private drawPlayerTag(
+    ctx: CanvasRenderingContext2D,
+    actor: FighterActor,
+    label: string,
+    color: string,
+    camInt: number,
+    withLife: boolean
+  ): void {
+    if (actor.state === 'death') return;
+    const x = Math.round(actor.x - camInt + LOGICAL_WIDTH * 0.5);
+    const top = Math.round(GROUND_Y + actor.y - CHARACTERS_DB[actor.characterId].targetHeight - 14);
+    ctx.save();
+    ctx.font = '700 10px "Cinzel", Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(8, 4, 16, 0.9)';
+    ctx.fillText(label, x + 1, top + 1);
+    ctx.fillStyle = color;
+    ctx.fillText(label, x, top);
+    if (withLife) {
+      const width = 40;
+      const fill = (hp: number) => Math.round(width * Math.max(0, Math.min(1, hp / actor.maxHp)));
+      ctx.fillStyle = 'rgba(8, 4, 16, 0.82)';
+      ctx.fillRect(x - width / 2 - 1, top + 3, width + 2, 6);
+      ctx.fillStyle = '#FFE3B0';
+      ctx.fillRect(x - width / 2, top + 4, fill(actor.trailHp), 4);
+      ctx.fillStyle = color;
+      ctx.fillRect(x - width / 2, top + 4, fill(actor.hp), 4);
+    }
+    ctx.restore();
   }
 
   private drawNormalizedActor(

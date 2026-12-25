@@ -276,7 +276,8 @@ export function drawGroundShockwave(
   secondary: string
 ): void {
   const prog = Math.min(1, Math.max(0, progress));
-  const curR = Math.max(2, length * (0.25 + prog * 0.85));
+  // `length` já vem com o crescimento do golpe (burstReach), igual à área de dano
+  const curR = Math.max(2, length);
   const fade = Math.max(0, 1 - prog);
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';

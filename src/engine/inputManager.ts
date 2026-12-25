@@ -100,7 +100,7 @@ class UnifiedInputManager {
   private deviceListeners = new Set<(dev: InputDeviceType) => void>();
   private settingsListeners = new Set<(cfg: ControlSettings) => void>();
 
-  private prevCombatState: [PrevPadState, PrevPadState] = [makeEmptyPrev(), makeEmptyPrev()];
+  private prevCombatState: PrevPadState[] = [0, 1, 2, 3].map(makeEmptyPrev);
   private prevMenuButtons = new Map<string, boolean>();
   private lastDirNavTime = 0;
 
@@ -277,15 +277,18 @@ class UnifiedInputManager {
   }
 
   public resetCombatEdgeState(): void {
-    this.prevCombatState[0] = makeEmptyPrev();
-    this.prevCombatState[1] = makeEmptyPrev();
+    this.prevCombatState = [0, 1, 2, 3].map(makeEmptyPrev);
+  }
+
+  public connectedPadCount(): number {
+    return Math.min(4, this.getConnectedPads().length);
   }
 
   /**
    * Polling nativo de alta performance dentro do loop fixo de 60 FPS do CombatEngine.
-   * Suporta P1 (slot 0) e P2 (slot 1), D-Pad + Analógico Esquerdo com deadzone.
+   * Suporta até 4 controles (slots 0 a 3), D-Pad + Analógico Esquerdo com deadzone.
    */
-  public pollCombatGamepad(slot: 0 | 1): GamepadCombatFrame {
+  public pollCombatGamepad(slot: number): GamepadCombatFrame {
     const pads = this.getConnectedPads();
     const pad = pads[slot];
     if (!pad) {

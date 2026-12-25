@@ -8,6 +8,7 @@ import type {
   TouchScalePreset,
 } from '../../types/game';
 import { inputManager } from '../../engine/inputManager';
+import { SaveBackupRow } from './SaveBackupRow';
 import { saveManager } from '../../engine/saveManager';
 import { soundEngine } from '../../audio/soundEngine';
 import { LANG, setLang, t, type Lang } from '../../i18n';
@@ -244,6 +245,7 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
                 </div>
               </div>
             )}
+            {showLanguage && <SaveBackupRow />}
             <div className="gm-setting-row">
               <div className="gm-setting-copy">
                 <span className="gm-setting-label">{t('ESCALA DA INTERFACE')}</span>

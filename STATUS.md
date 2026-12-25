@@ -128,11 +128,40 @@
 - Trilhas, vozes e narrador não mudaram.
 - [x] **Horda mais difícil** (25/12): sem giro automático para as costas, sem bucha em dobro, atordoamento longo só no finalizador. Robô só atacando (40 partidas, onda 1, bioma 01): 44% de vida perdida (antes 0%, lançamento 77%). Quem se vira para o inimigo quase não perde vida, como no lançamento. Se ainda estiver fácil, o próximo ajuste é reduzir o avanço automático.
 - [x] Skill `grimm-direcao-visual` (resumo do LoL VFX Style Guide + referência da caixa de diálogo pedida pelo dono).
-- [ ] Revisar os efeitos atuais pelos 8 itens da skill (principalmente área desenhada = área de dano).
+- [x] Área desenhada = área de dano nos especiais (ver 3.2). Os outros itens da skill ainda não foram revisados golpe a golpe.
 - [x] **Retratos de busto retirados do Arcade e do 1x1** (25/12): o dono testou e achou comprimido, sem profundidade e fora do foco do jogo. **Não recolocar retratos ou conversas nos modos de luta.** Ficam só para a campanha / futuro modo história.
 - [ ] Guardado para o modo história: cena `StoryDialogueBox` (cena `arcade_story`, sem nenhum caminho até ela) e expressões em `docs/arte/expressoes/`, fora do pacote do jogo.
 - [ ] O dono vai fazer os personagens de **corpo inteiro**, recortados, e mostrar como quer usar. Esperar por ele antes de mexer nessas telas.
 - [ ] **Play Store:** o dono quer uma versão **freemium** do jogo. Modelo ainda não definido.
+
+---
+
+## 3.2 Base: testes, save, golpes, IA e equipe (`2026-12-25`, Claude)
+
+- [x] **Testes automáticos** em `tests/` (`npm test`, 41 testes, perto de 40 s): combate, golpes, modos, equipe, IA, save, telas e arquivos. Rodam no motor de verdade, com robôs jogando, e também no GitHub a cada envio (`.github/workflows/testes.yml`). `npm run analise` só mede o equilíbrio.
+- [x] **Cópia do progresso:** Configurações › Tela & UI › CÓPIA DO PROGRESSO (guardar ou restaurar por código de texto). O jogo também guarda sozinho a última cópia boa e volta para ela se o save principal estragar.
+- [x] **Golpes acertam onde aparecem.** Nos especiais em área e nos raios, desenho e dano saem do mesmo número (`burstReach` e `beamReach` em `vfxSystem.ts`). Antes o dano chegava a 62 px além do desenho; agora no máximo 12. O alcance para a frente quase não mudou; o SP3 do Ceifador, da Cuca e o SP2 do Crab pegam menos para trás. **Ao criar golpe novo, use o mesmo caminho: o teste `golpes` reprova se o desenho não encostar.** Faísca de acerto sai no corpo atingido, não no meio do caminho.
+- [x] **Rival do 1x1 (`src/modes/duelBrain.ts`):** vê com atraso, lembra o que o jogador repete, recua para atrair, pune golpe errado, defende, agarra quem só defende e revida depois de defender. Fica parado 9 a 18% do tempo (antes 26 a 40%). A dificuldade média ficou igual no teste com robôs; o que mudou foi o jeito de lutar. Dano da CPU no duelo baixou para 1,3 / 1,4 / 1,55.
+- [x] **Horda (`src/modes/hordeDirector.ts`):** os inimigos atacam por turnos e cercam pelos dois lados.
+- [x] **Chefes da Horda** com menos vida e dano (`HORDE_BOSS`, `HORDE_CHALLENGE`): o salto de dificuldade nos biomas 02, 05 e 07 era grande demais.
+- [x] **Até 4 lutadores:** Horda em equipe de 2 a 4 e luta 2x2, escolhidos na tela de lutador. Cada controle ligado assume um parceiro; sem controle, a CPU joga. Quem cai volta na onda seguinte (`SQUAD_RULES` em `combatEngine.ts`).
+- [x] **APK mais leve:** `scripts/shrink_png.py` reduz os PNG só dentro do pacote (51 → 26 MB). Os originais não mudam.
+- [x] Corrigidos: partida da Horda que nunca terminava quando o roubo de vida curava o jogador já caído; luta que não acabava com morte por veneno ou fogo; emenda visível no cenário da frente quando a câmera anda.
+
+### Análise da campanha (Horda e Arcade)
+Robôs, não pessoas: servem para comparar, não para dizer a dificuldade exata. "Bom" = reage em 0,25 s; "apertador" = só aperta ataque.
+
+| Horda, vitórias do robô bom | 01 | 02 | 03 | 04 | 05 | 06 | 07 |
+|---|---|---|---|---|---|---|---|
+| Normal | 100% | 63% | 100% | 100% | 81% | 100% | 25% |
+| Difícil | 100% | 63% | 100% | 100% | 69% | 100% | 0% |
+| Insano | 88% | 19% | 81% | 100% | 19% | 88% | 6% |
+
+- [ ] **Biomas 01, 03, 04 e 06 estão fáceis:** até o apertador vence 94 a 100% das vezes. O desafio vem só do lutador no fim dos biomas 02, 05 e 07.
+- [ ] **Bioma 07 no Difícil e no Insano** quase não foi vencido pelos robôs (nível de lutador abaixo do 10). Precisa de teste do dono antes de mexer mais.
+- **Arcade** usa o mesmo rival do 1x1: o robô bom vence 60% no Normal, 20% no Difícil e 8% no Insano; o apertador, 0%.
+- **Equipe vale a pena:** todas as partidas terminaram e 4 lutadores custam cerca de 12% a mais de desenho por quadro. Com 4, a Horda fica fácil (88 a 100% mesmo no bioma 07).
+- [ ] Testar no Galaxy Tab: equipe com controles Bluetooth de verdade, desempenho com 4 lutadores e a sensação do novo rival.
 
 ---
 

@@ -1,5 +1,7 @@
 import type { DifficultyLevel, FighterActor } from '../types/game';
 import { CHARACTERS_DB } from '../data/charactersDb';
+import type { HordeOrder } from './hordeDirector';
+import { DUEL_SKILLS, runDuelBrain, type DuelContext } from './duelBrain';
 
 export interface AiSkill {
   /** Chance de reagir a cada golpe do jogador, antes de ele acertar */
@@ -49,6 +51,10 @@ export interface AiEvalContext {
   onStartSpecial: (actor: FighterActor, idx: 0 | 1 | 2) => boolean;
   onSetState: (actor: FighterActor, state: 'idle' | 'walk' | 'run' | 'block') => void;
   onBossPhaseChange: (boss: FighterActor, newPhase: 2 | 3) => void;
+  /** Horda: ordem do diretor (atacar ou cercar). `null` = age sozinho */
+  order?: HordeOrder | null;
+  /** Só no rival de verdade (1x1, Arcade, desafiante, chefe): liga o cérebro de duelo */
+  duel?: Pick<DuelContext, 'arenaHalf' | 'shots' | 'heavy' | 'jump'> & { difficulty: DifficultyLevel };
 }
 
 function canUseHordeSpecial(actor: FighterActor, idx: 0 | 1 | 2, isHordeMode: boolean): boolean {
@@ -99,13 +105,15 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
     }
   }
 
-  if (actor.hitstunFrames > 0 || actor.guardCrushFrames > 0 || actor.throwWhiffFrames > 0 || actor.throwStartupFrames > 0) {
+  const stunned =
+    actor.hitstunFrames > 0 || actor.guardCrushFrames > 0 || actor.throwWhiffFrames > 0 || actor.throwStartupFrames > 0;
+  if (stunned && !ctx.duel) {
     actor.aiCounter = false;
     return;
   }
 
   // Chefe multi-fase verifica transições em 60% e 30% de HP
-  if (actor.aiProfile === 'boss_multiphase' && actor.hp > 0) {
+  if (actor.aiProfile === 'boss_multiphase' && actor.hp > 0 && !stunned) {
     const ratio = actor.hp / Math.max(1, actor.maxHp);
     if (ratio <= 0.3 && actor.bossPhase < 3) {
       actor.bossPhase = 3;
@@ -117,6 +125,25 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
       ctx.onBossPhaseChange(actor, 2);
       return;
     }
+  }
+
+  if (ctx.duel) {
+    const { difficulty, ...tools } = ctx.duel;
+    runDuelBrain({
+      ...tools,
+      skill: DUEL_SKILLS[difficulty],
+      actor,
+      target,
+      dt,
+      tempo: actor.bossPhase === 3 ? 0.6 : actor.bossPhase === 2 ? 0.8 : 1,
+      dash: (dir) => ctx.onStartDash(actor, dir),
+      attack: () => ctx.onStartAttack(actor),
+      grab: () => ctx.onStartThrow(actor),
+      block: (perfect) => ctx.onStartBlock(actor, perfect),
+      special: (idx) => ctx.onStartSpecial(actor, idx),
+      setState: (state) => ctx.onSetState(actor, state),
+    });
+    return;
   }
 
   const busy = actor.state === 'attack' || actor.state === 'heavy' || actor.state === 'dash' || actor.state.startsWith('special');
@@ -205,6 +232,21 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
     }
     actor.superArmorFrames = Math.max(actor.superArmorFrames, ctx.skill.counterArmor);
     ctx.onStartAttack(actor);
+    return;
+  }
+
+  // Sem a vez de atacar: cerca o jogador. Se ele chegar perto, briga
+  if (ctx.order && !ctx.order.attack && dist > spec.attackRange * 0.8) {
+    const gap = ctx.order.waitX - actor.x;
+    if (Math.abs(gap) > 12) {
+      const far = Math.abs(gap) > 70;
+      actor.vx = Math.sign(gap) * (far ? spec.runSpeed * 0.94 : spec.walkSpeed);
+      if (far) actor.facing = gap > 0 ? 1 : -1;
+      if (actor.y === 0) ctx.onSetState(actor, far ? 'run' : 'walk');
+    } else {
+      actor.vx *= 0.6;
+      if (actor.y === 0) ctx.onSetState(actor, 'idle');
+    }
     return;
   }
 

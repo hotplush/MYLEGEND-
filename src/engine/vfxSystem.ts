@@ -49,6 +49,23 @@ export interface VfxHitPayload {
   onHitStatus?: { effect: StatusEffectType; duration: number; power?: number };
 }
 
+/** Folga entre a borda da arte (que afina na ponta) e o fim do dano. */
+const EDGE = 2;
+/** Margem vazia em cada ponta das tiras de feixe, cortada ao desenhar para o raio sair da mão e ir até o fim do dano. */
+const BEAM_MARGIN = 0.1;
+/** As tiras de efeito têm a arte até 48% da largura para cada lado do centro. */
+const ART_HALF = 0.48;
+
+/** Alcance do golpe em área neste instante. O desenho e o dano usam este mesmo número. */
+function burstReach(b: BeamVfx): number {
+  return b.length * Math.min(1, 0.5 + (b.timer / b.duration) * 2.5);
+}
+
+/** Comprimento do feixe neste instante. O desenho e o dano usam este mesmo número. */
+function beamReach(b: BeamVfx): number {
+  return b.length * Math.min(1, (b.timer / b.duration) * 5.5);
+}
+
 /**
  * Sistema Modular Plug-and-Play de VFX, Projéteis (reto/arco/teleguiado),
  * Zonas de Perigo no Chão (Ground Hazards), Cristais Destrutíveis, Erupções,
@@ -185,9 +202,12 @@ export class PixelVfxSystem {
     color: string,
     secondaryColor: string,
     heavy: boolean,
-    kind?: HitsparkKind
+    kind?: HitsparkKind,
+    /** Tamanho desenhado, para explosões que causam dano em área */
+    size?: number
   ): void {
     this.hitsparks.push({
+      size,
       x: Math.round(x),
       y: Math.round(y),
       facing,
@@ -419,7 +439,7 @@ export class PixelVfxSystem {
           x: originX,
           y: originY,
           facing: caster.facing,
-          length: spec.vfxKind === 'abyssal_slam' ? 112 : 134,
+          length: spec.vfxKind === 'abyssal_slam' ? 96 : 134,
           thickness: spec.vfxKind === 'abyssal_slam' ? 42 : 52,
           damage: effectiveDamage,
           knockbackX: spec.knockbackX,
@@ -428,7 +448,7 @@ export class PixelVfxSystem {
           primaryColor: primary,
           secondaryColor: secondary,
           beamVfxSrc: spec.beamVfxSrc,
-          vfxHeight: 112,
+          vfxHeight: 150,
           anchorGround: spec.vfxKind === 'abyssal_slam',
           armorBreak: spec.armorBreak,
           timer: 0,
@@ -598,10 +618,10 @@ export class PixelVfxSystem {
   public update(
     dt: number,
     arenaHalfWidth: number,
-    player: FighterActor,
+    players: FighterActor[],
     getTargets: (team: 'p1' | 'p2') => FighterActor[],
     onHit: (payload: VfxHitPayload) => void,
-    onCollectLoot: (drop: PixelLootDrop) => void,
+    onCollectLoot: (drop: PixelLootDrop, taker: FighterActor) => void,
     onCrystalBreak?: (crystal: StageCrystal) => void
   ): void {
     this.lightTime += dt;
@@ -654,7 +674,7 @@ export class PixelVfxSystem {
 
           if (b.kind === 'obsidian_nova' || b.kind === 'abyssal_slam') {
             const dist = Math.hypot(t.x - b.x, t.y - 28 - b.y);
-            if (dist <= b.length) {
+            if (dist <= burstReach(b)) {
               b.hitUids.add(t.uid);
               const dir = t.x >= b.x ? 1 : -1;
               onHit({
@@ -672,7 +692,7 @@ export class PixelVfxSystem {
           } else {
             const dx = (t.x - b.x) * b.facing;
             const dy = Math.abs(t.y - 32 - b.y);
-            if (dx >= -10 && dx <= b.length && dy <= b.thickness * 0.85 + 26) {
+            if (dx >= -10 && dx <= beamReach(b) && dy <= b.thickness * 0.85 + 26) {
               b.hitUids.add(t.uid);
               onHit({
                 ownerUid: b.ownerUid,
@@ -756,7 +776,7 @@ export class PixelVfxSystem {
       for (const t of targets) {
         if (t.state === 'death' || t.invulnFrames > 0 || p.hitUids.has(t.uid)) continue;
         if (
-          Math.abs(t.x - p.x) <= p.width * 0.5 + 18 &&
+          Math.abs(t.x - p.x) <= p.width * 0.5 + 12 &&
           Math.abs(t.y - 32 - p.y) <= p.height * 0.5 + 32
         ) {
           const reflected = Boolean(p.reflectable) && t.parryWindowFrames > 0;
@@ -795,7 +815,7 @@ export class PixelVfxSystem {
       // Explosão em área (Fogo Fátuo do Caboclo & Bombinhas Explosivas da Cuca!)
       if (p.explosiveRadius && p.explosiveRadius > 0 && (hitTriggered || groundDetonate)) {
         this.spawnBurst(p.x, p.y, p.primaryColor, p.secondaryColor, 20);
-        this.spawnHitspark(p.x, p.y, p.vx >= 0 ? 1 : -1, p.primaryColor, p.secondaryColor, true, 'heavy');
+        this.spawnHitspark(p.x, p.y, p.vx >= 0 ? 1 : -1, p.primaryColor, p.secondaryColor, true, 'heavy', Math.round((p.explosiveRadius - EDGE) * 2.3));
         this.spawnGroundDecal(p.x, 'scorch', Math.round(p.explosiveRadius * 0.6), p.primaryColor);
         for (const t of targets) {
           if (t.state === 'death' || t.invulnFrames > 0 || p.hitUids.has(t.uid)) continue;
@@ -956,8 +976,9 @@ export class PixelVfxSystem {
 
       d.x = Math.max(-arenaHalfWidth + 20, Math.min(arenaHalfWidth - 20, d.x));
 
-      if (player.state !== 'death' && Math.hypot(player.x - d.x, player.y - d.y) < 34) {
-        onCollectLoot(d);
+      const taker = players.find((p) => p.state !== 'death' && Math.hypot(p.x - d.x, p.y - d.y) < 34);
+      if (taker) {
+        onCollectLoot(d, taker);
         const burstCol =
           d.kind === 'health_heart'
             ? '#FF2A5E'
@@ -1040,7 +1061,7 @@ export class PixelVfxSystem {
         }
         const frame = customHazardFrames[Math.min(n - 1, Math.max(0, fIdx))];
         const drawH = Math.max(66, Math.round(h.radius * 1.35));
-        const drawW = Math.round((frame.width / Math.max(1, frame.height)) * drawH);
+        const drawW = Math.round((h.radius - EDGE) / ART_HALF);
         ctx.globalAlpha = fade;
         if (h.paletteFilter) ctx.filter = h.paletteFilter;
         ctx.drawImage(
@@ -1168,7 +1189,7 @@ export class PixelVfxSystem {
         if (slamFrames && slamFrames.length > 0) {
           const fr = slamFrames[Math.min(slamFrames.length - 1, Math.floor(progress * slamFrames.length))];
           const drawH = b.vfxHeight ?? Math.max(76, Math.round(b.thickness * 1.9));
-          const drawW = Math.max(64, Math.round((fr.width / Math.max(1, fr.height)) * drawH));
+          const drawW = Math.max(64, Math.round((b.length - EDGE) / ART_HALF));
           ctx.save();
           ctx.imageSmoothingEnabled = true;
           ctx.imageSmoothingQuality = 'high';
@@ -1184,10 +1205,10 @@ export class PixelVfxSystem {
           }
           ctx.restore();
         } else {
-          drawGroundShockwave(ctx, sx, b.length, b.thickness, progress, b.primaryColor, b.secondaryColor);
+          drawGroundShockwave(ctx, sx, burstReach(b), b.thickness, progress, b.primaryColor, b.secondaryColor);
         }
       } else {
-        const len = Math.round(b.length * Math.min(1, progress * 5.5));
+        const len = Math.round(beamReach(b));
         const beamFrames = b.beamVfxSrc ? spriteNormalizer.getBeamVfx(b.beamVfxSrc) : null;
 
         if (beamFrames && beamFrames.length > 0) {
@@ -1199,7 +1220,8 @@ export class PixelVfxSystem {
           if (b.paletteFilter) ctx.filter = b.paletteFilter;
           ctx.translate(sx, sy);
           ctx.scale(b.facing, 1);
-          ctx.drawImage(frame, 0, -Math.round(pulseH * 0.5), len, pulseH);
+          const cut = Math.round(frame.width * BEAM_MARGIN);
+          ctx.drawImage(frame, cut, 0, frame.width - cut * 2, frame.height, 0, -Math.round(pulseH * 0.5), len, pulseH);
           ctx.restore();
         } else {
           drawEnergyBeam(ctx, sx, sy, b.facing, len, b.thickness, b.timer, progress, b.primaryColor, b.secondaryColor);
@@ -1244,7 +1266,7 @@ export class PixelVfxSystem {
       if (strip && strip.length > 0) {
         const frameIdx = Math.min(strip.length - 1, Math.max(0, hs.frame));
         const frameCanvas = strip[frameIdx];
-        const size = kind === 'light' ? 44 : 62;
+        const size = hs.size ?? (kind === 'light' ? 44 : 62);
         ctx.save();
         ctx.translate(sx, sy);
         ctx.scale(hs.facing, 1);
@@ -1444,25 +1466,12 @@ export class PixelVfxSystem {
       if (b.kind === 'obsidian_nova' || b.kind === 'abyssal_slam') {
         drawLightHalo(sx, GROUND_Y - 18, Math.round(b.length * 0.72), b.primaryColor, 0.44 * fade, true);
       } else {
-        const len = Math.round(b.length * Math.min(1, progress * 5.5));
-        const xStart = b.facing === 1 ? sx : sx - len;
-        if (len > 4) {
-          ctx.fillStyle = b.primaryColor;
-          ctx.globalAlpha = 0.2 * fade;
-          ctx.fillRect(xStart, Math.round(sy - b.thickness), len, Math.round(b.thickness * 2));
-          ctx.globalAlpha = 0.32 * fade;
-          ctx.fillRect(
-            xStart,
-            Math.round(sy - b.thickness * 0.45),
-            len,
-            Math.max(2, Math.round(b.thickness * 0.9))
-          );
+        const len = Math.round(beamReach(b));
+        // Luz macia ao longo do raio, só onde há raio desenhado
+        const glow = Math.round(b.thickness * 1.9);
+        for (let d = 0; d <= len; d += glow * 0.7) {
+          drawLightHalo(sx + b.facing * d, sy, glow, b.primaryColor, 0.3 * fade, true);
         }
-        drawLightHalo(sx, sy, Math.round(b.thickness * 1.9), b.primaryColor, 0.38 * fade, false);
-        ctx.fillStyle = b.primaryColor;
-        // Reflexo contínuo no piso sob o raio
-        ctx.globalAlpha = 0.2 * fade;
-        ctx.fillRect(xStart, GROUND_Y + 2, len, 4);
       }
     }
 
