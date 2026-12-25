@@ -129,6 +129,16 @@ function computeComboRank(combo: number): ComboRank {
   return 'D';
 }
 
+/** Largura extra do corpo de alvos grandes (px lógicos), somada ao alcance do golpe corpo a corpo. */
+const HURT_BONUS: Partial<Record<CharacterId, number>> = {
+  crab_drone: 4,
+  crab_medium: 12,
+  crab_giant: 26,
+  neon_crab: 14,
+  reaper_boss: 4,
+};
+const hurtBonus = (actor: FighterActor): number => HURT_BONUS[actor.characterId] ?? 0;
+
 /**
  * ============================================================================
  * PIXEL COMBAT ENGINE 3.0 — ARQUITETURA PLUG-AND-PLAY MODULAR (60 FPS)
@@ -189,6 +199,9 @@ export class PixelCombatEngine {
   private cameraY = 0;
   private cameraZoom = 1.0;
   private hitstopFrames = 0;
+  private hitstopGapFrames = 0;
+  private shakeTotalFrames = 0;
+  private p1Lunging = false;
   private shakeFrames = 0;
   private shakeIntensity = 0;
   private zoomPunch = 0;
@@ -607,6 +620,7 @@ export class PixelCombatEngine {
     actor.blockCooldown = 0;
     actor.hitstunFrames = 0;
     actor.hitFlashFrames = 0;
+    actor.impactFrames = 0;
     actor.invulnFrames = 0;
     actor.superArmorFrames = 0;
     actor.hitstunChainCount = 0;
@@ -791,6 +805,8 @@ export class PixelCombatEngine {
 
     if (this.zoomPunch > 0) this.zoomPunch = Math.max(0, this.zoomPunch - rawDt * 0.24);
     if (this.koFlashFrames > 0) this.koFlashFrames -= 1;
+    if (this.shakeFrames > 0) this.shakeFrames -= 1;
+    if (this.hitstopGapFrames > 0 && this.hitstopFrames === 0) this.hitstopGapFrames -= 1;
     if (this.superFlashFrames > 0) this.superFlashFrames -= 1;
     if (this.bossIntroTimer > 0) this.bossIntroTimer = Math.max(0, this.bossIntroTimer - rawDt);
 
@@ -942,14 +958,12 @@ export class PixelCombatEngine {
 
     if (this.hitstopFrames > 0) {
       this.hitstopFrames -= 1;
-      if (this.shakeFrames > 0) this.shakeFrames -= 1;
       this.decayBuffer(this.p1Input, rawDt * 0.25);
       this.decayBuffer(this.p2Input, rawDt * 0.25);
       return;
     }
 
     this.matchSeconds += dt;
-    if (this.shakeFrames > 0) this.shakeFrames -= 1;
     if (this.p1ComboTimer > 0) {
       this.p1ComboTimer -= dt;
       if (this.p1ComboTimer <= 0) {
@@ -1660,12 +1674,49 @@ export class PixelCombatEngine {
     actor.attackCooldown =
       (actor.characterId === 'neon_crab' ? 0.19 : 0.27) + (isFinisher ? 0.08 : 0);
     actor.vx = actor.facing * (isFinisher ? 92 : 52);
+    if (actor === this.p1) {
+      this.p1Lunging = false;
+      if (this.isWaveMode()) this.assistMelee(actor);
+    }
     this.setActorState(actor, 'attack', true);
     soundEngine.playSwing(
       spec.sizeTier === 'boss',
       isFinisher,
       this.getSpatialPan(actor.x)
     );
+  }
+
+  /** Vira para o inimigo colado nas costas e avança o que falta para o golpe alcançar. */
+  private assistMelee(actor: FighterActor): void {
+    const reach = CHARACTERS_DB[actor.characterId].attackRange;
+    const nearest = (dir: 1 | -1, max: number) => {
+      let found: FighterActor | null = null;
+      let best = Infinity;
+      for (const e of this.enemies) {
+        if (e.state === 'death' || Math.abs(e.y - actor.y) > 58) continue;
+        const dx = (e.x - actor.x) * dir;
+        if (dx >= 0 && dx <= max + hurtBonus(e) && dx < best) {
+          best = dx;
+          found = e;
+        }
+      }
+      return found;
+    };
+    let target = nearest(actor.facing, reach + 50);
+    if (!target && Math.abs(this.p1Input.moveX) < 0.15) {
+      const back = actor.facing === 1 ? -1 : 1;
+      target = nearest(back, reach + 20);
+      if (target) {
+        actor.facing = back;
+        actor.vx = -actor.vx;
+      }
+    }
+    if (!target) return;
+    const gap = (target.x - actor.x) * actor.facing - (reach - 14 + hurtBonus(target));
+    if (gap > 0) {
+      actor.vx = actor.facing * Math.max(Math.abs(actor.vx), Math.min(430, gap * 9));
+      this.p1Lunging = true;
+    }
   }
 
   private startChargedAttack(actor: FighterActor, maxLevel: boolean): void {
@@ -1999,6 +2050,7 @@ export class PixelCombatEngine {
     if (!sprites) return;
     const sheet = sprites.sheets[actor.state];
     if (!sheet || sheet.frames.length === 0) return;
+    if (actor.impactFrames && actor.impactFrames > 0) actor.impactFrames -= 1;
 
     actor.frameTimer += dt;
     const frameStep = 1 / Math.max(1, sheet.fps);
@@ -2051,6 +2103,8 @@ export class PixelCombatEngine {
       }
     }
 
+    if (actor.state === 'death' && actor.y >= 0) actor.vx *= 0.86;
+    if (actor.impactFrames && actor.impactFrames > 0) actor.impactFrames -= 1;
     actor.attackCooldown = Math.max(0, actor.attackCooldown - dt);
     actor.dashCooldown = Math.max(0, actor.dashCooldown - dt);
     actor.blockCooldown = Math.max(0, actor.blockCooldown - dt);
@@ -2120,7 +2174,7 @@ export class PixelCombatEngine {
 
     if (actor.hitstunFrames > 0) {
       actor.hitstunFrames -= 1;
-      actor.vx *= 0.85;
+      actor.vx *= actor.y < 0 && this.isHordeMob(actor) ? 0.975 : 0.85;
       if (actor.hitstunFrames === 0 && actor.guardCrushFrames <= 0 && actor.state === 'hit') {
         this.setActorState(actor, actor.y < 0 ? 'jump' : 'idle');
       }
@@ -2176,7 +2230,7 @@ export class PixelCombatEngine {
       for (const t of targets) {
         if (t.state === 'death' || t.invulnFrames > 0 || rush.hitCooldowns.has(t.uid)) continue;
         const dx = (t.x - actor.x) * actor.facing;
-        if (dx >= -20 && dx <= rush.range && Math.abs(t.y - actor.y) <= 58) {
+        if (dx >= -20 && dx <= rush.range + hurtBonus(t) && Math.abs(t.y - actor.y) <= 58) {
           rush.hitCooldowns.set(t.uid, rush.hitInterval);
           this.applyDamageImpact(
             actor,
@@ -2235,7 +2289,17 @@ export class PixelCombatEngine {
       actor.state === 'heavy' ||
       actor.state.startsWith('special')
     ) {
-      actor.vx *= 0.88;
+      if (actor === this.p1 && this.p1Lunging && actor.state === 'attack') {
+        // Mantém o avanço até o quadro do golpe e freia logo depois.
+        if (actor.stateTriggerFired) {
+          actor.vx *= 0.2;
+          this.p1Lunging = false;
+        } else {
+          actor.vx *= 0.97;
+        }
+      } else {
+        actor.vx *= 0.88;
+      }
       if (actor.state === 'heavy') {
         actor.afterimageCounter += 1;
         if (actor.afterimageCounter % 3 === 0) this.pushAfterimage(actor, '#FFB830');
@@ -2399,7 +2463,7 @@ export class PixelCombatEngine {
       if (target.state === 'death' || target.invulnFrames > 0) continue;
       const dx = (target.x - attacker.x) * attacker.facing;
       const dy = Math.abs(target.y - attacker.y);
-      if (dx >= -16 && dx <= reach && dy <= 58) {
+      if (dx >= -16 && dx <= reach + hurtBonus(target) && dy <= 58) {
         this.applyDamageImpact(
           attacker,
           target,
@@ -2595,11 +2659,18 @@ export class PixelCombatEngine {
 
     const isHeavy = isFinisher || moveClass !== 'attack';
     const isUltimate = moveClass === 'special3';
-    this.hitstopFrames = isUltimate ? 6 : isHeavy ? 4 : 2;
-    this.triggerScreenShake(
-      isUltimate ? 8 : isHeavy ? 5 : 3,
-      isUltimate ? 5 : isHeavy ? 3 : 1
-    );
+    const fromSummon = attacker?.summonLife !== undefined;
+    if (!fromSummon) {
+      let stop = isUltimate ? 9 : isFinisher ? 7 : moveClass !== 'attack' ? 5 : target.team === 'p1' ? 3 : 4;
+      if (moveClass !== 'attack' && this.hitstopGapFrames > 0) stop = Math.min(stop, 2);
+      this.applyHitstop(stop);
+      this.triggerScreenShake(
+        isUltimate ? 12 : isHeavy ? 8 : 5,
+        isUltimate ? 6 : isHeavy ? 4 : 2
+      );
+      if (isFinisher && attacker === this.p1) this.zoomPunch = Math.max(this.zoomPunch, 0.022);
+    }
+    target.impactFrames = isHeavy ? 10 : 7;
 
     const contactX = attacker ? Math.round((attacker.x + target.x) * 0.5) : target.x;
     const contactY = Math.round(target.y - 30);
@@ -2661,14 +2732,18 @@ export class PixelCombatEngine {
     } else if (resolved.hitstunFrames > 0) {
       target.chargeTime = 0;
       target.chargeMaxNotified = false;
-      target.vx = resolved.knockbackX;
-      if (resolved.knockbackY < 0) {
-        target.vy = resolved.knockbackY;
-        if (resolved.knockbackY <= -55 || target.y < -6) {
+      const mob = this.isHordeMob(target);
+      const launch = mob && isFinisher;
+      const kbY = launch ? Math.min(resolved.knockbackY, -205) : resolved.knockbackY;
+      target.vx = resolved.knockbackX * (launch ? 1.8 : 1);
+      if (kbY < 0) {
+        target.vy = kbY;
+        if (!mob && (kbY <= -55 || target.y < -6)) {
           target.airTechReady = true;
         }
       }
-      target.hitstunFrames = resolved.hitstunFrames;
+      if (mob) target.airTechReady = false;
+      target.hitstunFrames = mob ? Math.max(resolved.hitstunFrames, launch ? 34 : 22) : resolved.hitstunFrames;
       this.setActorState(target, 'hit', true);
     }
   }
@@ -2682,6 +2757,14 @@ export class PixelCombatEngine {
     target.vx = kbX;
     target.vy = -135;
     target.deathHoldTimer = 0.72;
+    if (this.isHordeMob(target)) {
+      const away = Math.sign(kbX) || -target.facing;
+      target.vx = away * Math.max(210, Math.abs(kbX) * 2);
+      target.vy = -230;
+      target.deathHoldTimer = 0.55;
+      this.applyHitstop(6);
+      this.triggerScreenShake(7, 3);
+    }
 
     const isDramaticKo =
       this.isDuelMode() || target.isBoss || target.team === 'p1';
@@ -2720,8 +2803,24 @@ export class PixelCombatEngine {
 
   private triggerScreenShake(frames: number, intensityPx: number): void {
     if (!this.screenShakeEnabled) return;
+    if (this.shakeFrames <= 0) {
+      this.shakeIntensity = 0;
+      this.shakeTotalFrames = 0;
+    }
     this.shakeFrames = Math.max(this.shakeFrames, frames);
+    this.shakeTotalFrames = Math.max(this.shakeTotalFrames, frames);
     this.shakeIntensity = Math.max(this.shakeIntensity, intensityPx);
+  }
+
+  /** Congela o jogo no impacto. Golpes repetidos (feixes, áreas) não podem travar a partida. */
+  private applyHitstop(frames: number): void {
+    this.hitstopFrames = Math.max(this.hitstopFrames, frames);
+    this.hitstopGapFrames = 14;
+  }
+
+  /** Inimigo comum da Horda: aceita combo longo e é arremessado no finalizador. */
+  private isHordeMob(actor: FighterActor): boolean {
+    return this.isWaveMode() && actor.team === 'p2' && !actor.isBoss;
   }
 
   private pushAfterimage(actor: FighterActor, colorOverride?: string): void {
@@ -3033,8 +3132,9 @@ export class PixelCombatEngine {
     }
 
     if (this.shakeFrames > 0) {
-      const sx = Math.round((Math.random() - 0.5) * this.shakeIntensity * 2);
-      const sy = Math.round((Math.random() - 0.5) * this.shakeIntensity * 2);
+      const fade = 0.35 + 0.65 * (this.shakeFrames / Math.max(1, this.shakeTotalFrames));
+      const sx = Math.round((Math.random() - 0.5) * this.shakeIntensity * 2 * fade);
+      const sy = Math.round((Math.random() - 0.5) * this.shakeIntensity * 1.2 * fade);
       ctx.translate(sx, sy);
     }
 
@@ -3359,7 +3459,9 @@ export class PixelCombatEngine {
     const frame = sheet.frames[actor.frameIndex % sheet.frames.length];
     if (!frame) return;
 
-    const sx = Math.round(actor.x - camInt + LOGICAL_WIDTH * 0.5);
+    const impact = Math.min(1, (actor.impactFrames ?? 0) / 10);
+    const jitter = impact > 0 && this.hitstopFrames > 0 ? (this.hitstopFrames % 2 === 0 ? 2 : -2) : 0;
+    const sx = Math.round(actor.x - camInt + LOGICAL_WIDTH * 0.5) + jitter;
     const sy = Math.round(GROUND_Y + actor.y);
 
     const palFrame =
@@ -3409,6 +3511,11 @@ export class PixelCombatEngine {
     if (isHd) ctx.imageSmoothingQuality = 'high';
     ctx.translate(sx, sy);
     ctx.scale(actor.facing, 1);
+    if (impact > 0 && actor.state !== 'death') {
+      // Só visual: a hitbox não muda.
+      ctx.rotate(-0.12 * impact);
+      ctx.scale(1 + 0.14 * impact, 1 - 0.1 * impact);
+    }
 
     // Giro rápido de Air Tech no ar com clarão branco!
     if (actor.airTechSpinFrames > 0) {

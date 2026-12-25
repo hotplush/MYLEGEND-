@@ -690,6 +690,8 @@ export interface FighterActor {
   specialCooldowns: [number, number, number];
   hitstunFrames: number;
   hitFlashFrames: number;
+  /** Quadros de reação visual ao impacto (achatar/inclinar). */
+  impactFrames?: number;
   invulnFrames: number;
   superArmorFrames: number;
   isBlocking: boolean;

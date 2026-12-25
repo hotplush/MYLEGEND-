@@ -66,6 +66,19 @@
 
 ---
 
+## 3.1 Versão 2.3 — 1ª atualização: peso do combate (`2026-12-25`, Claude)
+
+- [x] Congelamento no impacto maior (4 a 9 quadros), tremor de tela corrigido (a força não voltava a zero) e reação visual no alvo (achata, inclina, vibra).
+- [x] Hitbox corpo a corpo soma a largura do alvo (`HURT_BONUS` em `combatEngine.ts`); `reaper_boss.attackRange` 76 → 62.
+- [x] **Só Horda/Boss Rush:** inimigo comum fica preso no combo (≥22 quadros), é arremessado no 3º golpe e na morte.
+- [x] **Só Horda/Boss Rush:** golpe básico avança até o alvo e vira para quem está colado nas costas (quando o direcional está solto).
+- [x] **Só Horda:** drones em dobro, surgem 38% mais rápido, até 7 na tela (Boss Rush mantém o ritmo).
+- [x] Ataque básico de Ceifador, Caboclo e Cuca de 18 para 22 fps.
+- [ ] Teste do dono no Galaxy Tab: sensação e dificuldade. Em teste automático a fase 1 ficou bem mais fácil.
+- [ ] Som: o dono achou o motor atual artificial e não quer ElevenLabs. Proposta: trocar os efeitos sintetizados por gravações CC0 (ex.: Kenney), aguardando aprovação.
+
+---
+
 ## 4. Pendências de Assets (Em Produção pelo Dono do Projeto)
 
 > Quando qualquer arquivo abaixo for substituído/adicionado no repositório, **atualizar o grid `cols/rows/frames` correspondente em `src/data/charactersDb.ts`** (ou `src/data/fighterMedia.ts`) e marcar `[x]` aqui!
@@ -110,7 +123,7 @@
 
 - **Lançamento Y8:** decidir se o primeiro release da Y8 sai com todos os modos (Fight 1×1, Arcade, Horda, Treino) ou focado primeiro em Fight 1×1 / Arcade sem sistema de fases.
 - **Futuro elenco de inimigos e Chefe Final definitivo:** substituir `reaper_boss` e as variações de Caranguejo quando os novos chefes/mini-inimigos exclusivos forem criados.
-- **Modo história:** adiado pelo dono do projeto. Primeira expansão idealizada: módulo Corpo-Seco (ver `docs/LORE.md`).
+- **Modo história:** liberado pelo dono em `2026-12-25` e estrutura aprovada: capítulo Corpo-Seco, 6 pontos no mapa da caatinga (`hotplush/grimm-mara-iso`, pasta `exportados`): condição, defesa, dupla, aposta dos deuses, condição difícil, chefe que muda a arena. Falta implementar; perguntas de lore em aberto (não inventar).
 - **Inimigos atuais:** serão todos refeitos com sprites novos.
 - **Cuca extras:** adicionar vozes em `public/audio/voice/cuca_{intro,win,lose}.mp3` e arte de final `public/endings/ending_cuca.jpg`.
 

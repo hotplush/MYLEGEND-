@@ -359,13 +359,15 @@ export class StageManager {
     const stage = this.currentStage;
     const wave = stage.waves[waveIdx];
 
-    this.currentInterval = wave.spawnInterval;
-    this.spawnTimer = 0.55;
+    // Horda rápida: enxame maior e mais junto. O Boss Rush (skipUpgrades) mantém o ritmo original.
+    this.currentInterval = wave.spawnInterval * (this.skipUpgrades ? 1 : 0.62);
+    this.spawnTimer = this.skipUpgrades ? 0.55 : 0.35;
     this.spawnQueue = [];
 
     let sideToggle = 0;
     for (const group of wave.enemies) {
-      for (let i = 0; i < group.count; i++) {
+      const swarm = !this.skipUpgrades && group.characterId === 'crab_drone' ? 2 : 1;
+      for (let i = 0; i < group.count * swarm; i++) {
         const resolvedSide: 'left' | 'right' =
           group.side === 'both' ? (sideToggle++ % 2 === 0 ? 'right' : 'left') : group.side;
         this.spawnQueue.push({
@@ -396,7 +398,7 @@ export class StageManager {
     if (this.allStagesCleared || this.pendingStageUpgrade || this.spawnQueue.length === 0) {
       return null;
     }
-    if (activeEnemyCount >= 5) return null;
+    if (activeEnemyCount >= (this.skipUpgrades ? 5 : 7)) return null;
 
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
