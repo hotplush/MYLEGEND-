@@ -32,7 +32,8 @@ const IR = {
 async function lutar(p) {
   await p.tocar(/CONFIRMAR/);
   if (!(await p.evaluate(() => Boolean(window.__e)))) await p.locator('button', { hasText: /CONFIRMAR|LUTAR/ }).first().click({ timeout: 1500 }).catch(() => {});
-  await p.waitForFunction(() => window.__e, null, { timeout: 20000 });
+  // A tela de VS espera até 25 s pelos sprites: numa máquina lenta a Horda Infinita passa de 20
+  await p.waitForFunction(() => window.__e, null, { timeout: 40000 });
 }
 async function acabar(p) {
   await p.evaluate(() => { window.__acabar = true; });
