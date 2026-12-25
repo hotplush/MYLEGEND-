@@ -1,7 +1,11 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import { CrashGuard, CrashScreen } from './components/pixel-ui/CrashScreen';
+import { installDiagnostics, recordFailure } from './platform/diagnostics';
 import { openNativeSave } from './platform/nativeSave';
 import './styles/pixel-arcade.css';
+
+installDiagnostics();
 
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener(
@@ -61,8 +65,13 @@ async function start() {
   const { default: App } = await import('./App');
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
-      <App />
+      <CrashGuard>
+        <App />
+      </CrashGuard>
     </React.StrictMode>
   );
 }
-void start();
+void start().catch((error: unknown) => {
+  recordFailure(error);
+  ReactDOM.createRoot(document.getElementById('root')!).render(<CrashScreen />);
+});

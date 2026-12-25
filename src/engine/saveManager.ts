@@ -309,6 +309,7 @@ function sanitizePreferences(raw: unknown, fallback: PlayerPreferences): PlayerP
       typeof prefsRaw.screenShakeEnabled === 'boolean'
         ? prefsRaw.screenShakeEnabled
         : fallback.screenShakeEnabled,
+    perfPanel: typeof prefsRaw.perfPanel === 'boolean' ? prefsRaw.perfPanel : fallback.perfPanel,
     controlSettings: sanitizeControlSettings(prefsRaw.controlSettings),
     gamepadMap: sanitizeGamepadMap(prefsRaw.gamepadMap),
     tutorialCompleted: Boolean(prefsRaw.tutorialCompleted),
@@ -345,6 +346,7 @@ function makeDefaultSave(): SaveDataV2 {
       uiScale: 0,
       lowFxMode: false,
       screenShakeEnabled: true,
+      perfPanel: false,
       controlSettings: { ...DEFAULT_CONTROL_SETTINGS },
       gamepadMap: sanitizeGamepadMap(null),
       tutorialCompleted: false,

@@ -11,7 +11,7 @@
 - **Status das Builds CI (GitHub Actions):**
   - `Build HTML5 Compact (Y8 / Portals)` (`.github/workflows/build-html5-y8.yml`) → **VERDE** · Pacote `grimm-mara-html5-y8.zip`: **18.76 MB**
   - `Android APK Builder (Capacitor)` (`.github/workflows/android-apk.yml`) → **VERDE** · APK: **28 MB** (antes 52)
-  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 105 testes
+  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 121 testes
 
 ---
 
@@ -260,9 +260,25 @@ Uma auditoria externa pediu a inspeção do código da 2.4.0. Os 6 erros da list
 | Horda bioma 07, Normal / Difícil | 30% / 3% | 27% / 3% |
 
 - [ ] Sentir no tablet: o tempo do parry e o pulo.
-- [ ] **Próximas da auditoria, nesta ordem:** painel de desempenho e registro de falhas; energia com escolha (já aprovada); P1 e P2 iguais na luta entre duas pessoas (golpes no mesmo quadro e bônus da barra cheia); alcance do agarrão na Horda.
+- [ ] **Próximas da auditoria, nesta ordem:** ~~painel de desempenho e registro de falhas~~ (feito, ver 3.8); energia com escolha (já aprovada); P1 e P2 iguais na luta entre duas pessoas (golpes no mesmo quadro e bônus da barra cheia); alcance do agarrão na Horda.
 - [ ] **Decisão do dono:** Dash e agarrão podem cancelar uma ULT que ainda não saiu? Hoje podem, e a recarga é perdida.
 - [ ] **Antes da Play Store:** o Capacitor 6 do projeto mira o Android 14 (API 34) e a loja já exige API 36. Subir para o Capacitor 8 numa entrega só para isso.
+
+---
+
+## 3.8 Painel de desempenho e registro de falhas, versão 2.4.2 (`2026-12-25`, Claude)
+
+Itens T6 e T7 da auditoria. Não muda a luta nem o progresso salvo (o save só ganhou a opção `perfPanel`, desligada).
+
+- [x] **Painel na luta** (Configurações → TELA & UI → PAINEL DE DESEMPENHO, também na pausa): quadros por segundo, pior quadro dos últimos 5 s, tempo de lógica e de desenho, inimigos, efeitos e memória das imagens preparadas. Não recebe toque. No resultado aparece um resumo com COPIAR RELATÓRIO.
+- [x] **A medição fica sempre ligada**, mesmo com o painel desligado (custa três leituras de relógio por quadro), e guarda as últimas 10 lutas com mais de 5 s. Pausa e carregamento não contam. `src/engine/perfMeter.ts`.
+- [x] **Registro das últimas 20 falhas** no aparelho, fora do save: hora, versão, tela, modo, mensagem e arquivo:linha. Erro repetido vira uma linha com contagem. Endereços e e-mails são tirados do texto. Nada é enviado sozinho. `src/platform/diagnostics.ts`.
+- [x] **Jogo que fecha sozinho no meio da luta** é percebido na abertura seguinte. Ir para outro aplicativo ou fechar o jogo não conta.
+- [x] **Tela de erro no lugar da tela preta**, com VOLTAR AO INÍCIO e COPIAR RELATÓRIO (`CrashScreen.tsx`). Vale para erro ao desenhar tela e para o jogo que não carrega.
+- [x] **Um erro num quadro não congela mais a luta:** é anotado e a luta segue. Com 30 quadros seguidos com erro, a luta para e aparece a tela de erro.
+- [x] A versão do `package.json` agora entra no jogo (`__APP_VERSION__`, em `vite.config.ts`).
+- Lógica e desenho medem o processador. Se o quadro demora muito e os dois números são baixos, o peso está na placa de vídeo.
+- [ ] **Dono:** ligar o painel, jogar uns 10 minutos no tablet (Horda e 1x1) e mandar o relatório. É ele que decide se é preciso otimizar e onde.
 
 ---
 

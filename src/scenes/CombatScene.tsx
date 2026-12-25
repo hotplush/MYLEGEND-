@@ -22,6 +22,7 @@ import { saveManager } from '../engine/saveManager';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, RENDER_SCALE } from '../renderer/pixelArenaRenderer';
 import { RewardReveal, getHordeRewards } from '../components/pixel-ui/RewardReveal';
 import { ArcadeHud } from '../components/pixel-ui/ArcadeHud';
+import { PerfPanel, PerfSummaryRow } from '../components/pixel-ui/PerfPanel';
 import { SettingsPanels, type SettingsCategory } from '../components/pixel-ui/SettingsModal';
 import { isAdBreakBusy, runAfterAdBreak } from '../platform/adBreak';
 import { soundEngine } from '../audio/soundEngine';
@@ -270,6 +271,11 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>('controls');
   const [pauseFocusIdx, setPauseFocusIdx] = useState(0);
   const [outcomeFocusIdx, setOutcomeFocusIdx] = useState(0);
+  const [perfPanel, setPerfPanel] = useState(() => saveManager.getSave().preferences.perfPanel);
+  const readPerf = useCallback(() => engineRef.current?.perfStats() ?? null, []);
+  const [crash, setCrash] = useState<{ error: unknown } | null>(null);
+  // O motor desistiu da luta: o CrashGuard mostra a tela de erro
+  if (crash) throw crash.error;
   /** Partida (rematchId) cujos prêmios já foram vistos */
   const [seenRewards, setSeenRewards] = useState(-1);
   const [tutorialStepIndex, setTutorialStepIndex] = useState<number | null>(() =>
@@ -343,6 +349,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     const unsubSave = saveManager.subscribe((s) => {
       engineRef.current?.setLowFxMode(s.preferences.lowFxMode);
       engineRef.current?.setScreenShakeEnabled(s.preferences.screenShakeEnabled);
+      setPerfPanel(s.preferences.perfPanel);
     });
     return () => {
       unsubDev();
@@ -406,6 +413,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         togglePause();
       },
       onCombatMilestone: handleCombatMilestone,
+      onCrash: (error) => setCrash({ error }),
     });
     engine.setScreenShakeEnabled(savedPrefs.screenShakeEnabled);
     engine.setLowFxMode(savedPrefs.lowFxMode);
@@ -749,6 +757,8 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         onTrainingSpawnCrystal={() => engineRef.current?.spawnTrainingCrystal()}
         onCycleTrainingFighter={onCycleTrainingFighter}
       />
+
+      {perfPanel && !snapshot.outcome && <PerfPanel read={readPerf} />}
 
       {/* PAUSE MENU EDITORIAL UNIFICADO (Configurações Completas | Lista de Golpes) */}
       {paused && !snapshot.outcome && (
@@ -1110,6 +1120,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
               </button>
             ))}
           </div>
+          {perfPanel && engineRef.current && <PerfSummaryRow summary={engineRef.current.perfSummary()} />}
         </div>
       )}
     </>

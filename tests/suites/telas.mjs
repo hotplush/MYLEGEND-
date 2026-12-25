@@ -161,6 +161,95 @@ testes['guardar e restaurar o progresso pelas configurações'] = async (ok, amb
   if (amb.fotos) await p.screenshot({ path: `${amb.fotos}/backup.png` });
   ok(p.erros.length === 0, p.erros.join(' | '));
 };
+/** Configurações abertas pelo menu inicial. */
+const abrirConfig = async (p) => { await p.locator('button[aria-label*="onfigura"], button[title*="onfigura"], button:has-text("CONFIGURA")').first().click({ timeout: 8000 }); await p.locator('.gm-settings-sheet').waitFor(); };
+testes['painel de desempenho: desligado de fábrica, liga nas configurações e aparece na luta'] = async (ok, amb) => {
+  await Promise.all([{ width: 1152, height: 720 }, { width: 844, height: 390 }].map(async (tamanho) => {
+    const p = await abrirJogo(amb, { tamanho });
+    const ligado = () => p.evaluate(async () => (await import('/src/engine/saveManager.ts')).saveManager.getSave().preferences.perfPanel);
+    ok((await ligado()) === false, `de fábrica: ${await ligado()}`);
+    await abrirConfig(p);
+    await p.locator('.gm-setting-row', { hasText: 'PAINEL DE DESEMPENHO' }).locator('button').click();
+    ok((await ligado()) === true, 'não gravou');
+    if (amb.fotos) await p.screenshot({ path: `${amb.fotos}/config-${tamanho.width}.png` });
+    await p.tocar(/CONCLUIR/);
+    await IR.horde(p);
+    await lutar(p);
+    await p.touchscreen.tap(tamanho.width / 2, 60);
+    const painel = p.locator('.gm-perf');
+    await painel.waitFor({ timeout: 8000 });
+    await p.waitForFunction(() => /\d+ q\/s/.test(document.querySelector('.gm-perf').innerText), null, { timeout: 8000 });
+    const texto = await painel.innerText();
+    for (const parte of [/pior/i, /lógica/i, /desenho/i, /inimigos/i, /efeitos/i, /imagens/i]) ok(parte.test(texto), `faltou ${parte}: ${texto}`);
+    await p.waitForTimeout(2500);
+    // Não pode sair da tela, cobrir botão nem receber toque
+    const problema = await p.evaluate(() => {
+      const r = document.querySelector('.gm-perf').getBoundingClientRect();
+      if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) return 'fora da tela';
+      if (getComputedStyle(document.querySelector('.gm-perf')).pointerEvents !== 'none') return 'recebe toque';
+      const b = [...document.querySelectorAll('.hud-layer button, .touch-joystick-base')].find((x) => { const q = x.getBoundingClientRect(); return q.width > 0 && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top; });
+      return b ? `em cima de "${b.innerText || b.className}"` : '';
+    });
+    ok(!problema, `${tamanho.width}: ${problema}`);
+    if (amb.fotos) await p.screenshot({ path: `${amb.fotos}/painel-${tamanho.width}.png` });
+    // Vence as ondas de verdade: carta entre elas, prêmios no fim e o resultado mais cheio de todos
+    const resumo = p.locator('.gm-perf-summary');
+    await p.evaluate(() => { window.__acabar = true; });
+    const fim = Date.now() + 40000;
+    while (!(await resumo.count()) && Date.now() < fim) {
+      await p.locator('.gm-upgrade-card-btn, .gm-reveal').first().click({ timeout: 700 }).catch(() => {});
+      await p.waitForTimeout(200);
+    }
+    ok(/q\/s/.test(await resumo.innerText({ timeout: 2000 })), 'sem resumo no fim da luta');
+    const cabe = await p.evaluate(() => { const r = document.querySelector('.gm-perf-summary').getBoundingClientRect(); const a = document.querySelector('.gm-outcome-actions').getBoundingClientRect(); return r.bottom <= innerHeight && r.top >= 0 && (r.top >= a.bottom - 1 || r.bottom <= a.top + 1); });
+    ok(cabe, `${tamanho.width}: o resumo não cabe na tela`);
+    await resumo.locator('button').click();
+    await resumo.locator('[role=status]').waitFor({ timeout: 3000 }).catch(() => ok(false, 'não avisou que copiou'));
+    if (amb.fotos) await p.screenshot({ path: `${amb.fotos}/resumo-${tamanho.width}.png` });
+    ok(p.erros.length === 0, p.erros.join(' | '));
+  }));
+};
+testes['relatório: conta as falhas e mostra o texto para copiar'] = async (ok, amb) => {
+  const p = await abrirJogo(amb);
+  await p.evaluate(() => { setTimeout(() => { throw new Error('erro solto'); }); void Promise.reject(new Error('promessa quebrada')); });
+  await p.waitForTimeout(300);
+  await abrirConfig(p);
+  const linha = p.locator('.gm-setting-row', { hasText: 'RELATÓRIO DO JOGO' });
+  await linha.locator('button').first().click();
+  const texto = await linha.locator('textarea').inputValue({ timeout: 3000 });
+  ok(/erro solto/.test(texto) && /promessa quebrada/.test(texto), `faltou falha: ${texto}`);
+  ok(/title/.test(texto), `faltou a tela: ${texto}`);
+  await p.waitForTimeout(300);
+  const visivel = await linha.locator('[role=status]').evaluate((e) => { const r = e.getBoundingClientRect(); const l = e.closest('.gm-settings-scroll').getBoundingClientRect(); return e.innerText.length > 0 && r.top >= l.top && r.bottom <= l.bottom; });
+  ok(visivel, 'o aviso de copiado ficou escondido');
+  if (amb.fotos) await p.screenshot({ path: `${amb.fotos}/relatorio.png` });
+  ok((await foraDaTela(p)).length === 0, 'botão fora da tela');
+};
+testes['erro na tela mostra aviso e volta ao início sem perder o progresso'] = async (ok, amb) => {
+  const p = await abrirJogo(amb, { tamanho: { width: 844, height: 390 } });
+  await p.evaluate(async () => { const { saveManager: s } = await import('/src/engine/saveManager.ts'); s.getSave().campaign.xp.musg = 777; s.updatePreferences({}); });
+  await IR.fight(p);
+  await lutar(p);
+  await p.evaluate(() => { window.__e.fixedUpdate = () => { throw new Error('motor quebrado'); }; });
+  const aviso = p.locator('.gm-crash');
+  await aviso.waitFor({ timeout: 8000 });
+  ok(/progresso/i.test(await aviso.innerText()), await aviso.innerText());
+  if (amb.fotos) await p.screenshot({ path: `${amb.fotos}/erro.png` });
+  await aviso.locator('button', { hasText: /RELATÓRIO/ }).click();
+  const texto = await aviso.locator('textarea').inputValue();
+  ok(/motor quebrado/.test(texto) && /combat/.test(texto), `relatório: ${texto}`);
+  await aviso.locator('button', { hasText: /VOLTAR/ }).click();
+  await p.locator('.gm-crash').waitFor({ state: 'detached', timeout: 8000 });
+  await p.locator('button', { hasText: /HORDA/i }).first().waitFor({ timeout: 20000 });
+  ok((await p.evaluate(async () => (await import('/src/engine/saveManager.ts')).saveManager.getSave().campaign.xp.musg)) === 777, 'perdeu o progresso');
+};
+testes['se o jogo não carregar, aparece o aviso em vez de tela preta'] = async (ok, amb) => {
+  const p = await amb.pagina({ viewport: { width: 1152, height: 720 } });
+  await p.route('**/src/App.tsx*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'throw new Error("arquivo estragado")' }));
+  await p.goto(`${amb.url}#lang=pt`);
+  await p.locator('.gm-crash').waitFor({ timeout: 10000 });
+  ok(/arquivo estragado/.test(await p.evaluate(() => JSON.stringify(localStorage))), 'não anotou');
+};
 testes['menu em inglês não mostra texto em português'] = async (ok, amb) => {
   const p = await abrirJogo(amb, { lang: 'en' });
   const texto = await p.evaluate(() => document.body.innerText);

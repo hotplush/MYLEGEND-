@@ -29,6 +29,7 @@ import { saveManager } from './engine/saveManager';
 import { HORDE_BIOMES, HORDE_ENDLESS } from './data/hordeConfig';
 import { PixelArenaRenderer } from './renderer/pixelArenaRenderer';
 import { t } from './i18n';
+import { fightLabel, setFailureContext } from './platform/diagnostics';
 
 function computeEffectiveUiScale(prefUiScale: number, vw: number, vh: number): number {
   if (prefUiScale > 0) return prefUiScale;
@@ -85,6 +86,12 @@ export const App: React.FC = () => {
           : HORDE_BIOMES[saveManager.getSave().campaign.selected].theme
     );
   }, [scene, mode, fightTheme, endless]);
+
+  // Durante o desenho, para valer também se a tela nova quebrar antes de aparecer
+  setFailureContext(
+    scene,
+    scene === 'vs' || scene === 'combat' ? fightLabel(mode, mode === 'horde' && endless, difficulty, p1Id, p2Id) : ''
+  );
 
   const effectiveUiScale = computeEffectiveUiScale(prefs.uiScale, viewport.w, viewport.h);
 

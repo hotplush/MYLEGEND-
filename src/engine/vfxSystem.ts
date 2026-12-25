@@ -117,6 +117,23 @@ export class PixelVfxSystem {
     return c;
   }
 
+  /** Tudo o que está sendo desenhado agora, para o painel de desempenho. */
+  public get activeCount(): number {
+    return (
+      this.beams.length +
+      this.projectiles.length +
+      this.hazards.length +
+      this.crystals.length +
+      this.eruptions.length +
+      this.decals.length +
+      this.particles.length +
+      this.hitsparks.length +
+      this.dustEffects.length +
+      this.floats.length +
+      this.lootDrops.length
+    );
+  }
+
   public clear(): void {
     this.beams = [];
     this.projectiles = [];

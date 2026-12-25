@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { saveManager, type BackupError } from '../../engine/saveManager';
 import { soundEngine } from '../../audio/soundEngine';
+import { copyText } from '../../platform/copyText';
 import { t } from '../../i18n';
 
 const ERROR_TEXT: Record<BackupError, string> = {
@@ -8,22 +9,6 @@ const ERROR_TEXT: Record<BackupError, string> = {
   damaged: t('O código está incompleto. Copie de novo, do começo ao fim.'),
   newer: t('Este código veio de uma versão mais nova do jogo. Atualize o jogo primeiro.'),
 };
-
-/** Copia pelo caminho moderno e, se o aparelho não deixar, pelo antigo. */
-async function copyText(text: string, field: HTMLTextAreaElement | null): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    field?.focus();
-    field?.select();
-    try {
-      return document.execCommand('copy');
-    } catch {
-      return false;
-    }
-  }
-}
 
 /** Guardar o progresso como um código de texto e trazer de volta em qualquer aparelho. */
 export const SaveBackupRow: React.FC = () => {

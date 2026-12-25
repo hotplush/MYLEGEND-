@@ -953,6 +953,18 @@ class SpriteNormalizerPipeline {
     return char ?? null;
   }
 
+  /** Memória das imagens já preparadas (4 bytes por ponto), para o painel de desempenho. */
+  public memoryBytes(): number {
+    const all = new Set<HTMLCanvasElement>([...this.tintFrameCache.values(), ...this.paletteFrameCache.values()]);
+    for (const char of this.normalizedCache.values())
+      for (const sheet of Object.values(char.sheets)) for (const frame of sheet.frames) all.add(frame.canvas);
+    for (const strip of [...this.beamVfxCache.values(), ...this.vfxStripCache.values()])
+      for (const canvas of strip ?? []) all.add(canvas);
+    let bytes = 0;
+    for (const canvas of all) bytes += canvas.width * canvas.height * 4;
+    return bytes;
+  }
+
   private paletteFrameCache = new Map<string, HTMLCanvasElement>();
   private readonly maxPaletteCacheEntries = 160;
 

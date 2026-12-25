@@ -290,6 +290,15 @@ export class PixelArenaRenderer {
   private static fgImages = new Map<ArenaTheme, HTMLImageElement | null>();
   private static bakedPaintedStages = new Map<ArenaTheme, HTMLCanvasElement>();
 
+  /** Memória dos cenários carregados (4 bytes por ponto), para o painel de desempenho. */
+  public static memoryBytes(): number {
+    let bytes = 0;
+    for (const canvas of PixelArenaRenderer.bakedPaintedStages.values()) bytes += canvas.width * canvas.height * 4;
+    for (const img of [...PixelArenaRenderer.backdropImages.values(), ...PixelArenaRenderer.fgImages.values()])
+      if (img) bytes += img.naturalWidth * img.naturalHeight * 4;
+    return bytes;
+  }
+
   private static readonly STAGE_LOGICAL_W = 720;
 
   private currentTheme: ArenaTheme | null = null;

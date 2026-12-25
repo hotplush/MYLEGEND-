@@ -38,6 +38,8 @@ import {
 } from '../renderer/pixelArenaRenderer';
 import { PixelVfxSystem, type VfxHitPayload } from './vfxSystem';
 import { inputManager } from './inputManager';
+import { PerfMeter, type PerfLive, type PerfSummary } from './perfMeter';
+import { fightLabel, recordFailure, saveFight, watchFight } from '../platform/diagnostics';
 import { saveManager } from './saveManager';
 import { BOSS_RUSH_STAGES, StageManager, biomeToStage } from '../modes/stageManager';
 import { blessingPower, drawBlessings, getBlessing, type BlessingRanks, type BlessingSpec } from '../data/blessings';
@@ -58,6 +60,9 @@ import { t } from '../i18n';
 export const FIXED_STEP_MS = 1000 / 60;
 const FIXED_DT = 1 / 60;
 const MAX_DELTA_MS = 100;
+/** Quadros seguidos com erro até desistir da luta (meio segundo). */
+const MAX_BROKEN_FRAMES = 30;
+const MIN_PERF_SECONDS = 5;
 const GRAVITY = 820;
 /** Altura de voo dos inimigos aéreos: acima do soco do chão, ao alcance do ataque no pulo */
 const FLY_HEIGHT = -84;
@@ -205,6 +210,8 @@ export interface PixelCombatConfig {
   squad?: SquadMember[];
   onSnapshot: (snap: CombatSnapshot) => void;
   onRequestPause?: () => void;
+  /** A luta não consegue mais continuar: quem abriu mostra a tela de erro */
+  onCrash?: (error: unknown) => void;
   onCombatMilestone?: (event: CombatMilestoneEvent) => void;
   /** Horda Infinita (só no modo Horda) */
   endless?: boolean;
@@ -284,6 +291,9 @@ export class PixelCombatEngine {
   private rafId: number | null = null;
   private lastTimestamp = 0;
   private accumulatorMs = 0;
+  private readonly perf = new PerfMeter();
+  private perfSaved = false;
+  private brokenFrames = 0;
   private hudEmitAccum = 0;
 
   private p1: FighterActor;
@@ -690,22 +700,46 @@ export class PixelCombatEngine {
   public start(): void {
     if (this.rafId !== null) return;
     soundEngine.startBattleBgm();
+    watchFight(true);
     this.lastTimestamp = performance.now();
     const tick = (now: number) => {
-      const deltaMs = Math.min(MAX_DELTA_MS, Math.max(0, now - this.lastTimestamp));
+      const frameMs = now - this.lastTimestamp;
       this.lastTimestamp = now;
-      this.accumulatorMs += deltaMs;
-
-      while (this.accumulatorMs >= FIXED_STEP_MS) {
-        if (this.castWaitSec > 0 && !spriteNormalizer.isReady(this.cast)) {
-          this.castWaitSec -= FIXED_DT;
-        } else {
-          this.fixedUpdate(FIXED_DT);
+      this.accumulatorMs += Math.min(MAX_DELTA_MS, Math.max(0, frameMs));
+      const loading = this.castWaitSec > 0 && !spriteNormalizer.isReady(this.cast);
+      const measuring = !loading && !this.paused && !this.outcome && frameMs > 0;
+      try {
+        const began = performance.now();
+        while (this.accumulatorMs >= FIXED_STEP_MS) {
+          this.accumulatorMs -= FIXED_STEP_MS;
+          if (this.castWaitSec > 0 && !spriteNormalizer.isReady(this.cast)) {
+            this.castWaitSec -= FIXED_DT;
+          } else {
+            this.fixedUpdate(FIXED_DT);
+          }
         }
-        this.accumulatorMs -= FIXED_STEP_MS;
+        const updated = performance.now();
+        this.renderFrame();
+        if (measuring) {
+          let foes = 0;
+          for (const enemy of this.enemies) if (enemy.state !== 'death') foes += 1;
+          this.perf.frame(frameMs, updated - began, performance.now() - updated, foes, this.vfx.activeCount);
+        }
+        if (this.outcome) this.savePerf();
+        this.brokenFrames = 0;
+      } catch (error) {
+        // Um quadro com defeito não acaba com a partida; meio segundo seguido deles, sim
+        recordFailure(error);
+        this.brokenFrames += 1;
+        if (this.brokenFrames >= MAX_BROKEN_FRAMES) {
+          this.rafId = null;
+          this.config.onCrash?.(error);
+          return;
+        }
+        // O desenho pode ter parado no meio: devolve a tela ao estado inicial
+        this.ctx.reset?.();
+        this.ctx.imageSmoothingEnabled = false;
       }
-
-      this.renderFrame();
       this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
@@ -714,10 +748,35 @@ export class PixelCombatEngine {
   public stop(): void {
     soundEngine.setPaused(false);
     soundEngine.endBattleBgm();
+    watchFight(false);
+    this.savePerf();
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+  }
+
+  /** Números de agora, para o painel. */
+  public perfStats(): PerfLive & { imageMb: number } {
+    return { ...this.perf.live(), imageMb: this.imageMb() };
+  }
+
+  public perfSummary(): PerfSummary {
+    return this.perf.summary();
+  }
+
+  private imageMb(): number {
+    return (spriteNormalizer.memoryBytes() + PixelArenaRenderer.memoryBytes()) / (1024 * 1024);
+  }
+
+  /** Uma vez por luta, ao terminar ou sair. Luta de poucos segundos não diz nada. */
+  private savePerf(): void {
+    if (this.perfSaved) return;
+    const summary = this.perf.summary();
+    if (summary.seconds < MIN_PERF_SECONDS) return;
+    this.perfSaved = true;
+    const { mode, difficulty, p1Id, p2Id } = this.config;
+    saveFight(fightLabel(mode, this.isEndless(), difficulty, p1Id, p2Id), summary, this.imageMb(), this.lowFxMode);
   }
 
   public setPaused(paused: boolean): void {

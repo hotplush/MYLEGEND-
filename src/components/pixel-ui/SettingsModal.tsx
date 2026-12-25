@@ -8,10 +8,12 @@ import type {
   TouchScalePreset,
 } from '../../types/game';
 import { inputManager } from '../../engine/inputManager';
+import { ReportCopy } from './ReportCopy';
 import { SaveBackupRow } from './SaveBackupRow';
 import { saveManager } from '../../engine/saveManager';
 import { soundEngine } from '../../audio/soundEngine';
 import { LANG, setLang, t, type Lang } from '../../i18n';
+import { getFailures } from '../../platform/diagnostics';
 
 export const TOUCH_SCALE_STEPS: Array<{ id: TouchScalePreset; label: string; mult: number }> = [
   { id: 'xs', label: '75% · PP', mult: 0.75 },
@@ -350,6 +352,35 @@ export const SettingsPanels: React.FC<SettingsPanelsProps> = ({
               >
                 {fullscreenOn ? t('ATIVADO') : t('DESATIVADO')}
               </button>
+            </div>
+
+            <div className="gm-setting-row">
+              <div className="gm-setting-copy">
+                <span className="gm-setting-label">{t('PAINEL DE DESEMPENHO')}</span>
+                <span className="gm-setting-desc">
+                  {t('Mostra na luta os quadros por segundo e o uso de memória')}
+                </span>
+              </div>
+              <button
+                type="button"
+                className={`gm-choice-btn ${prefs.perfPanel ? 'is-selected' : ''}`}
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  saveManager.updatePreferences({ perfPanel: !prefs.perfPanel });
+                }}
+              >
+                {prefs.perfPanel ? t('LIGADO') : t('DESLIGADO')}
+              </button>
+            </div>
+
+            <div className="gm-setting-row is-wrap">
+              <div className="gm-setting-copy">
+                <span className="gm-setting-label">{t('RELATÓRIO DO JOGO')}</span>
+                <span className="gm-setting-desc">
+                  {t`Falhas anotadas: ${getFailures().length}. Fica só neste aparelho, sem dados pessoais`}
+                </span>
+              </div>
+              <ReportCopy buttonClass="gm-choice-btn" showText />
             </div>
           </div>
         )}

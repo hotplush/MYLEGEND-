@@ -226,6 +226,8 @@ export interface PlayerPreferences {
   uiScale: number;
   lowFxMode: boolean;
   screenShakeEnabled: boolean;
+  /** Mostra os números de desempenho durante a luta */
+  perfPanel: boolean;
   controlSettings: ControlSettings;
   gamepadMap: SavedGamepadMap;
   tutorialCompleted: boolean;
