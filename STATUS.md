@@ -9,7 +9,7 @@
 - **Lore oficial:** [`docs/LORE.md`](./docs/LORE.md) (deuses Tragédia e Comédia, receptáculos, núcleos)
 - **Skills de jogo para os agentes:** 20 selecionadas em `.claude/skills/` (não entram nas builds). Guia de instalação para PC no Google Drive do dono, pasta **Programação no PC**
 - **Status das Builds CI (GitHub Actions):**
-  - `Build HTML5 Compact (Y8 / Portals)` (`.github/workflows/build-html5-y8.yml`) → **VERDE** · Pacote `grimm-mara-html5-y8.zip`: **18.32 MB**
+  - `Build HTML5 Compact (Y8 / Portals)` (`.github/workflows/build-html5-y8.yml`) → **VERDE** · Pacote `grimm-mara-html5-y8.zip`: **18.76 MB**
   - `Android APK Builder (Capacitor)` (`.github/workflows/android-apk.yml`) → **VERDE** · APK: **52 MB**
 
 ---
@@ -123,9 +123,10 @@
 - [x] **Só Horda:** drones em dobro, surgem 38% mais rápido, até 7 na tela (Boss Rush mantém o ritmo).
 - [x] Ataque básico de Ceifador, Caboclo e Cuca de 18 para 22 fps.
 - [ ] Teste do dono no Galaxy Tab: sensação e dificuldade. Em teste automático a fase 1 ficou bem mais fácil.
-- [x] Som: efeitos trocados por gravações CC0 do Kenney (76 arquivos `.ogg` em `public/audio/sfx/`), com um som próprio para cada um dos 27 golpes especiais. Para ajustar, editar `scripts/build_sfx.py` e gerar de novo. O sintetizador continua só como reserva se um arquivo não carregar. Não usar Sonniss/GDC no repositório: ele é público.
+- [x] Som: efeitos trocados por gravações CC0 do Kenney (82 arquivos `.ogg` em `public/audio/sfx/`), com um som próprio para cada um dos 27 golpes especiais e um para cada um dos 6 inimigos novos da Horda. Para ajustar, editar `scripts/build_sfx.py` e gerar de novo. O sintetizador continua só como reserva se um arquivo não carregar. Não usar Sonniss/GDC no repositório: ele é público.
 - [ ] Teste de ouvido do dono no Galaxy Tab (volumes e timbre de cada especial).
 - Trilhas, vozes e narrador não mudaram.
+- [ ] **Horda ficou fácil demais depois de juntar** (robô só atacando: lançamento termina a onda 1 com 383/1000 e combo 3; versão junta, 1000/1000 e combo 42). Causa provável: inimigo comum fica atordoado o combo inteiro e o bucha vem em dobro, o que desfaz o "só bater não vence". Aguardando o dono decidir o ajuste.
 
 ---
 
