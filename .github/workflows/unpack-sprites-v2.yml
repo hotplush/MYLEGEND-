@@ -1,0 +1,291 @@
+name: Unpack & Inspect Sprites V2
+
+on:
+  push:
+    branches: [mylegend-v2]
+    paths:
+      - '.github/workflows/unpack-sprites-v2.yml'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag containing V2 sprites zip'
+        required: true
+        default: 'v1.0-sprites'
+      target_branch:
+        description: 'Orphan branch to publish inspected/optimized sprites'
+        required: true
+        default: 'sprites-v2'
+
+permissions:
+  contents: write
+
+jobs:
+  unpack-and-inspect:
+    name: Download, Inspect & Optimize V2 Sprites
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install Python Pillow
+        run: python3 -m pip install --quiet pillow
+
+      - name: Download release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/v2_dl /tmp/v2_raw
+          TAG="${{ github.event.inputs.release_tag || 'v1.0-sprites' }}"
+          gh release download "$TAG" --dir /tmp/v2_dl --clobber
+          ls -lh /tmp/v2_dl
+          for z in /tmp/v2_dl/*.zip; do
+            echo "Unpacking $z ..."
+            unzip -q -o "$z" -d /tmp/v2_raw
+          done
+          echo "=== Extracted tree ==="
+          find /tmp/v2_raw -maxdepth 4 | sort | head -n 200
+
+      - name: Inspect raw sprites, generate contact previews & smart-optimized copies
+        run: |
+          python3 - <<'PY'
+          import json
+          import math
+          import os
+          from pathlib import Path
+          from PIL import Image, ImageDraw
+
+          raw_root = Path('/tmp/v2_raw')
+          out_root = Path('/tmp/v2_out')
+          opt_root = out_root / 'sprites_v2'
+          prev_root = out_root / 'previews'
+          opt_root.mkdir(parents=True, exist_ok=True)
+          prev_root.mkdir(parents=True, exist_ok=True)
+
+          IMAGE_EXTS = {'.png', '.jpg', '.jpeg', '.webp'}
+
+          def analyze_alpha_and_bg(im: Image.Image):
+              rgba = im.convert('RGBA')
+              w, h = rgba.size
+              px = rgba.load()
+              corners = [px[0, 0], px[w - 1, 0], px[0, h - 1], px[w - 1, h - 1]]
+              # Sample alpha across a grid
+              step_x = max(1, w // 40)
+              step_y = max(1, h // 40)
+              transparent_samples = 0
+              total_samples = 0
+              for y in range(0, h, step_y):
+                  for x in range(0, w, step_x):
+                      total_samples += 1
+                      if px[x, y][3] < 16:
+                          transparent_samples += 1
+              trans_ratio = round(transparent_samples / max(1, total_samples), 3)
+              return {
+                  'hasAlpha': trans_ratio > 0.02,
+                  'transparentRatio': trans_ratio,
+                  'cornersRGBA': [list(c) for c in corners],
+              }
+
+          def is_bg_pixel(c, bg_rgba, has_alpha):
+              if has_alpha:
+                  return c[3] < 24
+              dr = abs(c[0] - bg_rgba[0])
+              dg = abs(c[1] - bg_rgba[1])
+              db = abs(c[2] - bg_rgba[2])
+              return (dr + dg + db) < 42
+
+          def detect_grid(im: Image.Image, bg_info):
+              # Downsample for fast gap projection
+              rgba = im.convert('RGBA')
+              w, h = rgba.size
+              scale = min(1.0, 480.0 / max(w, h))
+              sw = max(8, int(round(w * scale)))
+              sh = max(8, int(round(h * scale)))
+              small = rgba.resize((sw, sh), Image.Resampling.BILINEAR)
+              px = small.load()
+              bg_c = bg_info['cornersRGBA'][0]
+              has_alpha = bg_info['hasAlpha']
+
+              col_fg = []
+              for x in range(sw):
+                  cnt = 0
+                  for y in range(sh):
+                      if not is_bg_pixel(px[x, y], bg_c, has_alpha):
+                          cnt += 1
+                  col_fg.append(cnt)
+
+              row_fg = []
+              for y in range(sh):
+                  cnt = 0
+                  for x in range(sw):
+                      if not is_bg_pixel(px[x, y], bg_c, has_alpha):
+                          cnt += 1
+                  row_fg.append(cnt)
+
+              def count_islands(arr, min_val=2, min_gap=2):
+                  islands = 0
+                  in_island = False
+                  gap = 0
+                  for v in arr:
+                      if v >= min_val:
+                          if not in_island:
+                              islands += 1
+                              in_island = True
+                          gap = 0
+                      else:
+                          if in_island:
+                              gap += 1
+                              if gap >= min_gap:
+                                  in_island = False
+                  return islands
+
+              est_cols = count_islands(col_fg, min_val=max(2, sh // 60), min_gap=max(2, sw // 120))
+              est_rows = count_islands(row_fg, min_val=max(2, sw // 60), min_gap=max(2, sh // 90))
+              return {'estCols': est_cols, 'estRows': est_rows}
+
+          def smart_optimize(im: Image.Image, rel_path: Path):
+              w, h = im.size
+              aspect = w / max(1, h)
+              # High-detail cap preserving crisp 2x fidelity while staying mobile-friendly:
+              # Wide strips (4x1, 6x1, 8x1) get up to 2400px wide; multi-row grids up to 2048x1152.
+              max_w = 2400 if aspect >= 2.6 else 2048
+              max_h = 1152
+              scale = min(1.0, max_w / max(1, w), max_h / max(1, h))
+              if scale < 0.999:
+                  nw = max(1, int(round(w * scale)))
+                  nh = max(1, int(round(h * scale)))
+                  # Preserve crisp transparency edges while keeping high detail
+                  out_im = im.convert('RGBA').resize((nw, nh), Image.Resampling.LANCZOS)
+              else:
+                  out_im = im.convert('RGBA')
+
+              dest = opt_root / rel_path.with_suffix('.png')
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              out_im.save(dest, format='PNG', optimize=True, compress_level=9)
+              return dest, out_im.size
+
+          files = sorted([p for p in raw_root.rglob('*') if p.is_file() and '__MACOSX' not in p.parts])
+          manifest = []
+          by_group = {}
+          total_raw = 0
+          total_opt = 0
+
+          for p in files:
+              rel = p.relative_to(raw_root)
+              raw_size = p.stat().st_size
+              total_raw += raw_size
+              ext = p.suffix.lower()
+              entry = {
+                  'path': str(rel).replace('\\', '/'),
+                  'ext': ext,
+                  'rawBytes': raw_size,
+              }
+              if ext in IMAGE_EXTS:
+                  try:
+                      with Image.open(p) as im:
+                          w, h = im.size
+                          bg = analyze_alpha_and_bg(im)
+                          grid = detect_grid(im, bg)
+                          dest, (ow, oh) = smart_optimize(im, rel)
+                          opt_size = dest.stat().st_size
+                          total_opt += opt_size
+                          entry.update({
+                              'rawWidth': w,
+                              'rawHeight': h,
+                              'aspect': round(w / max(1, h), 3),
+                              'mode': im.mode,
+                              **bg,
+                              **grid,
+                              'optPath': str(dest.relative_to(out_root)).replace('\\', '/'),
+                              'optWidth': ow,
+                              'optHeight': oh,
+                              'optBytes': opt_size,
+                          })
+                          # Group by first or second folder for contact sheets
+                          parts = rel.parts
+                          grp = '_'.join(parts[:-1]) if len(parts) > 1 else 'root'
+                          by_group.setdefault(grp, []).append((rel.name, dest, w, h, grid))
+                  except Exception as exc:
+                      entry['error'] = str(exc)
+              manifest.append(entry)
+
+          # Generate labeled contact sheets per folder so every sprite can be inspected visually
+          for grp, items in sorted(by_group.items()):
+              safe_grp = ''.join(ch if ch.isalnum() or ch in '-_' else '_' for ch in grp)[:60] or 'root'
+              cols = 2
+              cell_w, cell_h = 720, 220
+              rows = math.ceil(len(items) / cols)
+              sheet = Image.new('RGB', (cols * cell_w, rows * cell_h), (24, 18, 36))
+              draw = ImageDraw.Draw(sheet)
+              for idx, (fname, dest_path, rw, rh, grid) in enumerate(items):
+                  r = idx // cols
+                  c = idx % cols
+                  x0 = c * cell_w
+                  y0 = r * cell_h
+                  # Checkerboard backdrop for alpha visibility
+                  draw.rectangle([x0 + 6, y0 + 26, x0 + cell_w - 6, y0 + cell_h - 6], fill=(42, 34, 62), outline=(120, 96, 56))
+                  with Image.open(dest_path) as im:
+                      im_rgba = im.convert('RGBA')
+                      tw, th = cell_w - 20, cell_h - 40
+                      sc = min(tw / max(1, im_rgba.width), th / max(1, im_rgba.height))
+                      nw = max(1, int(round(im_rgba.width * sc)))
+                      nh = max(1, int(round(im_rgba.height * sc)))
+                      thumb = im_rgba.resize((nw, nh), Image.Resampling.LANCZOS)
+                      px0 = x0 + 10 + (tw - nw) // 2
+                      py0 = y0 + 30 + (th - nh) // 2
+                      sheet.paste(thumb, (px0, py0), thumb)
+                  label = f"{fname} | {rw}x{rh} | est {grid['estCols']}x{grid['estRows']}"
+                  draw.text((x0 + 10, y0 + 7), label[:95], fill=(241, 210, 138))
+              sheet.save(prev_root / f"contact_{safe_grp}.jpg", format='JPEG', quality=88)
+
+          # Write JSON & Markdown manifest
+          summary = {
+              'totalFiles': len(manifest),
+              'totalRawMB': round(total_raw / (1024 * 1024), 2),
+              'totalOptMB': round(total_opt / (1024 * 1024), 2),
+              'files': manifest,
+          }
+          (out_root / 'MANIFEST_V2.json').write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding='utf-8')
+
+          lines = [
+              f"# Sprites V2 Manifest",
+              f"- Total files: {summary['totalFiles']}",
+              f"- Raw total: {summary['totalRawMB']} MB",
+              f"- Optimized total: {summary['totalOptMB']} MB",
+              "",
+              "| Path | Raw Size | Raw WxH | Alpha | Est Grid | Opt WxH | Opt KB |",
+              "| --- | ---: | --- | --- | --- | --- | ---: |",
+          ]
+          for e in manifest:
+              if 'rawWidth' in e:
+                  lines.append(
+                      f"| `{e['path']}` | {e['rawBytes']/1024:.0f} KB | {e['rawWidth']}x{e['rawHeight']} | "
+                      f"{'yes' if e['hasAlpha'] else 'no'} ({e['transparentRatio']}) | "
+                      f"{e['estCols']}x{e['estRows']} | {e['optWidth']}x{e['optHeight']} | {e['optBytes']/1024:.0f} |"
+                  )
+              else:
+                  lines.append(f"| `{e['path']}` | {e['rawBytes']/1024:.0f} KB | - | - | - | - | - |")
+          (out_root / 'MANIFEST_V2.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+          print(f"Done! Raw={summary['totalRawMB']}MB -> Opt={summary['totalOptMB']}MB across {summary['totalFiles']} files.")
+          PY
+          cat /tmp/v2_out/MANIFEST_V2.md >> "$GITHUB_STEP_SUMMARY" || true
+          cat /tmp/v2_out/MANIFEST_V2.md | head -n 120
+          du -sh /tmp/v2_out /tmp/v2_out/sprites_v2 /tmp/v2_out/previews
+
+      - name: Publish to orphan branch sprites-v2
+        run: |
+          BRANCH="${{ github.event.inputs.target_branch || 'sprites-v2' }}"
+          rm -rf /tmp/v2_repo
+          mkdir -p /tmp/v2_repo
+          cp -r /tmp/v2_out/. /tmp/v2_repo/
+          cd /tmp/v2_repo
+          git init -b "$BRANCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config http.postBuffer 524288000
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git add -A
+          git commit -m "chore(sprites): unpack & inspect v1.0-sprites into $BRANCH"
+          git push --force origin "$BRANCH"

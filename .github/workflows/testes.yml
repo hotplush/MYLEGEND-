@@ -1,0 +1,39 @@
+name: Testes do jogo
+
+on:
+  push:
+    branches: [mylegend-v2]
+  pull_request:
+    branches: [main, mylegend-v2]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    name: Testes em todos os modos
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar o jogo e o navegador de teste
+        run: |
+          npm install
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Conferir o código
+        run: npx tsc --noEmit
+      - name: Rodar os testes
+        run: FOTOS=fotos npm test
+      - name: Guardar as capturas das telas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-das-telas
+          path: fotos
+          if-no-files-found: ignore
+          retention-days: 7

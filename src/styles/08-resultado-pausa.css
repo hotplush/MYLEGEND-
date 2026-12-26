@@ -1,0 +1,430 @@
+/* ==================== GAME OVER / VITÓRIA & BÊNÇÃOS EDITORIAIS ==================== */
+.gm-outcome-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(11, 7, 22, 0.88) 0%,
+    rgba(5, 3, 12, 0.96) 100%
+  );
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 1.8cqh, 12px);
+  padding: max(14px, env(safe-area-inset-top, 0px)) max(22px, env(safe-area-inset-right, 0px))
+    max(14px, env(safe-area-inset-bottom, 0px)) max(22px, env(safe-area-inset-left, 0px));
+  pointer-events: auto;
+}
+
+.gm-outcome-title {
+  font-family: 'Cinzel', Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(34px, 12cqh, 58px);
+  letter-spacing: 0.1em;
+  line-height: 1;
+  text-align: center;
+}
+
+.gm-outcome-title.is-defeat {
+  background: linear-gradient(180deg, #ff9ab0 0%, #e0365f 58%, #8f1435 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 24px rgba(224, 54, 95, 0.48)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.95));
+}
+
+.gm-outcome-title.is-victory {
+  background: linear-gradient(180deg, #fff6d8 0%, #e6bd66 58%, #9a6b2b 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 24px rgba(226, 194, 122, 0.45)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.95));
+}
+
+.gm-outcome-sub {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-size: clamp(14.5px, 2cqw, 18px);
+  color: #d4c8ee;
+  text-align: center;
+  max-width: min(560px, 88cqw);
+}
+
+.gm-outcome-rule {
+  width: clamp(210px, 38cqw, 360px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0 6px;
+}
+
+.gm-outcome-rule span:first-child {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #c9a24f);
+}
+
+.gm-outcome-rule span:last-child {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, #c9a24f, transparent);
+}
+
+.gm-outcome-gem {
+  width: 7px;
+  height: 7px;
+  background: #e2c27a;
+  transform: rotate(45deg);
+}
+
+.gm-outcome-metrics {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(26px, 6cqw, 58px);
+  margin-bottom: clamp(8px, 2.8cqh, 18px);
+}
+
+.gm-outcome-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.gm-star-row {
+  display: flex;
+  justify-content: center;
+  gap: clamp(18px, 4.4cqw, 44px);
+  margin: 2px 0 4px;
+}
+
+.gm-star-goal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: clamp(128px, 19cqw, 180px);
+  text-align: center;
+}
+
+.gm-star-glyph {
+  font-size: clamp(40px, 13cqh, 60px);
+  line-height: 0.86;
+  color: #3d3357;
+  text-shadow: 0 2px 6px #000;
+}
+
+.gm-star-goal.is-owned .gm-star-glyph {
+  color: #f6d57e;
+  text-shadow: 0 0 18px rgba(246, 213, 126, 0.55), 0 2px 6px #000;
+}
+
+.gm-star-goal.is-new .gm-star-glyph {
+  animation: gmStarPop 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+  animation-delay: inherit;
+}
+
+@keyframes gmStarPop {
+  from {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.gm-star-label {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: clamp(14px, 1.7cqw, 17px);
+  line-height: 1.15;
+  color: #e6dcfa;
+}
+
+.gm-star-progress,
+.gm-outcome-best {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-size: clamp(13px, 1.5cqw, 15px);
+  color: #b4a5d6;
+}
+
+.gm-star-goal.is-new .gm-star-progress,
+.gm-outcome-best.is-record {
+  font-style: normal;
+  font-weight: 700;
+  color: #f6d57e;
+}
+
+.gm-star-row ~ .gm-outcome-metrics {
+  align-items: flex-start;
+}
+
+.gm-sel-stars {
+  font-style: normal;
+  letter-spacing: 0.1em;
+  color: #f6d57e;
+}
+
+.gm-sel-stars i {
+  font-style: normal;
+  color: #5b4f7a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gm-star-goal.is-new .gm-star-glyph {
+    animation: none;
+  }
+}
+
+.gm-outcome-metric-lbl {
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: clamp(9.5px, 1.15cqw, 11.5px);
+  letter-spacing: 0.28em;
+  color: #b4a5d6;
+}
+
+.gm-outcome-metric-val {
+  font-family: 'Cinzel', Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(24px, 7.6cqh, 38px);
+  color: #f3d68f;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+}
+
+.gm-outcome-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: clamp(14px, 3cqw, 28px);
+}
+
+.gm-outcome-primary-cta {
+  min-width: clamp(168px, 24cqw, 224px);
+  min-height: 46px;
+  padding: 0 20px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(12px, 1.45cqw, 14px);
+  letter-spacing: 0.26em;
+  color: #f1d28a;
+  border: 0;
+  border-top: 1px solid #c9a24f;
+  border-bottom: 1px solid #c9a24f;
+  background: linear-gradient(90deg, transparent, rgba(201, 162, 79, 0.24), transparent);
+  text-shadow: 0 2px 8px #000;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.gm-outcome-primary-cta.is-compact {
+  min-width: clamp(150px, 20cqw, 196px);
+  min-height: 44px;
+}
+
+.gm-outcome-primary-cta:hover,
+.gm-outcome-primary-cta.is-focused {
+  background: linear-gradient(90deg, transparent, rgba(241, 210, 138, 0.36), transparent);
+  color: #fff6d8;
+}
+
+.gm-outcome-ghost-cta {
+  min-height: 44px;
+  padding: 0 10px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  font-family: 'Cinzel', Georgia, serif;
+  font-weight: 600;
+  font-size: clamp(11px, 1.3cqw, 13px);
+  letter-spacing: 0.22em;
+  color: #d0c3ec;
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+
+.gm-outcome-ghost-cta:hover,
+.gm-outcome-ghost-cta.is-focused {
+  color: #f1d28a;
+  border-bottom-color: rgba(201, 162, 79, 0.65);
+}
+
+/* Cartas de Bênção (Horda) no padrão editorial */
+.gm-upgrade-editorial {
+  width: min(760px, 92cqw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(6px, 1.4cqh, 10px);
+}
+
+/* Tela baixa (celular): as cartas cabem na altura, com o título à vista */
+.gm-upgrade-editorial .gm-upgrade-cards-grid {
+  width: min(100%, calc((100cqh - 120px) * 2.35));
+}
+
+.gm-upgrade-eyebrow {
+  font-family: 'Cinzel', Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(15px, 2.2cqw, 22px);
+  letter-spacing: 0.16em;
+  color: #f1d28a;
+  text-align: center;
+  text-shadow: 0 2px 8px #000;
+}
+
+.gm-upgrade-sub {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-size: clamp(13.5px, 1.7cqw, 16px);
+  color: #c8bce3;
+  text-align: center;
+}
+
+.gm-upgrade-editorial .gm-upgrade-card-title {
+  font-family: 'Cinzel', Georgia, serif;
+  letter-spacing: 0.1em;
+}
+
+.gm-upgrade-editorial .gm-upgrade-card-sub {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-size: clamp(13px, 1.5cqw, 16px);
+  line-height: 1.15;
+}
+
+/* ==================== PAUSE EDITORIAL UNIFICADO ==================== */
+.gm-pause-sheet {
+  width: min(720px, 94cqw);
+  max-height: min(92cqh, 520px);
+}
+
+.gm-pause-top-tabs {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.gm-pause-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(201, 162, 79, 0.22);
+}
+
+.gm-pause-footer-links {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.gm-pause-movelist {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gm-movelist-head {
+  font-family: 'Cinzel', Georgia, serif;
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: #f1d28a;
+  border-bottom: 1px solid rgba(201, 162, 79, 0.22);
+  padding-bottom: 4px;
+}
+
+.gm-movelist-basics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+
+.gm-movelist-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 14px;
+  color: #dfd4f5;
+}
+
+.gm-movelist-key {
+  min-width: 28px;
+  padding: 2px 6px;
+  text-align: center;
+  border: 1px solid rgba(201, 162, 79, 0.52);
+  background: rgba(14, 9, 28, 0.78);
+  font-family: 'Cinzel', Georgia, serif;
+  font-weight: 700;
+  font-size: 10px;
+  color: #f1d28a;
+  flex-shrink: 0;
+}
+
+.gm-movelist-blessing {
+  flex-shrink: 0;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.gm-movelist-specials {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gm-movelist-sp-row {
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(201, 162, 79, 0.14);
+}
+
+.gm-movelist-sp-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gm-movelist-sp-name {
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
+
+.gm-movelist-sp-cd {
+  margin-left: auto;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 10px;
+  color: #b4a5d6;
+}
+
+.gm-movelist-sp-desc {
+  margin: 4px 0 0;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-size: 14px;
+  color: #d9cdf2;
+}
+
+.gm-movelist-mods {
+  margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gm-movelist-mod {
+  padding: 1px 6px;
+  border: 1px solid rgba(196, 176, 245, 0.28);
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: #c4b0f5;
+}

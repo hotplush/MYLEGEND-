@@ -1,0 +1,33 @@
+{
+  "name": "mylegend",
+  "private": true,
+  "version": "2.7.2",
+  "type": "module",
+  "description": "ESOTERIC BATTLE — 2D Gothic-Futuristic 32-Bit Pixel Art Action Fighter with Capacitor Android & PWA Deploy",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "tsc && vite build",
+    "build:y8": "VITE_BUILD_TARGET=y8 tsc && VITE_BUILD_TARGET=y8 vite build --outDir dist-y8 && python3 scripts/build_y8.py",
+    "test": "node tests/run.mjs",
+    "analise": "node tests/analise.mjs",
+    "prova": "node tests/prova.mjs",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "cap:sync": "npm run build && npx cap sync android",
+    "cap:android": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/preferences": "^6.0.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.3",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.10"
+  }
+}

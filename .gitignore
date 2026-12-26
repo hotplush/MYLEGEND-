@@ -1,0 +1,11 @@
+node_modules
+dist
+dist-y8
+release
+android
+.DS_Store
+*.log
+.env
+.env.*
+artifacts
+fotos

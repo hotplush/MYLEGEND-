@@ -1,0 +1,36 @@
+name: Build HTML5 Compact (Y8 / Portals)
+
+on:
+  push:
+    branches: [mylegend-v2]
+  workflow_dispatch:
+
+jobs:
+  build-y8:
+    name: Build & Package Compact HTML5 ZIP (Y8)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm ci || npm install
+
+      - name: Install Pillow for sprite/image optimization
+        run: python3 -m pip install --quiet pillow
+
+      - name: Build compact HTML5 package for Y8
+        run: npm run build:y8
+
+      - name: Upload Y8 HTML5 ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: grimm-mara-html5-y8
+          path: release/grimm-mara-y8.zip
+          retention-days: 30

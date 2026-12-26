@@ -1,0 +1,17 @@
+/*
+ * Estilos do jogo, um arquivo por tela.
+ * A ORDEM IMPORTA: quando duas regras empatam, vale a de baixo. Não troque as linhas de lugar.
+ */
+@import './01-base.css'; /* cores, letras, palco 16:9 */
+@import './02-chrome.css'; /* molduras, gemas e botões esculpidos */
+@import './03-hud-toque.css'; /* placar antigo, botões de toque e leque de ações */
+@import './04-comum.css'; /* logo, botões e avisos usados em várias telas */
+@import './05-titulo-ajustes.css'; /* tela de título, configurações, joystick e Modo Leve */
+@import './06-selecao.css'; /* seleção de lutador */
+@import './07-luta.css'; /* placar da luta, faixas e controles redondos */
+@import './08-resultado-pausa.css'; /* resultado, cartas de bênção e pausa */
+@import './09-galeria.css'; /* galeria e troféus */
+@import './10-icones-golpes.css'; /* ícones nos botões, na seleção e na pausa */
+@import './11-vs-historia.css'; /* tela de VS, história do Arcade, epílogo e aviso de troféu */
+@import './12-horda.css'; /* mapa dos biomas, nível, prêmios e chefe final */
+@import './13-evolucao.css'; /* evolução dos golpes */
