@@ -1,3 +1,5 @@
+*** DOCUMENTO ANTIGO, GUARDADO COMO HISTORICO. NAO ANEXE EM CONVERSAS NOVAS: use o STATUS.md. ***
+
 ================================================================================
 MYLEGEND — GDD_CORE.TXT (RESUMO TÉCNICO PARA ANEXAR EM NOVAS CONVERSAS)
 ================================================================================

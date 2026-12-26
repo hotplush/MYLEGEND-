@@ -63,6 +63,22 @@ export default {
       else ok(!tem, `chegou, falta ligar no jogo e marcar [x]: ${m[3]}`);
     }
   },
+  'todo estilo do CSS é usado por alguma tela'(ok) {
+    const estilos = listar('src/styles').filter((f) => f.endsWith('.css'));
+    const codigo = listar('src').filter((f) => /\.tsx?$/.test(f)).map(ler).join('\n');
+    const palavras = new Set(codigo.match(/[A-Za-z_][\w-]*/g));
+    // Classe montada na hora, como `is-${cor}`: basta o começo aparecer no código
+    const comecos = [...codigo.matchAll(/([A-Za-z_][\w-]*-)\$\{/g)].map((m) => m[1]);
+    const sobra = new Set();
+    for (const f of estilos) {
+      const css = ler(f).replace(/\/\*[\s\S]*?\*\/|"[^"]*"|'[^']*'|url\([^)]*\)/g, '');
+      for (const [, classe] of css.matchAll(/\.([A-Za-z_][\w-]*)/g))
+        if (!palavras.has(classe) && !comecos.some((c) => classe.startsWith(c))) sobra.add(`.${classe} (${f.split('/').pop()})`);
+    }
+    ok(sobra.size === 0, `${sobra.size} classe(s) que nenhuma tela usa: ${[...sobra].slice(0, 6).join(', ')}`);
+    const ordem = ler('src/styles/index.css');
+    ok(estilos.every((f) => f.endsWith('/index.css') || ordem.includes(`./${f.split('/').pop()}'`)), 'há arquivo de estilo fora do index.css');
+  },
   'nenhum arquivo do jogo passou de 4 MB'(ok) {
     const grandes = listar('public').filter((f) => statSync(join(RAIZ, f)).size > 4 * 1024 * 1024);
     ok(grandes.length === 0, grandes.join(', '));

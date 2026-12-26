@@ -64,7 +64,7 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Configure Fullscreen Landscape & Immersive Mode in AndroidManifest
+      - name: Lock landscape in AndroidManifest
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST" ]; then

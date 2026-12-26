@@ -1,28 +1,37 @@
-# GRIMM MARÃ (MYLEGEND V2) — 32-Bit Pixel Art Action Fighter (640×360 @ 60 FPS)
+# GRIMM MARÃ: The Cursed Bestiary
 
-> **[VER STATUS E ESCOPO ATUAL DO PROJETO (`STATUS.md`)](./STATUS.md)** — Documento vivo atualizado a cada mudança grande com checklist de assets pendentes, builds HTML5 (Y8) / Android APK e protocolo de colaboração (Antigravity + Claude).
+Jogo de luta e ação 2D com lendas brasileiras em fantasia sombria, feito para tablet Android e navegador.
 
-Jogo de ação 2D estilo *League of Stickman* em **32-Bit Pixel Art** travado a **60 FPS reais (Fixed Timestep)** com resolução lógica **640×360 (16:9 letterbox)**, **Modo Horda (Fases & Chefes)** e **Modo Fight (1x1 Equilibrado — CPU ou P2 Local)**.
+> **Comece por [`STATUS.md`](./STATUS.md):** é o documento vivo, com o que existe hoje, as decisões e o que falta. A história oficial está em [`docs/LORE.md`](./docs/LORE.md).
 
-## 5 Sistemas Principais
+## O que tem
 
-1. **Renderização Pixel-Perfect (`640×360` 32-Bit):**
-   - `<canvas>` lógico fixo `640×360` escalado em 16:9 com barras pretas, `image-rendering: pixelated`, `ctx.imageSmoothingEnabled = false` a cada frame e coordenadas arredondadas (`Math.round`).
-   - UI retrô 32-bit com fontes `'Press Start 2P'` / `'Pixelify Sans'`, bordas sólidas `2px`, sombras duras `3px 3px 0px #000`, zero `border-radius` e botão **`CRT: ON/OFF`** com scanlines sutis.
-2. **Loop Travado a 60 FPS Reais (`FIXED_STEP = 1000 / 60`):**
-   - Acumulador com clamp `deltaTime <= 100ms` (funciona idêntico em telas 60Hz, 120Hz e 144Hz).
-   - Cadência de quadros independente por estado: `idle` 7 FPS, `walk` 10 FPS, `run` 14 FPS, `jump` 10 FPS, `attack` 18 FPS, `dash` 16 FPS, `special1/2/3` 16 FPS, `hit/death` 10 FPS.
-3. **Pipeline de Fichas (`src/engine/spriteNormalizer.ts`):**
-   - Grade multi-linha `cols x rows` (`{ src, cols, rows, frames, fps, loop, triggerFrame }`).
-   - Chroma-Key inteligente amostrando o pixel `(0, 0)` (verde `#00FF00` / magenta `#FF00FF`) com despill de halos.
-   - Auto-Scale pela região central do tronco (`hero = 72px`, `boss = 88px`, `minion = 52px`; `death` herda escala do `idle`).
-   - Ancoragem automática no chão (`footY` + `centerX`).
-4. **Combate Action-RPG & Raios/Projéteis Desacoplados (`src/engine/vfxSystem.ts`):**
-   - Locomoção `walk` → `run`, `jump`, combo `attack`, `dash` com pós-imagem pixelada, i-frames e cancelamento de ataque, e 3 Especiais com cooldowns independentes.
-   - Feixes longos (`BeamVFX`) e projéteis renderizados diretamente no Canvas no `triggerFrame`, hitstop exato de 3 frames, screen shake inteiro e flash branco sólido de 2 frames.
-5. **Modos Horda (`src/modes/stageManager.ts`) & Fight 1x1 (`src/modes/fightBalancer.ts`):**
-   - `STAGES = [...]` declarativo com 3 fases, ondas mistas e chefes.
-   - `FightBalancer` com HP normalizado (`1000`), combo scaling e limite de hitstun/knockback contra combos infinitos, jogável contra CPU reativa ou P2 Local.
+- **4 lutadores:** Curupira, Caboclo d'Água, Cuca e Ceifador Espectral, cada um com ataque, dois especiais e ULT próprios.
+- **Horda:** 7 biomas, cada um com uma regra que muda a luta, e a Horda Infinita com cartas de bênção.
+- **Arcade, 1x1, 2x2, Boss Rush e Treino.** Até 4 pessoas, com toque, teclado ou controle.
+- **Níveis, evolução dos golpes, estrelas, troféus** e código de backup do progresso.
+- Português e inglês.
 
-## Como adicionar novos personagens
-Basta adicionar uma nova entrada em [`CHARACTERS_DB`](src/data/charactersDb.ts) especificando `sizeTier` (`'hero' | 'boss' | 'minion'`) e suas fichas em `sheets`.
+## Como rodar
+
+| Comando | Para quê |
+|---|---|
+| `npm install` e `npm run dev` | abrir no navegador |
+| `npm test` | todos os testes (`npm test -- golpes` roda uma suíte só) |
+| `npm run prova` | conferir que uma arrumação no código não mudou a luta |
+| `npm run analise -- horda` | medir o equilíbrio com robôs (`duelo`, `equipe`, `infinita`, `cartas`) |
+| `npm run build` | versão principal; o APK sai no GitHub Actions |
+| `npm run build:y8` | pacote compacto para Y8 e itch.io |
+
+## Onde fica cada coisa
+
+| Pasta | O que tem |
+|---|---|
+| `src/engine/` | a luta: `combatEngine.ts` (regras), `fighterRenderer.ts` (desenho), `vfxSystem.ts` (efeitos), `hudSnapshot.ts` (placar), `saveManager.ts` (progresso) |
+| `src/modes/` | ondas da Horda, resultado, equilíbrio e inteligência da CPU |
+| `src/data/` | números: lutadores, golpes, biomas, bênçãos. Para equilibrar, comece aqui |
+| `src/scenes/` e `src/components/` | telas |
+| `src/styles/` | visual das telas, um arquivo por tela |
+| `tests/` | testes, robôs e análises |
+
+A luta anda sempre a 60 passos por segundo, em 640×360 lógicos (16:9), com motor próprio em React, TypeScript e Canvas. Os quadros por segundo no tablet ainda não foram medidos: o painel de desempenho, nas configurações, mostra o valor real.

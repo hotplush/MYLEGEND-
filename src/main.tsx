@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { CrashGuard, CrashScreen } from './components/pixel-ui/CrashScreen';
 import { installDiagnostics, recordFailure } from './platform/diagnostics';
 import { openNativeSave } from './platform/nativeSave';
-import './styles/pixel-arcade.css';
+import './styles/index.css';
 
 installDiagnostics();
 

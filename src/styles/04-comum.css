@@ -1,0 +1,125 @@
+/* ==========================================================================
+   GRIMM MARÃ — THE CURSED BESTIARY · SCULPTED UI, ARCADE, GALERIA & TROFÉUS
+   Escala proporcional cqw / cqh sem sair do palco 16:9 letterbox.
+   ========================================================================== */
+
+.gm-logo-emblem-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(46cqw, 92cqh);
+  max-width: 100%;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.85))
+    drop-shadow(0 0 18px rgba(139, 92, 246, 0.38));
+}
+
+.gm-logo-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.gm-logo-custom-img {
+  max-width: 100%;
+  max-height: 22cqh;
+  object-fit: contain;
+}
+
+/* Cartas 3:4 de Bênção da Horda */
+
+.gm-upgrade-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.8cqw;
+  margin-top: 1.5cqh;
+}
+
+.gm-upgrade-card-btn {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  width: 100%;
+  border: 2px solid var(--card-accent, var(--goth-gold-mid));
+  background: #12101c;
+  overflow: hidden;
+  cursor: pointer;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  clip-path: polygon(1cqw 0%, calc(100% - 1cqw) 0%, 100% 1.6cqh, 100% calc(100% - 1.6cqh), calc(100% - 1cqw) 100%, 1cqw 100%, 0% calc(100% - 1.6cqh), 0% 1.6cqh);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.72);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.gm-upgrade-card-btn:hover,
+.gm-upgrade-card-btn:focus-visible,
+.gm-upgrade-card-btn.is-nav-focused {
+  transform: translateY(-4px) scale(1.03);
+  border-color: var(--goth-gold-bright);
+  box-shadow:
+    0 12px 24px rgba(0, 0, 0, 0.85),
+    0 0 18px rgba(139, 92, 246, 0.55);
+}
+
+.gm-upgrade-card-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* As cartas dividem 3 artes até as definitivas chegarem: a cor da bênção diferencia */
+.gm-upgrade-card-tint {
+  position: absolute;
+  inset: 0;
+  background: var(--card-accent);
+  mix-blend-mode: color;
+  opacity: 0.72;
+}
+
+.gm-upgrade-card-rank {
+  position: absolute;
+  z-index: 2;
+  top: 1.4cqh;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-family: 'Cinzel', Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(11px, 1.2cqw, 14px);
+  letter-spacing: 0.08em;
+  color: #fff0c4;
+  text-shadow: 0 1px 4px #000, 0 0 10px #000;
+}
+
+.gm-upgrade-card-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(11, 8, 22, 0.05) 32%, rgba(11, 8, 22, 0.94) 84%);
+}
+
+.gm-upgrade-card-copy {
+  position: relative;
+  z-index: 2;
+  padding: 1.2cqh 1cqw;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5cqh;
+  text-align: center;
+}
+
+.gm-upgrade-card-title {
+  font-size: clamp(9px, 1.05cqw, 14px);
+}
+
+.gm-upgrade-card-sub {
+  font-size: clamp(10px, 1.05cqw, 13px);
+  color: var(--goth-text-primary);
+}
+
+/* Galeria & Troféus (GalleryScene) */
+
+.gm-biome-thumb {
+  position: relative;
+}

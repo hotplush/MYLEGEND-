@@ -12,7 +12,7 @@
 - **Status das Builds CI (GitHub Actions):**
   - `Build HTML5 Compact (Y8 / Portals)` (`.github/workflows/build-html5-y8.yml`) → **VERDE** · Pacote `grimm-mara-html5-y8.zip`: **18.76 MB**
   - `Android APK Builder (Capacitor)` (`.github/workflows/android-apk.yml`) → **VERDE** · APK: **28 MB** (antes 52)
-  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 198 testes
+  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 199 testes
 
 ---
 
@@ -76,7 +76,7 @@
 - [x] **Limpeza completa do repositório e `public/`** (82 MB → 41 MB bruto; `service-worker.js` v15 sincronizado com 0 links quebrados).
 - [x] **Compactação dos 9 BGMs (`public/audio/bgm/*.mp3`):** removidas capas embutidas e reencodados em loop suave 64 kbps (`27.19 MB → 4.57 MB`).
 - [x] **Modo Versus em WebP animado:** `gif_neon_crab.gif` (4.56 MB) convertido para `public/vs/vs_neon_crab.webp` (933 KB).
-- [x] **Nova Tela de Seleção (`SelectScene.tsx` + `pixel-arcade.css`):** centro trocado de `<PixelPortrait />` para **Banner vertical 4:5 HD** (`public/ui/banners_select/<id>.webp`) em Solo e **2 banners 4:5 lado a lado com VS** no Fight 1×1 (com espelhamento automático do P2).
+- [x] **Nova Tela de Seleção (`SelectScene.tsx` + `06-selecao.css`):** centro trocado de `<PixelPortrait />` para **Banner vertical 4:5 HD** (`public/ui/banners_select/<id>.webp`) em Solo e **2 banners 4:5 lado a lado com VS** no Fight 1×1 (com espelhamento automático do P2).
 - [x] **Correção de escala do Ceifador V2 (`spriteNormalizer.ts` + `charactersDb.ts`):** travamento de escala para `preserveUniformScale` + `scaleOverride` por estado.
 - [x] **Mitigação automática de VFX cortados (`featherClippedVfxEdges` em `spriteNormalizer.ts`):** suaviza cortes retos no teto/laterais dos VFX sem alterar quadros limpos + explosão radial de partículas no fim da vassoura da Cuca (`combatEngine.ts`).
 - [x] **Pipeline HTML5 Y8 (`scripts/build_y8.py` + `build-html5-y8.yml`):** gera ZIP otimizado de **15.93 MB** pronto para upload.
@@ -402,6 +402,21 @@ Cada bioma da Horda muda **uma** coisa na luta. Dados em `src/data/stageRules.ts
 - [x] Testes: suíte `biomas` (13) e um de tela em 1152×720 e 844×390. Total do projeto: 198.
 - [x] **Equilíbrio (16 partidas por linha, antes → depois):** quase igual. Vitórias do robô `bom` no Normal: 02 69 → 75%, 05 88 → 94%, 07 50 → 56%, demais 100%. O Oásis tira mais vida (87 → 76% no fim). Diferença de até uns 20 pontos pode ser acaso.
 - [ ] **Não testado no tablet:** se dá tempo de ler o aviso e reagir (A12 em `docs/PARTE_DO_DONO.md`).
+
+---
+
+## 3.15 Casa arrumada, versão 2.7.1 (`2026-12-26`, Claude)
+
+Etapas 9 e 10 da auditoria, mais os documentos antigos (T8). **Nada muda para quem joga.**
+
+- [x] **Motor dividido:** `combatEngine.ts` caiu de 5.427 para 4.735 linhas. Saíram `fighterRenderer.ts` (desenho dos lutadores), `hudSnapshot.ts` (placar), `actorFactory.ts` (criar e reiniciar lutador), `combatRules.ts` (números usados por mais de um arquivo) e `modes/hordeResult.ts` (tela de resultado). A entrada de inimigos virou `spawnMob`, `mobMaxHp` e `enterNextWave`.
+- [x] **`npm run prova -- <versão>`:** joga 34 partidas iguais nas duas versões (51.969 quadros, 202 desenhos) e compara lutadores, placar, resultado e desenho. **Use sempre que dividir arquivo.** Deu tudo igual contra a 2.7.0. Além dela, 1.164 desenhos de 19 estados visuais, todos iguais.
+- [x] **CSS limpo:** saíram 276 classes que nenhuma tela usava. De 10.149 para 6.868 linhas; no jogo, de 172 para 114 kB. Agora é um arquivo por tela em `src/styles/`, juntados por `index.css`. **A ordem dos `@import` importa.**
+- [x] Conferido em 196 estados de tela: o estilo calculado de cada elemento é o mesmo. Um teste novo acusa classe sem uso.
+- [x] README refeito; documentos antigos marcados como históricos.
+- [ ] `src/components/pixel-ui/GothicChrome.tsx` (525 linhas) não é usado por nenhuma tela, e `02-chrome.css` existe quase só por causa dele. Não apaguei: não estava na auditoria.
+- [ ] Próximas divisões do motor, quando houver motivo: `fixedUpdate` (400 linhas), `updateActor` (357) e `applyDamageImpact` (340).
+- [ ] **Etapa 11 (Capacitor 8 e loja) não começou:** precisa do dono instalar por cima e conferir o save, e da decisão sobre a chave de assinatura (B8).
 
 ---
 

@@ -1,5 +1,7 @@
 # Manual de Produção & Relatório Completo — ESOTERIC BATTLE
 
+> **Documento antigo, guardado como histórico.** Cita personagens e regras que já saíram do jogo. O estado atual está em [`STATUS.md`](../STATUS.md).
+
 > **Snapshot de Fim de Semana (13–14/12/2026)** · Branch ativa de produção: **`mylegend-v2`** · Engine HTML5 Canvas 32-Bit Pixel Art (`640×360` · 60 FPS fixos) + React 18 + TypeScript 5.6 + Web Audio Híbrido + Android Capacitor 6 APK (Samsung Galaxy Tab S9 FE + PC/Gamepad).
 
 ---

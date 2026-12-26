@@ -1,5 +1,7 @@
 # MYLEGEND — Arquitetura Viva, Bíblia de Expansões & Blueprint da Sprint 3
 
+> **Documento antigo, guardado como histórico.** Cita personagens e regras que já saíram do jogo. O estado atual está em [`STATUS.md`](../STATUS.md).
+
 > **Norte Absoluto (Base da Ideia Preservada):**
 > Jogo de ação/luta 2D em **32-Bit Pixel Art (640×360, 16:9 letterbox, 60 FPS travados)** com combate tátil, rápido e visceral (estilo *League of Stickman* + *BlazBlue: Cross Tag Battle*), **sem sistemas inchados de RPG/inventário**. Foco total em **sensação de impacto, áudio que estala, visual autoral em Lotes Temáticos e fluidez nativa no Galaxy Tab S9 FE**.
 

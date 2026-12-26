@@ -17,7 +17,7 @@ Só na campanha / modo história. O dono testou retratos de busto antes e depois
 
 ## O que já existe
 
-- `StoryDialogueBox` em `src/components/pixel-ui/StoryDialogueBox.tsx`, estilos `gm-talk-*` em `src/styles/pixel-arcade.css`. Fica na cena `arcade_story`, hoje sem nenhum caminho até ela. O jogador fala pela esquerda e o adversário pela direita, com a arte espelhada.
+- `StoryDialogueBox` em `src/components/pixel-ui/StoryDialogueBox.tsx`, estilos `gm-talk-*` em `src/styles/11-vs-historia.css`. Fica na cena `arcade_story`, hoje sem nenhum caminho até ela. O jogador fala pela esquerda e o adversário pela direita, com a arte espelhada.
 - Expressões guardadas em `docs/arte/expressoes/<id>_<expressao>.webp` (fora do pacote; mover para `public/ui/expressoes/` ao usar), lidas por `src/data/fighterExpressions.ts`. Cada fala pode indicar `expression`.
 - Quem não tem retrato (Caranguejo Neon, Ceifador Antigo) aparece com o sprite.
 

@@ -1,6 +1,6 @@
 # Sua parte: tudo o que o jogo espera de você
 
-**Lista única e sempre atualizada** do que só o dono pode fazer. Cada entrega que precise de você entra aqui no mesmo envio. Atualizada em `2026-12-26`, versão 2.7.0.
+**Lista única e sempre atualizada** do que só o dono pode fazer. Cada entrega que precise de você entra aqui no mesmo envio. Atualizada em `2026-12-26`, versão 2.7.1.
 
 - `[ ]` falta · `[x]` feito. Responda por áudio ou texto, com o número: "A3: ficou bom".
 - **Nada aqui para a programação do jogo principal.** Só o modo história espera as respostas da parte C.
@@ -31,6 +31,8 @@ Instale o APK novo **por cima** do antigo, sem desinstalar: é assim que o progr
 - [ ] **B5. Nomes dos estilos (2.6.0).** São meus, provisórios: CEIFA LONGA (Ceifador), CORRENTEZA (Caboclo), FÚRIA DA ONÇA (Curupira), GARRA E FEITIÇO (Cuca). Os golpes carregados: CEIFADA, JATO e TROMBA D’ÁGUA, PISADA, FEITIÇO. Quer trocar algum?
 - [ ] **B6. Regras dos biomas no 1x1.** Hoje valem só na Horda. Quer também no 1x1, talvez como opção de arena?
 - [ ] **B7. Nomes das regras (2.7.0).** São meus, provisórios: CRISTAL VIVO, ÁGUA NEGRA, JATOS DE FOGO, CRISTAL EXPLOSIVO, PISO FALSO, CERCO DE FOGO, CRISTAL INCERTO. Quer trocar algum?
+- [ ] **B8. Preparar o aplicativo para a loja (etapa 11, a última da auditoria).** A Play Store exige uma base mais nova do que a do jogo. Posso atualizar, mas é a única etapa que mexe em como o app guarda o progresso, então só fecha com você: guardar o código de CÓPIA DO PROGRESSO, instalar por cima e conferir. Faço agora ou só perto de publicar?
+- [ ] **B9. Arquivo sem uso.** Sobrou um arquivo de molduras antigas que nenhuma tela usa (`GothicChrome.tsx`). Posso apagar? Continua guardado no histórico do projeto.
 
 ## C. História do capítulo 1 (Corpo-Seco)
 

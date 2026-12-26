@@ -1,0 +1,412 @@
+/* ==========================================================================
+   SISTEMA ESCULPIDO GOTHIC-FUTURISTIC (`GothicChrome.tsx`)
+   ========================================================================== */
+
+/* 1. Painel Esculpido com 4 Fechos de Filigrana + Ametista (MAIN WINDOWS) */
+.goth-sculpted-panel {
+  position: relative;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(157, 78, 221, 0.17) 0%, transparent 58%),
+    linear-gradient(180deg, rgba(28, 23, 46, 0.96) 0%, rgba(18, 14, 31, 0.97) 58%, rgba(13, 10, 24, 0.98) 100%);
+  border: 3px solid var(--goth-iron-mid);
+  outline: 2px solid var(--goth-outline);
+  box-shadow:
+    inset 0 0 0 2px var(--goth-gold-mid),
+    inset 0 0 0 4px #120d22,
+    inset 0 0 0 5px rgba(173, 98, 255, 0.24),
+    inset 0 18px 28px rgba(145, 70, 235, 0.1),
+    0 6px 0 #070410,
+    0 12px 24px rgba(0, 0, 0, 0.65);
+  min-width: 0;
+  min-height: 0;
+}
+
+.goth-panel-inner {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.goth-clasp {
+  position: absolute;
+  z-index: 7;
+  pointer-events: none;
+  width: clamp(20px, 4.6cqh, 34px);
+  height: clamp(20px, 4.6cqh, 34px);
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.85));
+}
+
+.goth-clasp.is-tl { top: -5px; left: -5px; }
+.goth-clasp.is-tr { top: -5px; right: -5px; }
+.goth-clasp.is-bl { bottom: -5px; left: -5px; }
+.goth-clasp.is-br { bottom: -5px; right: -5px; }
+
+.goth-mid-gem {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 0 5px rgba(190, 92, 255, 0.85));
+}
+
+.goth-mid-gem.is-top { top: -9px; }
+.goth-mid-gem.is-bottom { bottom: -9px; }
+
+/* 2. Banner Esculpido com Cristais Ametista Erompendo dos Flancos (Row 1 #3) */
+.goth-banner-crest {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  filter: drop-shadow(0 4px 0 #080412) drop-shadow(0 0 14px rgba(168, 72, 255, 0.48));
+}
+
+.goth-banner-wing {
+  position: relative;
+  z-index: 3;
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 6px rgba(198, 112, 255, 0.7));
+}
+
+.goth-banner-crest.is-hero .goth-banner-wing {
+  width: clamp(44px, 6.2cqw, 78px);
+  height: clamp(48px, 11.2cqh, 84px);
+}
+
+.goth-banner-crest.is-hero .goth-banner-wing.is-left { margin-right: -12px; }
+.goth-banner-crest.is-hero .goth-banner-wing.is-right { margin-left: -12px; }
+
+.goth-banner-crest.is-header .goth-banner-wing {
+  width: clamp(30px, 4.1cqw, 52px);
+  height: clamp(32px, 7.2cqh, 54px);
+}
+
+.goth-banner-crest.is-header .goth-banner-wing.is-left { margin-right: -9px; }
+.goth-banner-crest.is-header .goth-banner-wing.is-right { margin-left: -9px; }
+
+.goth-banner-core {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background:
+    radial-gradient(ellipse at 50% 25%, rgba(162, 74, 240, 0.34) 0%, rgba(28, 21, 48, 0.96) 72%),
+    linear-gradient(180deg, #322750 0%, #1c1532 55%, #120d22 100%);
+  border: 3px solid var(--goth-gold-bright);
+  box-shadow:
+    0 0 0 2px var(--goth-outline),
+    inset 0 0 0 2px var(--goth-gold-shadow),
+    inset 0 0 0 4px rgba(194, 108, 255, 0.7),
+    inset 0 0 18px rgba(168, 72, 255, 0.35);
+}
+
+.goth-banner-crest.is-hero .goth-banner-core {
+  padding: clamp(10px, 2.2cqh, 18px) clamp(26px, 3.8cqw, 48px);
+  gap: clamp(4px, 0.8cqh, 7px);
+}
+
+.goth-banner-crest.is-header .goth-banner-core {
+  padding: clamp(6px, 1.2cqh, 11px) clamp(18px, 2.6cqw, 34px);
+  gap: clamp(2px, 0.45cqh, 4px);
+}
+
+.goth-banner-crown {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  pointer-events: none;
+  filter: drop-shadow(0 0 6px rgba(212, 130, 255, 0.85));
+}
+
+.goth-banner-crest.is-hero .goth-banner-crown {
+  top: clamp(-17px, -2.6cqh, -11px);
+  width: clamp(66px, 9.2cqw, 110px);
+  height: clamp(18px, 3.6cqh, 28px);
+}
+
+.goth-banner-crest.is-header .goth-banner-crown {
+  top: clamp(-13px, -2cqh, -9px);
+  width: clamp(50px, 6.8cqw, 82px);
+  height: clamp(14px, 2.7cqh, 21px);
+}
+
+.goth-banner-bottom-gem {
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  transform: translateX(-50%);
+  z-index: 5;
+  pointer-events: none;
+  filter: drop-shadow(0 0 5px rgba(206, 120, 255, 0.9));
+}
+
+.goth-banner-title {
+  color: var(--goth-gold-hi);
+  letter-spacing: 0.08em;
+  text-shadow:
+    0 2px 0 #4d2908,
+    0 4px 0 #090512,
+    0 0 12px rgba(243, 206, 132, 0.42);
+  white-space: nowrap;
+}
+
+.goth-banner-crest.is-hero .goth-banner-title {
+  font-size: clamp(20px, 3.5cqw, 44px);
+}
+
+.goth-banner-crest.is-header .goth-banner-title {
+  font-size: clamp(11px, 1.55cqw, 19px);
+}
+
+.goth-banner-sub {
+  color: var(--goth-amethyst-glow);
+  letter-spacing: 0.1em;
+  text-shadow: 0 2px 0 #090512;
+  white-space: nowrap;
+}
+
+.goth-banner-crest.is-hero .goth-banner-sub {
+  font-size: clamp(8px, 1cqw, 12.5px);
+}
+
+.goth-banner-crest.is-header .goth-banner-sub {
+  font-size: clamp(7.5px, 0.84cqw, 11px);
+}
+
+/* 3. Botão Hexagonal Chanfrado Esculpido (Row 2 direita — ACTION BUTTONS) */
+.goth-hex-btn {
+  --hex-cut: 13px;
+  --hex-border: linear-gradient(180deg, #ffeaa8 0%, #cf9842 48%, #7a4f17 100%);
+  --hex-fill: linear-gradient(180deg, #3c3657 0%, #241e39 54%, #161226 100%);
+  --hex-fill-hover: linear-gradient(180deg, #4f4673 0%, #31294f 54%, #1e1834 100%);
+  --hex-stud: #f3ce84;
+  --hex-glow: rgba(0, 0, 0, 0.65);
+
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--goth-text-gold);
+  font-family: 'Press Start 2P', monospace;
+  letter-spacing: 0.05em;
+  text-shadow: 0 2px 0 #0a0614;
+  cursor: pointer;
+  filter: drop-shadow(0 3px 0 #080510) drop-shadow(0 0 8px var(--hex-glow));
+  transition-property: transform, filter, color;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+
+/* Camada externa hexagonal em Ouro / Ferro */
+.goth-hex-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: var(--hex-border);
+  clip-path: polygon(
+    var(--hex-cut) 0%,
+    calc(100% - var(--hex-cut)) 0%,
+    100% 50%,
+    calc(100% - var(--hex-cut)) 100%,
+    var(--hex-cut) 100%,
+    0% 50%
+  );
+}
+
+/* Núcleo hexagonal facetado com reflexo especular superior */
+.goth-hex-body {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  margin: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(6px, 0.7cqw, 10px);
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.34) 0%,
+      rgba(255, 255, 255, 0.08) 44%,
+      transparent 48%,
+      rgba(0, 0, 0, 0.32) 100%
+    ),
+    var(--hex-fill);
+  clip-path: polygon(
+    calc(var(--hex-cut) - 2px) 0%,
+    calc(100% - var(--hex-cut) + 2px) 0%,
+    100% 50%,
+    calc(100% - var(--hex-cut) + 2px) 100%,
+    calc(var(--hex-cut) - 2px) 100%,
+    0% 50%
+  );
+  transition-property: background-color, filter;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+
+/* Gemas / Cravos metálicos nas pontas esquerda e direita do hexágono */
+.goth-hex-cap {
+  position: absolute;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  z-index: 4;
+  pointer-events: none;
+  background: var(--hex-stud);
+  border: 1px solid #0b0614;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.goth-hex-cap.is-left { left: 4px; }
+.goth-hex-cap.is-right { right: 4px; }
+
+.goth-hex-btn:hover .goth-hex-body {
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.4) 0%,
+      rgba(255, 255, 255, 0.1) 44%,
+      transparent 48%,
+      rgba(0, 0, 0, 0.25) 100%
+    ),
+    var(--hex-fill-hover);
+}
+
+.goth-hex-btn:hover {
+  filter: drop-shadow(0 3px 0 #080510) drop-shadow(0 0 13px var(--hex-glow)) brightness(1.08);
+  color: #ffffff;
+}
+
+.goth-hex-btn:not(:disabled):active {
+  transform: scale(0.96);
+  filter: drop-shadow(0 1px 0 #080510);
+}
+
+/* Tamanhos proporcionais (Tab S9 FE -> robusto e super legível!) */
+.goth-hex-btn.is-lg {
+  --hex-cut: 16px;
+  min-height: clamp(38px, 8.8cqh, 58px);
+  font-size: clamp(10px, 1.3cqw, 16px);
+}
+
+.goth-hex-btn.is-lg .goth-hex-body {
+  padding: clamp(6px, 1.3cqh, 12px) clamp(22px, 2.8cqw, 36px);
+}
+
+.goth-hex-btn.is-md {
+  --hex-cut: 13px;
+  min-height: clamp(34px, 7.6cqh, 50px);
+  font-size: clamp(9px, 1.15cqw, 14px);
+}
+
+.goth-hex-btn.is-md .goth-hex-body {
+  padding: clamp(5px, 1cqh, 9px) clamp(18px, 2.2cqw, 28px);
+}
+
+.goth-hex-btn.is-sm {
+  --hex-cut: 10px;
+  min-height: clamp(28px, 6.2cqh, 42px);
+  font-size: clamp(8px, 0.94cqw, 12px);
+}
+
+.goth-hex-btn.is-sm .goth-hex-body {
+  padding: clamp(4px, 0.8cqh, 7px) clamp(13px, 1.45cqw, 20px);
+}
+
+/* Variantes cromáticas (Ametista, Ouro Heroico, Obsidiana, Ciano) */
+.goth-hex-btn.is-amethyst {
+  --hex-border: linear-gradient(180deg, #f9dc90 0%, #cf9842 46%, #87551c 100%);
+  --hex-fill: linear-gradient(180deg, #b85cff 0%, #7d24d4 52%, #4c1387 100%);
+  --hex-fill-hover: linear-gradient(180deg, #cc7aff 0%, #9336eb 52%, #5e1ca3 100%);
+  --hex-stud: #f3c8ff;
+  --hex-glow: rgba(181, 76, 255, 0.65);
+  color: #ffffff;
+}
+
+.goth-hex-btn.is-gold {
+  --hex-border: linear-gradient(180deg, #fff8d9 0%, #f0bf5a 46%, #945d16 100%);
+  --hex-fill: linear-gradient(180deg, #f3bd54 0%, #c68122 52%, #864e0e 100%);
+  --hex-fill-hover: linear-gradient(180deg, #ffcf6e 0%, #db942f 52%, #9d5e14 100%);
+  --hex-stud: #fff6cf;
+  --hex-glow: rgba(245, 192, 86, 0.65);
+  color: #ffffff;
+}
+
+.goth-hex-btn.is-obsidian {
+  --hex-border: linear-gradient(180deg, #f0cf83 0%, #a87b39 50%, #5c3f18 100%);
+  --hex-fill: linear-gradient(180deg, #3c3657 0%, #241f38 54%, #161226 100%);
+  --hex-fill-hover: linear-gradient(180deg, #524878 0%, #322a50 54%, #201a38 100%);
+  --hex-stud: #d9a34e;
+  --hex-glow: rgba(98, 70, 160, 0.45);
+  color: var(--goth-text-gold);
+}
+
+.goth-hex-btn.is-cyan {
+  --hex-border: linear-gradient(180deg, #d8fbff 0%, #44c8f5 50%, #146a94 100%);
+  --hex-fill: linear-gradient(180deg, #2bd8ff 0%, #0d82b5 54%, #074c70 100%);
+  --hex-fill-hover: linear-gradient(180deg, #57e4ff 0%, #199cd4 54%, #0c628f 100%);
+  --hex-stud: #b8fbff;
+  --hex-glow: rgba(30, 200, 255, 0.62);
+  color: #ffffff;
+}
+
+/* 4. Divisor Filigrana Ouro + Gema Ametista */
+.goth-divider {
+  display: flex;
+  align-items: center;
+  gap: clamp(6px, 0.8cqw, 12px);
+  width: 100%;
+  flex-shrink: 0;
+}
+
+.goth-divider-line {
+  flex: 1;
+  height: 3px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--goth-gold-dark) 18%,
+    var(--goth-gold-bright) 50%,
+    var(--goth-gold-dark) 82%,
+    transparent 100%
+  );
+  box-shadow: 0 1px 0 #090612;
+}
+
+/* 5. Pedestal Cyber-Gótico */
+.goth-pedestal-svg {
+  width: 100%;
+  max-width: clamp(148px, 21cqw, 248px);
+  height: auto;
+  display: block;
+  margin-top: clamp(-14px, -2cqh, -8px);
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.85));
+  transition-property: filter, transform;
+  transition-duration: 180ms;
+  transition-timing-function: ease-out;
+}
+
+.goth-pedestal-svg.is-active {
+  filter:
+    drop-shadow(0 6px 10px rgba(0, 0, 0, 0.85))
+    drop-shadow(0 0 14px rgba(181, 76, 255, 0.52));
+}
