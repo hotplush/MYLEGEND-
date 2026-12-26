@@ -1,6 +1,6 @@
 # Sua parte: tudo o que o jogo espera de você
 
-**Lista única e sempre atualizada** do que só o dono pode fazer. Cada entrega que precise de você entra aqui no mesmo envio. Atualizada em `2026-12-26`, versão 2.6.0.
+**Lista única e sempre atualizada** do que só o dono pode fazer. Cada entrega que precise de você entra aqui no mesmo envio. Atualizada em `2026-12-26`, versão 2.6.1.
 
 - `[ ]` falta · `[x]` feito. Responda por áudio ou texto, com o número: "A3: ficou bom".
 - **Nada aqui para a programação do jogo principal.** Só o modo história espera as respostas da parte C.

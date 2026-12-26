@@ -40,6 +40,7 @@ import { PixelVfxSystem, type VfxHitPayload } from './vfxSystem';
 import { inputManager } from './inputManager';
 import { PerfMeter, type PerfLive, type PerfSummary } from './perfMeter';
 import { fightLabel, recordFailure, saveFight, watchFight } from '../platform/diagnostics';
+import { newDice, newSeed, type Dice } from './dice';
 import { saveManager } from './saveManager';
 import { BOSS_RUSH_STAGES, StageManager, biomeToStage } from '../modes/stageManager';
 import { blessingPower, drawBlessings, getBlessing, type BlessingRanks, type BlessingSpec } from '../data/blessings';
@@ -242,6 +243,8 @@ export interface PixelCombatConfig {
   onCombatMilestone?: (event: CombatMilestoneEvent) => void;
   /** Horda Infinita (só no modo Horda) */
   endless?: boolean;
+  /** Repete os sorteios de uma luta. Sem ela, cada luta sorteia a sua (`engine.seed`) */
+  seed?: number;
 }
 
 function computeComboRank(combo: number): ComboRank {
@@ -303,6 +306,9 @@ export class PixelCombatEngine {
   private config: PixelCombatConfig;
 
   private arena = new PixelArenaRenderer();
+  /** Semente dos sorteios desta luta: com ela e os mesmos comandos, a luta se repete */
+  public readonly seed: number;
+  private readonly dice: Dice;
   private vfx = new PixelVfxSystem();
   private stageManager: StageManager;
   private hordeDirector = new HordeDirector();
@@ -461,11 +467,14 @@ export class PixelCombatEngine {
     this.vignetteCanvas = this.buildVignetteCanvas();
 
     this.config = config;
+    this.seed = config.seed ?? newSeed();
+    this.dice = newDice(this.seed);
+    this.vfx.random = this.dice.combat;
     this.biomeIndex = saveManager.getSave().campaign.selected;
     this.stageManager =
       config.mode === 'boss_rush'
         ? new StageManager(BOSS_RUSH_STAGES, true)
-        : new StageManager([biomeToStage(HORDE_BIOMES[this.biomeIndex])], false, this.team(), this.isEndless());
+        : new StageManager([biomeToStage(HORDE_BIOMES[this.biomeIndex])], false, this.team(), this.isEndless(), this.dice.horde);
 
     this.p1 = this.createActor(
       'p1',
@@ -745,7 +754,7 @@ export class PixelCombatEngine {
 
   public spawnTrainingCrystal(): void {
     const x = Math.round(Math.max(-280, Math.min(280, this.p1.x + this.p1.facing * 95)));
-    this.vfx.spawnCrystal(x, Math.random() > 0.5 ? 'cooldown_reset' : 'heal');
+    this.vfx.spawnCrystal(x, this.dice.combat() > 0.5 ? 'cooldown_reset' : 'heal');
     soundEngine.playUiClick();
   }
 
@@ -1652,8 +1661,8 @@ export class PixelCombatEngine {
         this.eruptionTimer = hazardCfg.eruptionInterval;
         const living = this.livingHeroes();
         if (this.isHumanDuel()) living.push(...this.enemies.filter((a) => a.state !== 'death'));
-        const aim = living.length > 1 ? living[Math.floor(Math.random() * living.length)] : this.p1;
-        const targetX = aim.x + (Math.random() - 0.5) * 140;
+        const aim = living.length > 1 ? living[Math.floor(this.dice.combat() * living.length)] : this.p1;
+        const targetX = aim.x + (this.dice.combat() - 0.5) * 140;
         this.vfx.spawnEruption(
           Math.max(-ARENA_HALF_WIDTH + 60, Math.min(ARENA_HALF_WIDTH - 60, targetX))
         );
@@ -1821,7 +1830,7 @@ export class PixelCombatEngine {
     this.cameraX += (clampedCam - this.cameraX) * Math.min(1, dt * 7.5);
 
     let targetZoom = 1.0;
-    if (this.squad.length === 0 && (this.superFlashFrames > 0 || this.slowMoTimer > 0)) {
+    if (this.squad.length === 0 && (this.flashShown > 0 || this.slowMoTimer > 0)) {
       targetZoom = 1.15;
     } else if (this.squad.length === 0 && [this.p1, ...(this.isHumanDuel() ? this.enemies : [])].some((a) => a.state === 'heavy' || a.state === 'special3')) {
       targetZoom = 1.09;
@@ -1932,6 +1941,7 @@ export class PixelCombatEngine {
       target,
       dt,
       thinkScale,
+      random: this.dice.ai,
       incomingThreat,
       isHordeMode: this.config.mode === 'horde',
       onStartDash: (a, dir) => this.startDash(a, dir),
@@ -2751,11 +2761,16 @@ export class PixelCombatEngine {
     this.superFlash(actor, '#FFE047', `OVERDRIVE · ${this.moveOf(actor, idx).name}`, pause);
   }
 
+  /** Quadros de clarão a desenhar: nenhum no Modo Leve. */
+  private get flashShown(): number {
+    return this.lowFxMode ? 0 : this.superFlashFrames;
+  }
+
   /** Clarão e pausa do golpe grande. Parceiro da CPU solta o dele sem parar a tela de quem joga. */
   private superFlash(actor: FighterActor, color: string, label: string, pause = true): void {
     if (actor.team === 'p1' && this.squadOf(actor)?.cpu) return;
     this.zoomPunch = Math.max(this.zoomPunch, 0.042);
-    if (this.lowFxMode) return;
+    // A pausa é o peso do golpe e vale também no Modo Leve; só o clarão não aparece (`flashShown`)
     if (pause) {
       this.hitstopFrames = Math.max(this.hitstopFrames, 7);
       soundEngine.playSuperFlash();
@@ -2978,8 +2993,8 @@ export class PixelCombatEngine {
           // Vários inimigos na tela (Modo Horda): erupções aleatórias espalhadas entre inimigos vivos!
           const count = Math.max(2, mod.countMulti);
           for (let k = 0; k < count; k++) {
-            const pick = liveTargets[Math.floor(Math.random() * liveTargets.length)];
-            const jitter = (Math.random() - 0.5) * 56;
+            const pick = liveTargets[Math.floor(this.dice.combat() * liveTargets.length)];
+            const jitter = (this.dice.combat() - 0.5) * 56;
             const ex = Math.max(
               -ARENA_HALF_WIDTH + 34,
               Math.min(ARENA_HALF_WIDTH - 34, Math.round(pick.x + jitter))
@@ -4094,7 +4109,7 @@ export class PixelCombatEngine {
       if (blast > 0) {
         this.blessingBurst(this.p1, target.x, 78, blast * this.p1DamageBonus, getBlessing('last_blast').accent);
       }
-      const roll = Math.random();
+      const roll = this.dice.combat();
       if (target.isBoss) {
         this.vfx.spawnLootDrop(target.x - 16, 'health_heart');
         this.vfx.spawnLootDrop(target.x, 'star');
@@ -4270,7 +4285,7 @@ export class PixelCombatEngine {
         this.setupStageHazards(nextTheme);
       }
       if (prog.openedUpgradeBeat) {
-        this.offers = drawBlessings(this.blessings);
+        this.offers = drawBlessings(this.blessings, this.dice.horde);
         if (this.offers.length === 0) this.leaveUpgrade(); // já tem todas no máximo
       }
       if (this.config.mode === 'horde' && !this.isEndless()) {
@@ -4751,12 +4766,12 @@ export class PixelCombatEngine {
     this.vfx.renderPlatforms(ctx, camInt, hazardCfg.platforms, platAccent, theme);
     this.vfx.renderDecals(ctx, camInt);
 
-    if (this.superFlashFrames > 0) {
+    if (this.flashShown > 0) {
       ctx.fillStyle = 'rgba(7, 3, 18, 0.56)';
       ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
       const focusX = Math.round(this.superFlashX - camInt + LOGICAL_WIDTH * 0.5);
       const focusY = Math.round(GROUND_Y - 38);
-      const ringR = Math.round(18 + (20 - this.superFlashFrames) * 5);
+      const ringR = Math.round(18 + (20 - this.flashShown) * 5);
       ctx.strokeStyle = this.superFlashColor;
       ctx.lineWidth = 2;
       ctx.strokeRect(focusX - ringR, focusY - ringR, ringR * 2, ringR * 2);
@@ -4886,23 +4901,23 @@ export class PixelCombatEngine {
 
     this.arena.renderForegroundParallax(ctx, camInt, renderDt, camYInt, this.lowFxMode);
 
-    if (this.superFlashFrames > 0 || this.bossIntroTimer > 0) {
+    if (this.flashShown > 0 || this.bossIntroTimer > 0) {
       const barH =
-        this.superFlashFrames > 0 ? 22 : Math.round(Math.min(18, this.bossIntroTimer * 28));
+        this.flashShown > 0 ? 22 : Math.round(Math.min(18, this.bossIntroTimer * 28));
       ctx.fillStyle = '#07040F';
       ctx.fillRect(0, 0, LOGICAL_WIDTH, barH);
       ctx.fillRect(0, LOGICAL_HEIGHT - barH, LOGICAL_WIDTH, barH);
-      ctx.fillStyle = this.superFlashFrames > 0 ? this.superFlashColor : '#FF3864';
+      ctx.fillStyle = this.flashShown > 0 ? this.superFlashColor : '#FF3864';
       ctx.fillRect(0, barH, LOGICAL_WIDTH, 2);
       ctx.fillRect(0, LOGICAL_HEIGHT - barH - 2, LOGICAL_WIDTH, 2);
 
-      const label = this.superFlashFrames > 0 ? this.superFlashLabel : this.bossIntroTitle;
+      const label = this.flashShown > 0 ? this.superFlashLabel : this.bossIntroTitle;
       if (label) {
         ctx.font = 'bold 10px "Cinzel", Georgia, serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = '#000000';
         ctx.fillText(label, LOGICAL_WIDTH * 0.5 + 1, 15);
-        ctx.fillStyle = this.superFlashFrames > 0 ? '#FFF2B2' : '#FF70C2';
+        ctx.fillStyle = this.flashShown > 0 ? '#FFF2B2' : '#FF70C2';
         ctx.fillText(label, LOGICAL_WIDTH * 0.5, 14);
         ctx.textAlign = 'start';
       }
@@ -4930,7 +4945,7 @@ export class PixelCombatEngine {
     ctx.restore();
 
     // Pulso de vinheta escura + leve aberração cromática nos frames iniciais de Ultimates (U) e K.O. slow-mo
-    if (!this.lowFxMode && (this.superFlashFrames > 10 || this.koFlashFrames > 0 || this.slowMoTimer > 0.2)) {
+    if (!this.lowFxMode && (this.flashShown > 10 || this.koFlashFrames > 0 || this.slowMoTimer > 0.2)) {
       this.renderCinemaJuicePass(ctx);
     }
   }

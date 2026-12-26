@@ -12,7 +12,7 @@
 - **Status das Builds CI (GitHub Actions):**
   - `Build HTML5 Compact (Y8 / Portals)` (`.github/workflows/build-html5-y8.yml`) → **VERDE** · Pacote `grimm-mara-html5-y8.zip`: **18.76 MB**
   - `Android APK Builder (Capacitor)` (`.github/workflows/android-apk.yml`) → **VERDE** · APK: **28 MB** (antes 52)
-  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 180 testes
+  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 184 testes
 
 ---
 
@@ -369,6 +369,17 @@ Antes, o ataque comum e o carregado das 4 lendas eram o mesmo golpe com outra ro
 São 64 lutas (1x1) ou 28 partidas (Horda) por casa: diferença de até uns 15 pontos pode ser acaso. A Horda Normal ficou um pouco mais fácil no conjunto (79% → 91%).
 
 - [ ] **Não testado no tablet:** o peso e o ritmo de cada lenda (A10 em `docs/PARTE_DO_DONO.md`).
+
+---
+
+## 3.13 Sorteio com semente, versão 2.6.1 (`2026-12-26`, Claude)
+
+Achado N10 da auditoria: o desenho gastava números do mesmo sorteio da luta, então desenhar mais ou menos quadros mudava o resultado. Nada muda na tela.
+
+- [x] **Três sorteios só da luta** (`src/engine/dice.ts`): `horde` (ondas e cartas), `combat` (erupções, itens, alvos) e `ai` (CPU). Faísca, tremor, cenário, som e menus continuam no `Math.random`. **Regra:** sorteio que muda o resultado usa `this.dice`; o que é só visual, não.
+- [x] **`config.seed`**: com a mesma semente e os mesmos comandos, a luta se repete. Sem ela, cada luta sorteia a sua (`engine.seed`). É a base para repetição, desafio diário e jogo online, que **não** existem ainda.
+- [x] **Achado pelo teste novo: o Modo Leve mudava a luta.** O Ultimate saía sem os 7 quadros de pausa de impacto. Agora a pausa e o som valem nos dois modos; só o clarão some no Leve.
+- [x] Testes: suíte `sorteio` (4; todos falham na 2.6.0) em 1x1, dupla 2x2, Horda em 2, Horda Infinita e Boss Rush.
 
 ---
 

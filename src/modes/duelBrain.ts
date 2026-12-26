@@ -1,5 +1,6 @@
 import type { CharacterId, DifficultyLevel, FighterActor, SpecialMoveSpec } from '../types/game';
 import { CHARACTERS_DB } from '../data/charactersDb';
+import type { Random } from '../engine/dice';
 
 /**
  * ============================================================================
@@ -84,6 +85,7 @@ export interface DuelContext {
   actor: FighterActor;
   target: FighterActor;
   dt: number;
+  random: Random;
   arenaHalf: number;
   /** Mais rápido nas fases finais de um chefe */
   tempo: number;
@@ -203,10 +205,10 @@ function observe(brain: Brain, actor: FighterActor, target: FighterActor, delay:
   return brain.seen.length > delay ? brain.seen[0] : null;
 }
 
-function pickWeighted<T>(options: Array<[T, number]>): T {
+function pickWeighted<T>(random: Random, options: Array<[T, number]>): T {
   let total = 0;
   for (const [, w] of options) total += Math.max(0, w);
-  let roll = Math.random() * total;
+  let roll = random() * total;
   for (const [value, w] of options) {
     roll -= Math.max(0, w);
     if (roll <= 0) return value;
@@ -215,9 +217,9 @@ function pickWeighted<T>(options: Array<[T, number]>): T {
 }
 
 /** Adivinha o que o jogador faz agora, de perto, pelo costume dele. */
-function guess(brain: Brain): Habit {
+function guess(random: Random, brain: Brain): Habit {
   const { habits } = brain;
-  return pickWeighted<Habit>([
+  return pickWeighted<Habit>(random, [
     ['attack', habits.attack],
     ['throw', habits.throw],
     ['block', habits.block],
@@ -227,9 +229,9 @@ function guess(brain: Brain): Habit {
 }
 
 /** Melhor especial pronto para esta distância; `spend` libera o mais forte. */
-function readySpecial(actor: FighterActor, dist: number, spend: boolean): 0 | 1 | 2 | null {
+function readySpecial(random: Random, actor: FighterActor, dist: number, spend: boolean): 0 | 1 | 2 | null {
   const { specials } = CHARACTERS_DB[actor.characterId];
-  const order = (spend ? [2, 1, 0] : Math.random() < 0.5 ? [0, 1] : [1, 0]) as Array<0 | 1 | 2>;
+  const order = (spend ? [2, 1, 0] : random() < 0.5 ? [0, 1] : [1, 0]) as Array<0 | 1 | 2>;
   for (const idx of order) {
     if (actor.specialCooldowns[idx] > 0) continue;
     const [min, max] = specialRange(actor.characterId, specials[idx]);
@@ -239,7 +241,7 @@ function readySpecial(actor: FighterActor, dist: number, spend: boolean): 0 | 1 
 }
 
 export function runDuelBrain(ctx: DuelContext): void {
-  const { actor, target, dt, skill } = ctx;
+  const { actor, target, dt, skill, random } = ctx;
   let brain = brains.get(actor);
   if (!brain) brains.set(actor, (brain = newBrain()));
 
@@ -282,15 +284,15 @@ export function runDuelBrain(ctx: DuelContext): void {
       ctx.attack();
       return;
     }
-    if (hit && brain.chain === 0 && Math.random() < skill.cancel) {
+    if (hit && brain.chain === 0 && random() < skill.cancel) {
       brain.chain = -1;
-      const sp = readySpecial(actor, dist + 24, actor.hp < actor.maxHp * 0.5 || target.hp < target.maxHp * 0.3);
+      const sp = readySpecial(random, actor, dist + 24, actor.hp < actor.maxHp * 0.5 || target.hp < target.maxHp * 0.3);
       if (sp !== null && ctx.special(sp)) return;
     }
     if (guarded && brain.chain > 0) {
       // Bateu na defesa: para de insistir. O agarrão resolve, se estiver perto
       brain.chain = -1;
-      brain.plan = dist <= 50 && Math.random() < 0.35 + skill.read * 0.5 ? 'throw' : 'retreat';
+      brain.plan = dist <= 50 && random() < 0.35 + skill.read * 0.5 ? 'throw' : 'retreat';
       brain.planTimer = 0.35;
     }
     return;
@@ -304,7 +306,7 @@ export function runDuelBrain(ctx: DuelContext): void {
       // Defendeu um golpe: agora a vez é dele, se tiver reflexo para isso
       brain.gaugeAtGuard = -1;
       brain.guardTimer = 0;
-      if (Math.random() < skill.punish + 0.15) {
+      if (random() < skill.punish + 0.15) {
         actor.superArmorFrames = Math.max(actor.superArmorFrames, skill.counterArmor);
         brain.plan = 'punish';
         brain.planTimer = 0.4;
@@ -322,7 +324,7 @@ export function runDuelBrain(ctx: DuelContext): void {
     actor.isBlocking = false;
     ctx.setState('idle');
     // Depois de defender, castiga quem ficou exposto
-    if (view.open && dist < reach + 46 && Math.random() < skill.punish) {
+    if (view.open && dist < reach + 46 && random() < skill.punish) {
       brain.plan = 'punish';
       brain.planTimer = 0.4;
     }
@@ -368,10 +370,10 @@ export function runDuelBrain(ctx: DuelContext): void {
   // Acabou de apanhar: sabe que vem mais, então defende, sai ou devolve
   if (brain.wasHit) {
     brain.wasHit = false;
-    if (dist < foeReach + 30 && Math.random() < skill.react + 0.15) {
-      const roll = Math.random();
-      const sp = readySpecial(actor, dist, true);
-      if (roll < 0.5) startGuard(0.24, Math.random() < skill.parry);
+    if (dist < foeReach + 30 && random() < skill.react + 0.15) {
+      const roll = random();
+      const sp = readySpecial(random, actor, dist, true);
+      if (roll < 0.5) startGuard(0.24, random() < skill.parry);
       else if (roll < 0.72 && actor.dashCooldown <= 0) ctx.dash((cornered ? dir : -dir) as 1 | -1);
       else if (sp !== null && ctx.special(sp)) return;
       else if (dist <= reach && actor.attackCooldown <= 0) swing(3);
@@ -385,8 +387,8 @@ export function runDuelBrain(ctx: DuelContext): void {
     const eta = Math.abs(actor.x - shot.x) / Math.max(60, Math.abs(shot.vx));
     if (eta > 0.34) continue;
     brain.handledShots.add(shot);
-    if (Math.random() > skill.react + 0.12) continue;
-    const roll = Math.random();
+    if (random() > skill.react + 0.12) continue;
+    const roll = random();
     if (roll < 0.4 && eta > 0.16) {
       brain.plan = dist < 210 ? 'jumpIn' : 'neutral';
       ctx.jump(dir);
@@ -394,7 +396,7 @@ export function runDuelBrain(ctx: DuelContext): void {
       ctx.dash(dir);
       brain.plan = 'enter';
       brain.planTimer = 0.5;
-    } else startGuard(0.34, Math.random() < skill.parry);
+    } else startGuard(0.34, random() < skill.parry);
     return;
   }
 
@@ -404,7 +406,7 @@ export function runDuelBrain(ctx: DuelContext): void {
     if (view.y < -24 && view.vy > -120 && dist < 100) {
       // Antiaéreo: acerta quem cai em cima; se não der, defende
       brain.handledId = view.actionId;
-      if (Math.random() < skill.react) {
+      if (random() < skill.react) {
         if (Math.abs(target.y - actor.y) <= 56 && dist <= reach && actor.attackCooldown <= 0) swing(2);
         else startGuard(0.3);
         return;
@@ -412,24 +414,24 @@ export function runDuelBrain(ctx: DuelContext): void {
     } else if (view.charging && dist < foeReach + 80) {
       // Golpe carregado quebra defesa: sai de perto ou interrompe
       brain.handledId = view.actionId;
-      if (Math.random() < skill.react) {
+      if (random() < skill.react) {
         if (dist <= reach && actor.attackCooldown <= 0) swing(3);
         else if (actor.dashCooldown <= 0) ctx.dash((cornered ? dir : -dir) as 1 | -1);
         return;
       }
     } else if (view.state.startsWith('special') && dist < 210) {
       brain.handledId = view.actionId;
-      if (Math.random() < skill.react) {
-        if (actor.dashCooldown <= 0 && Math.random() < 0.5) ctx.dash(dist < 120 ? dir : ((cornered ? dir : -dir) as 1 | -1));
-        else startGuard(0.5, Math.random() < skill.parry);
+      if (random() < skill.react) {
+        if (actor.dashCooldown <= 0 && random() < 0.5) ctx.dash(dist < 120 ? dir : ((cornered ? dir : -dir) as 1 | -1));
+        else startGuard(0.5, random() < skill.parry);
         return;
       }
     } else if (view.state === 'attack' && inReach && (target.x - actor.x) * target.facing <= 0) {
       // Vê o primeiro golpe e defende o resto da sequência; quem repete é mais lido
       brain.handledId = view.actionId;
       const spam = Math.min(0.3, brain.habits.attack * 0.025);
-      if (Math.random() < skill.react + spam && actor.guardGauge > actor.guardMax * 0.25) {
-        startGuard(0.24, Math.random() < skill.parry);
+      if (random() < skill.react + spam && actor.guardGauge > actor.guardMax * 0.25) {
+        startGuard(0.24, random() < skill.parry);
         return;
       }
     }
@@ -438,7 +440,7 @@ export function runDuelBrain(ctx: DuelContext): void {
   // ---------- Castigo: o jogador errou ou ficou aberto ----------
   if (view.open && target.invulnFrames <= 0 && brain.punishedId !== view.actionId && dist < reach + 120) {
     brain.punishedId = view.actionId;
-    if (Math.random() < skill.punish) {
+    if (random() < skill.punish) {
       brain.plan = 'punish';
       brain.planTimer = 0.42;
     }
@@ -454,8 +456,8 @@ export function runDuelBrain(ctx: DuelContext): void {
       if (dist <= reach * 0.92) {
         if (actor.attackCooldown > 0) break;
         const longOpen = target.guardCrushFrames > 16 || target.hitstunFrames > 22;
-        if (brain.plan === 'punish' && longOpen && Math.random() < 0.6) ctx.heavy(true);
-        else swing(brain.plan === 'punish' || Math.random() < 0.6 ? 3 : 2);
+        if (brain.plan === 'punish' && longOpen && random() < 0.6) ctx.heavy(true);
+        else swing(brain.plan === 'punish' || random() < 0.6 ? 3 : 2);
         brain.plan = 'neutral';
         brain.planTimer = ctx.skill.think * 0.5;
         return;
@@ -516,9 +518,9 @@ export function runDuelBrain(ctx: DuelContext): void {
       brain.strafeTimer -= dt;
       const ideal = zoner ? 175 : foeReach + 40;
       if (brain.strafeTimer <= 0) {
-        brain.strafeTimer = 0.18 + Math.random() * 0.34;
+        brain.strafeTimer = 0.18 + random() * 0.34;
         const drift = dist > ideal + 26 ? 0.85 : dist < ideal - 14 ? 0.2 : 0.5;
-        brain.strafeDir = Math.random() < (cornered ? 1 : drift) ? 1 : -1;
+        brain.strafeDir = random() < (cornered ? 1 : drift) ? 1 : -1;
       }
       const fast = dist > ideal + 130;
       actor.vx = dir * brain.strafeDir * (fast ? spec.runSpeed * 0.95 : spec.walkSpeed);
@@ -529,9 +531,9 @@ export function runDuelBrain(ctx: DuelContext): void {
   if (brain.planTimer > 0) return;
 
   // ---------- Nova decisão ----------
-  brain.planTimer = skill.think * ctx.tempo * (0.7 + Math.random() * 0.7);
+  brain.planTimer = skill.think * ctx.tempo * (0.7 + random() * 0.7);
   brain.strafeDir = 1;
-  if (Math.random() < skill.hesitate) {
+  if (random() < skill.hesitate) {
     brain.plan = 'strafe';
     brain.planTimer += 0.22;
     return;
@@ -545,19 +547,19 @@ export function runDuelBrain(ctx: DuelContext): void {
   };
   /** Repetir a mesma jogada vale menos: é o que deixa a luta variada */
   const fresh = (plan: Plan) => 1 - 0.3 * brain.lastPlans.filter((p) => p === plan).length;
-  const sp = readySpecial(actor, dist, wantsKill || actor.hp < actor.maxHp * 0.55);
+  const sp = readySpecial(random, actor, dist, wantsKill || actor.hp < actor.maxHp * 0.55);
   const foeBusy = view.open || view.y < -20;
 
   // Perto: pedra, papel e tesoura com o costume do jogador
   if (dist <= foeReach + 8) {
-    const expected = Math.random() < skill.read ? guess(brain) : null;
+    const expected = random() < skill.read ? guess(random, brain) : null;
     if (expected === 'attack') {
-      if (Math.random() < 0.55) startGuard(0.22, Math.random() < skill.parry * 0.6);
+      if (random() < 0.55) startGuard(0.22, random() < skill.parry * 0.6);
       else setPlan(cornered ? 'enter' : 'bait', 0.34);
       return;
     }
     if (expected === 'block') {
-      if (Math.random() < 0.68) setPlan('throw', 0.32);
+      if (random() < 0.68) setPlan('throw', 0.32);
       else ctx.heavy(false);
       return;
     }
@@ -569,14 +571,14 @@ export function runDuelBrain(ctx: DuelContext): void {
       setPlan('dashIn', 0.3);
       return;
     }
-    const plan = pickWeighted<Plan>([
+    const plan = pickWeighted<Plan>(random, [
       ['enter', 2.4 * fresh('enter')],
       ['throw', (view.blocking ? 1.4 : 0.32) * fresh('throw')],
       ['guard', 0.25],
       ['bait', cornered ? 0 : 0.6 * fresh('bait')],
       ['retreat', (cornered ? 0 : zoner ? 0.9 : 0.35) * fresh('retreat')],
     ]);
-    if (sp !== null && Math.random() < (foeBusy ? 0.5 : 0.16) && ctx.special(sp)) return;
+    if (sp !== null && random() < (foeBusy ? 0.5 : 0.16) && ctx.special(sp)) return;
     if (plan === 'guard') startGuard(0.2);
     else setPlan(plan, plan === 'enter' ? 0.3 : 0.34);
     return;
@@ -585,8 +587,8 @@ export function runDuelBrain(ctx: DuelContext): void {
   // Meia distância e longe. Quem atira muito é pressionado; quem pula muito é esperado
   const far = dist > 215;
   const shooter = brain.habits.shoot > 2.2;
-  if (sp !== null && Math.random() < (foeBusy ? 0.55 : far ? 0.4 : 0.22) * (zoner ? 1.35 : 1) && ctx.special(sp)) return;
-  const plan = pickWeighted<Plan>([
+  if (sp !== null && random() < (foeBusy ? 0.55 : far ? 0.4 : 0.22) * (zoner ? 1.35 : 1) && ctx.special(sp)) return;
+  const plan = pickWeighted<Plan>(random, [
     ['strafe', (far ? 0.4 : 0.55) * (zoner ? 1.4 : 1)],
     ['enter', (shooter ? 1.6 : 1.1) * (zoner ? 0.6 : 1) * fresh('enter')],
     ['dashIn', (actor.dashCooldown <= 0 ? 0.65 : 0) * (shooter ? 1.5 : 1) * fresh('dashIn')],
@@ -599,5 +601,5 @@ export function runDuelBrain(ctx: DuelContext): void {
     ctx.jump(dir);
     return;
   }
-  setPlan(plan, plan === 'enter' ? 0.7 : plan === 'strafe' ? 0.3 + Math.random() * 0.25 : 0.42);
+  setPlan(plan, plan === 'enter' ? 0.7 : plan === 'strafe' ? 0.3 + random() * 0.25 : 0.42);
 }

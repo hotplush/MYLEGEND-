@@ -207,7 +207,7 @@ export default {
     for (const [n, a] of LENDAS.entries()) for (const b of LENDAS) {
       const lutar = (trocado) => {
         const [e, eu, rival] = pessoas({ p1Id: trocado ? b : a, p2Id: trocado ? a : b, dist: 230 });
-        Math.random = () => 0.5;
+        e.dice.combat = e.vfx.random = () => 0.5;
         e.startFightRound(1);
         e.vfx.crystals = [];
         const [A, B] = trocado ? [rival, eu] : [eu, rival];

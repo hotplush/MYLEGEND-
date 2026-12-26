@@ -20,6 +20,7 @@ import type {
 } from '../types/game';
 import { GROUND_Y, LOGICAL_WIDTH } from '../renderer/pixelArenaRenderer';
 import type { TrailKind } from '../data/attackStyles';
+import type { Random } from './dice';
 import { spriteNormalizer } from './spriteNormalizer';
 import {
   CRYSTAL_FLOAT_Y,
@@ -110,6 +111,8 @@ export class PixelVfxSystem {
   /** Onda de choque do escape: só desenho, o empurrão é do motor da luta */
   private rings: Array<{ x: number; y: number; radius: number; color: string; age: number }> = [];
   /** Rastro dos ataques: acompanha quem bate. Só desenho, com as medidas do golpe. */
+  /** Sorteio da luta, para o que tem peso no jogo (onde o item cai). O resto daqui é visual */
+  public random: Random = Math.random;
   private trails: AttackTrail[] = [];
   public floats: FloatingPixelNumber[] = [];
   public lootDrops: PixelLootDrop[] = [];
@@ -680,8 +683,8 @@ export class PixelVfxSystem {
       kind,
       x: Math.round(x),
       y: -26,
-      vx: (Math.random() - 0.5) * 75,
-      vy: -135 - Math.random() * 45,
+      vx: (this.random() - 0.5) * 75,
+      vy: -135 - this.random() * 45,
       value,
       life: 11,
       bobPhase: Math.random() * Math.PI * 2,

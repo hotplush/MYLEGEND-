@@ -1,5 +1,6 @@
 import type { CharacterId, HordeBiome, StageConfig } from '../types/game';
 import { HORDE_RULES, countWaves, endlessStage, HORDE_TEAM } from '../data/hordeConfig';
+import type { Random } from '../engine/dice';
 import { t } from '../i18n';
 
 /** Transforma um bioma de `data/hordeConfig.ts` na fase que o motor joga. */
@@ -113,9 +114,10 @@ export class StageManager {
     /** Quantos lutadores há na equipe (Horda) */
     private readonly team: (typeof HORDE_TEAM)[number] = HORDE_TEAM[0],
     /** Horda Infinita: cada onda é sorteada na hora e nunca acaba */
-    public readonly endless = false
+    public readonly endless = false,
+    private readonly random: Random = Math.random
   ) {
-    this.stages = endless ? [endlessStage(0)] : stages;
+    this.stages = endless ? [endlessStage(0, random)] : stages;
     this.skipUpgrades = skipUpgrades;
     this.loadStage(0, 0);
   }
@@ -137,7 +139,7 @@ export class StageManager {
     this.waveIndex = waveIdx;
     this.pendingStageUpgrade = false;
 
-    if (this.endless && waveIdx > 0) this.stages[0] = endlessStage(waveIdx);
+    if (this.endless && waveIdx > 0) this.stages[0] = endlessStage(waveIdx, this.random);
     const stage = this.currentStage;
     const wave = stage.waves[this.endless ? 0 : waveIdx];
 

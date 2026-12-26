@@ -1,6 +1,7 @@
 import type { DifficultyLevel, FighterActor } from '../types/game';
 import { CHARACTERS_DB } from '../data/charactersDb';
 import type { HordeOrder } from './hordeDirector';
+import type { Random } from '../engine/dice';
 import { DUEL_SKILLS, runDuelBrain, type DuelContext } from './duelBrain';
 
 export interface AiSkill {
@@ -41,6 +42,8 @@ export interface AiEvalContext {
   target: FighterActor;
   dt: number;
   thinkScale: number;
+  /** Sorteio da CPU nesta luta */
+  random: Random;
   incomingThreat: boolean;
   isHordeMode?: boolean;
   onStartDash: (actor: FighterActor, dir: 1 | -1) => void;
@@ -75,7 +78,7 @@ function canUseHordeSpecial(actor: FighterActor, idx: 0 | 1 | 2, isHordeMode: bo
  * no CHARACTERS_DB de qualquer lutador, inimigo ou chefe!
  */
 export function evaluateModularAI(ctx: AiEvalContext): void {
-  const { actor, target, dt, thinkScale, incomingThreat } = ctx;
+  const { actor, target, dt, thinkScale, incomingThreat, random } = ctx;
   const isHordeMode = Boolean(ctx.isHordeMode);
   if (actor.state === 'death') return;
 
@@ -99,7 +102,7 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
             : 0.28;
     // Consome a tentativa deste lançamento (evita rolar 60x por segundo)
     actor.airTechReady = false;
-    if (Math.random() < techChance) {
+    if (random() < techChance) {
       ctx.onAirTech(actor);
       return;
     }
@@ -131,6 +134,7 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
     const { difficulty, ...tools } = ctx.duel;
     runDuelBrain({
       ...tools,
+      random,
       skill: DUEL_SKILLS[difficulty],
       actor,
       target,
@@ -176,7 +180,7 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
     else actor.vx *= 0.86;
     actor.aiDecisionTimer -= dt;
     if (actor.aiDecisionTimer <= 0 && actor.y < -55 && dist <= 124) {
-      actor.aiDecisionTimer = (1.3 + Math.random() * 0.9) * thinkScale;
+      actor.aiDecisionTimer = (1.3 + random() * 0.9) * thinkScale;
       ctx.onStartAttack(actor);
     }
     return;
@@ -197,12 +201,12 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
     const chance =
       Math.min(ctx.skill.maxReact, ctx.skill.react + ctx.skill.reactPerHit * actor.hitstunChainCount) *
       (ctx.isRival ? 1 : MOB_REACT_SCALE);
-    if (Math.random() < chance) {
+    if (random() < chance) {
       const canDodge = actor.dashCooldown <= 0;
       // Golpe pesado quebra a defesa; inimigo comum só esquiva
       const canBlock =
         ctx.isRival && target.state !== 'heavy' && actor.guardGauge >= actor.guardMax * 0.3;
-      if (canDodge && (!canBlock || Math.random() < ctx.skill.dodgeShare)) {
+      if (canDodge && (!canBlock || random() < ctx.skill.dodgeShare)) {
         actor.aiDecisionTimer = ctx.skill.counterDelay;
         actor.aiCounter = true;
         // Passa por trás do jogador; quem luta de longe recua
@@ -213,7 +217,7 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
         actor.aiDecisionTimer = ctx.skill.counterDelay;
         actor.aiCounter = true;
         actor.aiGuardTimer = 0.26;
-        ctx.onStartBlock(actor, Math.random() < ctx.skill.parry);
+        ctx.onStartBlock(actor, random() < ctx.skill.parry);
         return;
       }
     }
@@ -225,7 +229,7 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
     if (actor.aiDecisionTimer > 0) return;
     actor.aiCounter = false;
     actor.aiDecisionTimer = 0.1;
-    if (ctx.isRival && Math.random() < ctx.skill.counterSpecial) {
+    if (ctx.isRival && random() < ctx.skill.counterSpecial) {
       for (const idx of [0, 1, 2] as const) {
         if (actor.specialCooldowns[idx] <= 0 && ctx.onStartSpecial(actor, idx)) return;
       }
@@ -322,19 +326,19 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
 
   actor.aiDecisionTimer =
     (actor.aiProfile === 'rushdown'
-      ? 0.18 + Math.random() * 0.16
+      ? 0.18 + random() * 0.16
       : actor.aiProfile === 'zoner'
-        ? 0.32 + Math.random() * 0.25
+        ? 0.32 + random() * 0.25
         : actor.aiProfile === 'bruiser'
-          ? 0.26 + Math.random() * 0.2
-          : 0.34 + Math.random() * 0.22) *
+          ? 0.26 + random() * 0.2
+          : 0.34 + random() * 0.22) *
     thinkScale *
     phaseScale;
 
   // Inimigos com guarda reagem a golpes próximos (contra-jogo: insistir até quebrar, agarrar ou golpe carregado)
   if (spec.aiGuard && actor.y === 0 && dist <= 120 && actor.guardGauge >= actor.guardMax * 0.5) {
     const underAttack = target.state === 'attack' || target.state === 'heavy' || incomingThreat;
-    if (underAttack && Math.random() < spec.aiGuard.chance) {
+    if (underAttack && random() < spec.aiGuard.chance) {
       actor.isBlocking = true;
       actor.aiGuardTimer = spec.aiGuard.duration;
       ctx.onSetState(actor, 'block');
@@ -356,7 +360,7 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
       : actor.aiProfile === 'rushdown' || actor.aiProfile === 'bruiser'
         ? 0.14
         : 0.06;
-    if (Math.random() < throwChance) {
+    if (random() < throwChance) {
       ctx.onStartThrow(actor);
       return;
     }
@@ -366,7 +370,7 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
   if (incomingThreat && actor.dashCooldown <= 0) {
     const dodgeChance =
       actor.aiProfile === 'rushdown' ? 0.64 : actor.aiProfile === 'zoner' ? 0.52 : 0.3;
-    if (Math.random() < dodgeChance * ctx.skill.dodgeShots) {
+    if (random() < dodgeChance * ctx.skill.dodgeShots) {
       ctx.onStartDash(actor, actor.aiProfile === 'zoner' ? (-dir as 1 | -1) : dir);
       return;
     }
@@ -374,35 +378,35 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
 
   // Escolha de ações conforme perfil (respeitando bloqueio de especiais no Modo Horda)
   if (effectiveProfile === 'rushdown') {
-    if (dist > 155 && actor.dashCooldown <= 0 && Math.random() < 0.55) {
+    if (dist > 155 && actor.dashCooldown <= 0 && random() < 0.55) {
       ctx.onStartDash(actor, dir);
       return;
     }
-    if (canUseHordeSpecial(actor, 1, isHordeMode) && dist < 130 && actor.specialCooldowns[1] <= 0 && Math.random() < 0.45) {
+    if (canUseHordeSpecial(actor, 1, isHordeMode) && dist < 130 && actor.specialCooldowns[1] <= 0 && random() < 0.45) {
       if (ctx.onStartSpecial(actor, 1)) return;
     }
     if (dist <= spec.attackRange + 8 && actor.attackCooldown <= 0) {
       ctx.onStartAttack(actor);
       return;
     }
-    if (canUseHordeSpecial(actor, 0, isHordeMode) && dist < 240 && actor.specialCooldowns[0] <= 0 && Math.random() < 0.4) {
+    if (canUseHordeSpecial(actor, 0, isHordeMode) && dist < 240 && actor.specialCooldowns[0] <= 0 && random() < 0.4) {
       if (ctx.onStartSpecial(actor, 0)) return;
     }
-    if (canUseHordeSpecial(actor, 2, isHordeMode) && dist < 210 && actor.specialCooldowns[2] <= 0 && Math.random() < 0.32) {
+    if (canUseHordeSpecial(actor, 2, isHordeMode) && dist < 210 && actor.specialCooldowns[2] <= 0 && random() < 0.32) {
       ctx.onStartSpecial(actor, 2);
     }
     return;
   }
 
   if (effectiveProfile === 'zoner') {
-    if (ctx.skill.dodgeShots > 0 && dist < 78 && actor.dashCooldown <= 0 && Math.random() < 0.55) {
+    if (ctx.skill.dodgeShots > 0 && dist < 78 && actor.dashCooldown <= 0 && random() < 0.55) {
       ctx.onStartDash(actor, -dir as 1 | -1);
       return;
     }
-    if (canUseHordeSpecial(actor, 0, isHordeMode) && dist >= 90 && dist <= 310 && actor.specialCooldowns[0] <= 0 && Math.random() < 0.65) {
+    if (canUseHordeSpecial(actor, 0, isHordeMode) && dist >= 90 && dist <= 310 && actor.specialCooldowns[0] <= 0 && random() < 0.65) {
       if (ctx.onStartSpecial(actor, 0)) return;
     }
-    if (canUseHordeSpecial(actor, 2, isHordeMode) && dist >= 110 && dist <= 340 && actor.specialCooldowns[2] <= 0 && Math.random() < 0.35) {
+    if (canUseHordeSpecial(actor, 2, isHordeMode) && dist >= 110 && dist <= 340 && actor.specialCooldowns[2] <= 0 && random() < 0.35) {
       if (ctx.onStartSpecial(actor, 2)) return;
     }
     if (dist <= spec.attackRange + 6 && actor.attackCooldown <= 0) {
@@ -412,13 +416,13 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
   }
 
   if (effectiveProfile === 'bruiser') {
-    if (canUseHordeSpecial(actor, 2, isHordeMode) && dist < 165 && actor.specialCooldowns[2] <= 0 && Math.random() < 0.46) {
+    if (canUseHordeSpecial(actor, 2, isHordeMode) && dist < 165 && actor.specialCooldowns[2] <= 0 && random() < 0.46) {
       if (ctx.onStartSpecial(actor, 2)) return;
     }
-    if (canUseHordeSpecial(actor, 1, isHordeMode) && dist > 75 && dist < 290 && actor.specialCooldowns[1] <= 0 && Math.random() < 0.5) {
+    if (canUseHordeSpecial(actor, 1, isHordeMode) && dist > 75 && dist < 290 && actor.specialCooldowns[1] <= 0 && random() < 0.5) {
       if (ctx.onStartSpecial(actor, 1)) return;
     }
-    if (canUseHordeSpecial(actor, 0, isHordeMode) && dist < 210 && actor.specialCooldowns[0] <= 0 && Math.random() < 0.48) {
+    if (canUseHordeSpecial(actor, 0, isHordeMode) && dist < 210 && actor.specialCooldowns[0] <= 0 && random() < 0.48) {
       if (ctx.onStartSpecial(actor, 0)) return;
     }
     if (dist <= spec.attackRange + 8 && actor.attackCooldown <= 0) {
@@ -428,16 +432,16 @@ export function evaluateModularAI(ctx: AiEvalContext): void {
   }
 
   // boss_multiphase (alterna padrões de acordo com Fase 1 / 2 / 3)
-  if (canUseHordeSpecial(actor, 2, isHordeMode) && actor.bossPhase >= 2 && dist < 175 && actor.specialCooldowns[2] <= 0 && Math.random() < 0.52) {
+  if (canUseHordeSpecial(actor, 2, isHordeMode) && actor.bossPhase >= 2 && dist < 175 && actor.specialCooldowns[2] <= 0 && random() < 0.52) {
     if (ctx.onStartSpecial(actor, 2)) return;
   }
-  if (canUseHordeSpecial(actor, 1, isHordeMode) && dist > 80 && dist < 300 && actor.specialCooldowns[1] <= 0 && Math.random() < 0.5) {
+  if (canUseHordeSpecial(actor, 1, isHordeMode) && dist > 80 && dist < 300 && actor.specialCooldowns[1] <= 0 && random() < 0.5) {
     if (ctx.onStartSpecial(actor, 1)) return;
   }
-  if (canUseHordeSpecial(actor, 0, isHordeMode) && dist < 240 && actor.specialCooldowns[0] <= 0 && Math.random() < 0.55) {
+  if (canUseHordeSpecial(actor, 0, isHordeMode) && dist < 240 && actor.specialCooldowns[0] <= 0 && random() < 0.55) {
     if (ctx.onStartSpecial(actor, 0)) return;
   }
-  if (actor.bossPhase === 3 && dist > 160 && actor.dashCooldown <= 0 && Math.random() < 0.45) {
+  if (actor.bossPhase === 3 && dist > 160 && actor.dashCooldown <= 0 && random() < 0.45) {
     ctx.onStartDash(actor, dir);
     return;
   }
