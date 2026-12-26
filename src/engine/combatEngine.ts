@@ -27,6 +27,7 @@ import { STAGE_HAZARDS } from '../data/stageHazards';
 import { STAGE_RULES } from '../data/stageRules';
 import { BiomeRules } from './biomeRules';
 import { spriteNormalizer } from './spriteNormalizer';
+import { newActor, resetActor } from './actorFactory';
 import { CHARGE_MAX_SEC, CHARGE_START_SEC } from './combatRules';
 import { computeComboRank, foeHud, heroHud, hordeHud, type SpecialTrio } from './hudSnapshot';
 import { drawAfterimage, drawEnemyHealthBar, drawFighter, drawPlayerTag, shownFrame, type FighterView } from './fighterRenderer';
@@ -44,7 +45,7 @@ import { PerfMeter, type PerfLive, type PerfSummary } from './perfMeter';
 import { fightLabel, recordFailure, saveFight, watchFight } from '../platform/diagnostics';
 import { newDice, newSeed, type Dice } from './dice';
 import { saveManager } from './saveManager';
-import { BOSS_RUSH_STAGES, StageManager, biomeToStage } from '../modes/stageManager';
+import { BOSS_RUSH_STAGES, StageManager, biomeToStage, type SpawnInstruction } from '../modes/stageManager';
 import { blessingPower, drawBlessings, getBlessing, type BlessingRanks, type BlessingSpec } from '../data/blessings';
 import { getBattleCast } from '../data/battleCast';
 import { attackStyleOf, newSwing, type AttackHit, type AttackSwing } from '../data/attackStyles';
@@ -93,7 +94,6 @@ const CHARGE_RELEASE_MIN_SEC = 0.34;
 const PARRY_WINDOW_FRAMES = 10;
 
 // Contramedidas Táticas Competitivas (Guarda, Agarrão, Throw Tech & Air Tech)
-const GUARD_MAX = 100;
 const GUARD_CRUSH_STUN_FRAMES = 45;
 const THROW_STARTUP_FRAMES = 5;
 const THROW_TECH_WINDOW_FRAMES = 7;
@@ -583,97 +583,13 @@ export class PixelCombatEngine {
     isBoss: boolean,
     palette: PaletteId = 'original'
   ): FighterActor {
-    const spec = CHARACTERS_DB[characterId];
-    let maxHp = FightBalancer.getNormalizedHp(
-      this.isWaveMode() ? 'horde' : 'fight',
-      characterId,
-      isBoss
-    );
-    if (this.isWaveMode() && team === 'p2') {
-      maxHp = Math.round(maxHp * DIFFICULTY_TUNING[this.config.difficulty].enemyHpMult);
-    }
-    return {
-      uid,
-      characterId,
-      palette,
-      team,
-      isBoss: isBoss || spec.isBoss,
-      canUseSpecialsInHorde: spec.canUseSpecialsInHorde,
-      allowedHordeSpecials: [...spec.allowedHordeSpecials],
-      aiProfile: spec.aiProfile ?? (isBoss || spec.isBoss ? 'boss_multiphase' : 'rushdown'),
-      bossPhase: 1,
-      aiGuardTimer: 0,
-      aiReadSwing: false,
-      aiCounter: false,
-      telegraphHeld: 0,
-      drawScale: 1,
-      tintFilter:
-        team === 'p2' && this.isWaveMode()
-          ? spec.moduleTints?.[MODULE_BY_THEME[this.getActiveTheme()]]
-          : undefined,
-      x,
-      y: 0,
-      vx: 0,
-      vy: 0,
-      facing,
-      hp: maxHp,
-      maxHp,
-      trailHp: maxHp,
-      energy: team === 'p1' ? 40 : 20,
-      maxEnergy: 100,
-      state: 'idle',
-      frameIndex: 0,
-      frameTimer: 0,
-      stateTriggerFired: false,
-      moveHoldTime: 0,
-      comboStep: 0,
-      swing: null,
-      repeatedAttacks: 0,
-      throwEscapeTimer: 0,
-      comboResetTimer: 0,
-      hitstunChainCount: 0,
-      hitstunChainResetTimer: 0,
-      attackCooldown: 0,
-      dashCooldown: 0,
-      dashTimer: 0,
-      specialCooldowns: [0, 0, 0],
-      hitstunFrames: 0,
-      hitFlashFrames: 0,
-      invulnFrames: 0,
-      superArmorFrames: 0,
-      isBlocking: false,
-      parryWindowFrames: 0,
-      parryCounterFrames: 0,
-      blockCooldown: 0,
-      consecutiveBlockTime: 0,
-      guardGauge: spec.aiGuard && team === 'p2' ? spec.aiGuard.guardMax : GUARD_MAX,
-      guardMax: spec.aiGuard && team === 'p2' ? spec.aiGuard.guardMax : GUARD_MAX,
-      guardCrushFrames: 0,
-      guardRegenDelay: 0,
-      throwStartupFrames: 0,
-      throwTechWindowFrames: 0,
-      throwWhiffFrames: 0,
-      throwCooldown: 0,
-      airTechReady: false,
-      airTechCooldown: 0,
-      airTechSpinFrames: 0,
-      dropThroughTimer: 0,
-      airHits: 0,
-      launching: false,
-      diving: false,
-      diveFrames: 0,
-      landLagFrames: 0,
-      statuses: [],
-      chargeTime: 0,
-      chargeReleaseLevel: 0,
-      chargePulseTimer: 0,
-      chargeMaxNotified: false,
-      afterimageCounter: 0,
-      deathHoldTimer: 0.75,
-      aiDecisionTimer: 0.25,
-      aiPreferredDist: spec.attackRange * 0.85,
-      aiStrafeDir: 1,
-    };
+    const foeInWaves = this.isWaveMode() && team === 'p2';
+    let maxHp = FightBalancer.getNormalizedHp(this.isWaveMode() ? 'horde' : 'fight', characterId, isBoss);
+    if (foeInWaves) maxHp = Math.round(maxHp * DIFFICULTY_TUNING[this.config.difficulty].enemyHpMult);
+    const tintFilter = foeInWaves
+      ? CHARACTERS_DB[characterId].moduleTints?.[MODULE_BY_THEME[this.getActiveTheme()]]
+      : undefined;
+    return newActor({ uid, characterId, team, x, facing, isBoss, palette, maxHp, tintFilter });
   }
 
   public applyHordeUpgrade(choice: HordeUpgradeId): void {
@@ -1232,55 +1148,7 @@ export class PixelCombatEngine {
   }
 
   private resetActorForRound(actor: FighterActor, x: number, facing: 1 | -1): void {
-    actor.x = x;
-    actor.y = 0;
-    actor.vx = 0;
-    actor.vy = 0;
-    actor.facing = facing;
-    actor.hp = actor.maxHp;
-    actor.trailHp = actor.maxHp;
-    actor.energy = actor.team === 'p1' || this.isHumanDuel() ? 35 : 25;
-    actor.guardGauge = actor.guardMax;
-    actor.guardCrushFrames = 0;
-    actor.guardRegenDelay = 0;
-    actor.consecutiveBlockTime = 0;
-    actor.isBlocking = false;
-    actor.parryWindowFrames = 0;
-    actor.parryCounterFrames = 0;
-    actor.blockCooldown = 0;
-    actor.hitstunFrames = 0;
-    actor.hitFlashFrames = 0;
-    actor.impactFrames = 0;
-    actor.invulnFrames = 0;
-    actor.superArmorFrames = 0;
-    actor.hitstunChainCount = 0;
-    actor.hitstunChainResetTimer = 0;
-    actor.attackCooldown = 0;
-    actor.dashCooldown = 0;
-    actor.dashTimer = 0;
-    actor.specialCooldowns = [0, 0, 0];
-    actor.throwStartupFrames = 0;
-    actor.throwTechWindowFrames = 0;
-    actor.throwWhiffFrames = 0;
-    actor.throwCooldown = 0;
-    actor.airTechReady = false;
-    actor.airTechCooldown = 0;
-    actor.airTechSpinFrames = 0;
-    actor.airHits = 0;
-    actor.launching = false;
-    actor.diving = false;
-    actor.landLagFrames = 0;
-    actor.chargeTime = 0;
-    actor.chargeReleaseLevel = 0;
-    actor.chargePulseTimer = 0;
-    actor.chargeMaxNotified = false;
-    actor.comboStep = 0;
-    actor.repeatedAttacks = 0;
-    actor.throwEscapeTimer = 0;
-    actor.comboResetTimer = 0;
-    actor.deathHoldTimer = 0.75;
-    actor.statuses = [];
-    actor.activeDashRush = null;
+    resetActor(actor, x, facing, actor.team === 'p1' || this.isHumanDuel() ? 35 : 25);
     this.setActorState(actor, 'idle', true);
   }
 
@@ -4259,93 +4127,76 @@ export class PixelCombatEngine {
 
   private updateHordeSpawns(dt: number): void {
     const alive = this.enemies.filter((e) => e.state !== 'death').length;
-    const nextSpawn = this.stageManager.tickSpawn(dt, alive);
-    if (nextSpawn) {
-      const spawnX = nextSpawn.side === 'right' ? ARENA_HALF_WIDTH - 24 : -(ARENA_HALF_WIDTH - 24);
-      const facing: 1 | -1 = nextSpawn.side === 'right' ? -1 : 1;
-      const mob = this.createActor(
-        `mob_${this.enemyUidCounter++}`,
-        nextSpawn.characterId,
-        'p2',
-        spawnX,
-        facing,
-        nextSpawn.isBoss
-      );
-      if (!nextSpawn.isBoss) {
-        mob.maxHp = Math.round(
-          mob.maxHp * (this.stageManager.currentStage.enemyHpMult ?? 1) * (nextSpawn.elite ? 1.5 : 1)
-        );
-        mob.hp = mob.maxHp;
-        mob.trailHp = mob.maxHp;
-        if (nextSpawn.elite) mob.drawScale = 1.2;
-      } else if (this.isFinalBiome()) {
-        // Chefe final da Horda: luta em 3 fases
-        mob.aiProfile = 'boss_multiphase';
-        mob.maxHp = Math.round(mob.maxHp * HORDE_BOSS.hpMult);
-        mob.hp = mob.maxHp;
-        mob.trailHp = mob.maxHp;
-      } else if (this.config.mode === 'horde') {
-        const { hp, boss } = HORDE_ENDLESS;
-        const scale = this.isEndless() ? boss.hp * hp.growth ** this.stageManager.waveIndex : HORDE_CHALLENGE.hpMult;
-        mob.maxHp = Math.round(mob.maxHp * scale);
-        mob.hp = mob.maxHp;
-        mob.trailHp = mob.maxHp;
-      }
-      if (this.squad.length > 0) {
-        mob.maxHp = Math.round(mob.maxHp * (nextSpawn.isBoss ? this.team().bossHp : this.team().hp));
-        mob.hp = mob.maxHp;
-        mob.trailHp = mob.maxHp;
-      }
-      this.enemies.push(mob);
-      this.vfx.spawnBurst(
-        spawnX,
-        -28,
-        CHARACTERS_DB[nextSpawn.characterId].primaryColor,
-        '#FFFFFF',
-        this.lowFxMode ? 5 : 10
-      );
-      if (nextSpawn.isBoss) {
-        this.bossIntroTimer = 1.45;
-        this.bossIntroTitle = t`⚠ CHEFE · ${CHARACTERS_DB[nextSpawn.characterId].name}`;
-        if (this.config.mode === 'horde') {
-          this.bossIntroTitle = ''; // o HUD já anuncia o desafio
-          soundEngine.playCharacterVoice(nextSpawn.characterId, 'intro');
-        }
-        this.triggerScreenShake(8, 3);
-        soundEngine.playBossIntro();
-      }
-    }
-
+    const spawn = this.stageManager.tickSpawn(dt, alive);
+    if (spawn) this.spawnMob(spawn);
     // Conta quem acabou de entrar: sem isso, chefe sozinho na onda era dado como vencido no mesmo quadro
-    const prog = this.stageManager.checkWaveProgression(alive + (nextSpawn ? 1 : 0));
-    if (prog.advanced) {
-      if (prog.healRatio > 0) {
-        const extra = this.relics >= 1 ? HORDE_RELICS.extraWaveHeal : 0;
-        for (const hero of this.livingHeroes()) {
-          const heal = Math.round(hero.maxHp * (prog.healRatio + extra));
-          hero.hp = Math.min(hero.maxHp, hero.hp + heal);
-          this.vfx.spawnDamageNumber(hero.x, -66, `+${heal}`, '#FF4E78');
-        }
-      }
-      if (this.squad.length > 0) this.reviveDowned();
-      soundEngine.playWaveClear();
-      const nextTheme = this.getActiveTheme();
-      if (this.loadedHazardTheme !== nextTheme) {
-        this.setupStageHazards(nextTheme);
-      }
-      if (prog.openedUpgradeBeat) {
-        this.offers = drawBlessings(this.blessings, this.dice.horde);
-        if (this.offers.length === 0) this.leaveUpgrade(); // já tem todas no máximo
-      }
-      if (this.config.mode === 'horde' && !this.isEndless()) {
-        saveManager.recordHordeProgress(
-          this.p1Score,
-          this.biomeIndex + 1,
-          this.stageManager.waveIndex + 1
-        );
-      }
-      this.emitSnapshot();
+    const wave = this.stageManager.checkWaveProgression(alive + (spawn ? 1 : 0));
+    if (wave.advanced) this.enterNextWave(wave.healRatio, wave.openedUpgradeBeat);
+  }
+
+  /** Inimigo da onda entra pela borda da arena. */
+  private spawnMob(spawn: SpawnInstruction): void {
+    const { characterId, isBoss } = spawn;
+    const fromRight = spawn.side === 'right';
+    const x = (ARENA_HALF_WIDTH - 24) * (fromRight ? 1 : -1);
+    const mob = this.createActor(`mob_${this.enemyUidCounter++}`, characterId, 'p2', x, fromRight ? -1 : 1, isBoss);
+    mob.maxHp = this.mobMaxHp(mob.maxHp, spawn);
+    mob.hp = mob.maxHp;
+    mob.trailHp = mob.maxHp;
+    if (spawn.elite && !isBoss) mob.drawScale = 1.2;
+    // Chefe final da Horda: luta em 3 fases
+    if (isBoss && this.isFinalBiome()) mob.aiProfile = 'boss_multiphase';
+    this.enemies.push(mob);
+    this.vfx.spawnBurst(x, -28, CHARACTERS_DB[characterId].primaryColor, '#FFFFFF', this.lowFxMode ? 5 : 10);
+    if (!isBoss) return;
+
+    this.bossIntroTimer = 1.45;
+    // Na Horda o HUD já anuncia o desafio
+    this.bossIntroTitle = this.config.mode === 'horde' ? '' : t`⚠ CHEFE · ${CHARACTERS_DB[characterId].name}`;
+    if (this.config.mode === 'horde') soundEngine.playCharacterVoice(characterId, 'intro');
+    this.triggerScreenShake(8, 3);
+    soundEngine.playBossIntro();
+  }
+
+  /** Vida de quem entra: fase e elite, ou chefe; depois, o tamanho da equipe. Cada passo arredonda. */
+  private mobMaxHp(base: number, { isBoss, elite }: SpawnInstruction): number {
+    let hp = base;
+    if (!isBoss) {
+      hp = Math.round(hp * (this.stageManager.currentStage.enemyHpMult ?? 1) * (elite ? 1.5 : 1));
+    } else if (this.isFinalBiome()) {
+      hp = Math.round(hp * HORDE_BOSS.hpMult);
+    } else if (this.config.mode === 'horde') {
+      const { hp: mobs, boss } = HORDE_ENDLESS;
+      hp = Math.round(
+        hp * (this.isEndless() ? boss.hp * mobs.growth ** this.stageManager.waveIndex : HORDE_CHALLENGE.hpMult)
+      );
     }
+    if (this.squad.length > 0) hp = Math.round(hp * (isBoss ? this.team().bossHp : this.team().hp));
+    return hp;
+  }
+
+  /** Onda vencida: cura, levanta quem caiu, troca o cenário e oferece as cartas quando é a hora. */
+  private enterNextWave(healRatio: number, openedUpgradeBeat: boolean): void {
+    if (healRatio > 0) {
+      const extra = this.relics >= 1 ? HORDE_RELICS.extraWaveHeal : 0;
+      for (const hero of this.livingHeroes()) {
+        const heal = Math.round(hero.maxHp * (healRatio + extra));
+        hero.hp = Math.min(hero.maxHp, hero.hp + heal);
+        this.vfx.spawnDamageNumber(hero.x, -66, `+${heal}`, '#FF4E78');
+      }
+    }
+    if (this.squad.length > 0) this.reviveDowned();
+    soundEngine.playWaveClear();
+    const nextTheme = this.getActiveTheme();
+    if (this.loadedHazardTheme !== nextTheme) this.setupStageHazards(nextTheme);
+    if (openedUpgradeBeat) {
+      this.offers = drawBlessings(this.blessings, this.dice.horde);
+      if (this.offers.length === 0) this.leaveUpgrade(); // já tem todas no máximo
+    }
+    if (this.config.mode === 'horde' && !this.isEndless()) {
+      saveManager.recordHordeProgress(this.p1Score, this.biomeIndex + 1, this.stageManager.waveIndex + 1);
+    }
+    this.emitSnapshot();
   }
 
   private checkOutcome(): void {
