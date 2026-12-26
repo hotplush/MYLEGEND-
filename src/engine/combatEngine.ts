@@ -11,7 +11,6 @@ import type {
   FightRoundPhase,
   FighterActor,
   GameMode,
-  BiomeRecord,
   HordeResult,
   HordeUpgradeId,
   PaletteId,
@@ -50,7 +49,7 @@ import { blessingPower, drawBlessings, getBlessing, type BlessingRanks, type Ble
 import { getBattleCast } from '../data/battleCast';
 import { attackStyleOf, newSwing, type AttackHit, type AttackSwing } from '../data/attackStyles';
 import { BASE_ATTACK, evolveAttack, evolveMoves } from '../data/skillEvolution';
-import { HORDE_BIOMES, HORDE_BOSS, HORDE_CHALLENGE, HORDE_DIFFICULTIES, HORDE_ENDLESS, HORDE_LEVELS, HORDE_RELICS, HORDE_RULES, HORDE_TEAM, countWaves, getChallenger, getLevelInfo } from '../data/hordeConfig';
+import { HORDE_BIOMES, HORDE_BOSS, HORDE_CHALLENGE, HORDE_ENDLESS, HORDE_LEVELS, HORDE_RELICS, HORDE_RULES, HORDE_TEAM, countWaves, getLevelInfo } from '../data/hordeConfig';
 import {
   FIGHT_BALANCE_RULES,
   FINISHER_RECOVERY_SEC,
@@ -58,6 +57,7 @@ import {
   HIT_WEIGHT,
 } from '../modes/fightBalancer';
 import { HordeDirector } from '../modes/hordeDirector';
+import { biomeResult, endlessResult, hordeDifficulty, levelResult, type HordeFight } from '../modes/hordeResult';
 import { AI_SKILLS, evaluateModularAI } from '../modes/aiProfiles';
 import { soundEngine } from '../audio/soundEngine';
 import { t } from '../i18n';
@@ -722,7 +722,7 @@ export class PixelCombatEngine {
   private bankEndless(): void {
     const wave = this.stageManager.waveIndex + 1;
     saveManager.recordEndless(wave, this.p1Score);
-    const earned = Math.round(this.hordeKillXp * this.hordeDifficulty().xpMult * this.team().xp);
+    const earned = Math.round(this.hordeKillXp * hordeDifficulty(this.config.difficulty).xpMult * this.team().xp);
     saveManager.addHordeXp(this.config.p1Id, earned - this.bankedXp);
     this.bankedXp = earned;
     // O próximo cenário carrega antes de precisar
@@ -4493,148 +4493,36 @@ export class PixelCombatEngine {
     return { level: start.level, progress: now.level > start.level ? 1 : now.progress };
   }
 
-  private hordeDifficulty(): (typeof HORDE_DIFFICULTIES)[number] {
-    return HORDE_DIFFICULTIES.find((d) => d.id === this.config.difficulty) ?? HORDE_DIFFICULTIES[0];
-  }
-
   /** Entrega o XP da luta (também na derrota) e compara antes e depois. */
   private grantHordeXp(victory: boolean, newStars: number): HordeResult['level'] {
     const gained = Math.round(
       (this.hordeKillXp +
         (victory ? HORDE_LEVELS.xpClear : 0) +
         newStars * HORDE_LEVELS.xpNewStar) *
-        this.hordeDifficulty().xpMult *
+        hordeDifficulty(this.config.difficulty).xpMult *
         this.team().xp
     );
     saveManager.addHordeXp(this.config.p1Id, gained - this.bankedXp);
     this.bankedXp = gained;
-    const a = getLevelInfo(this.hordeStartXp);
-    const b = getLevelInfo(this.hordeStartXp + gained);
-    const baseHp = FightBalancer.getNormalizedHp('horde', this.config.p1Id, false);
-    const { specials } = CHARACTERS_DB[this.config.p1Id];
-    const levels = HORDE_LEVELS.specialLevels;
-    const opened = specials.filter((_, i) => levels[i] > a.level && levels[i] <= b.level);
-    const nextIdx = levels.findIndex((need) => need > b.level);
-    return {
-      before: a.level,
-      after: b.level,
-      gained,
-      progressBefore: a.progress,
-      progressAfter: b.progress,
-      hp: [Math.round(baseHp * a.hpMult), Math.round(baseHp * b.hpMult)],
-      attackPct: [Math.round((a.attackMult - 1) * 100), Math.round((b.attackMult - 1) * 100)],
-      newMoveSlots: opened.map((m) => specials.indexOf(m)),
-      newMove: opened.length > 0 ? opened.map((m) => m.name).join(' e ') : null,
-      nextMove: nextIdx < 0 ? null : { name: specials[nextIdx].name, level: levels[nextIdx] },
-      skillPoints: saveManager.getSkillPoints(this.config.p1Id),
-    };
+    return levelResult(this.config.p1Id, this.hordeStartXp, gained);
   }
 
   /** Resultado da Horda. Na vitória também grava estrelas e recordes. */
   private hordeOutcomeInfo(victory: boolean, score: number): HordeResult | undefined {
     if (this.config.mode !== 'horde') return undefined;
-    if (this.isEndless()) return this.endlessOutcomeInfo(score);
-    const biome = HORDE_BIOMES[this.biomeIndex];
-    const { minHpRatio, minCombo } = biome.stars;
-    const hpRatio = this.p1.hp / this.p1.maxHp;
-    const timeSec = this.matchSeconds;
-    const done: BiomeRecord['stars'] = [
+    const fight: HordeFight = {
+      difficulty: this.config.difficulty,
       victory,
-      victory && hpRatio >= minHpRatio,
-      victory && this.p1MaxCombo >= minCombo,
-    ];
-    const saved = saveManager.getSave().campaign.records[this.biomeIndex];
-    const chestBefore = saveManager.isChestReady();
-    const { before, after } = victory
-      ? saveManager.recordBiomeClear(this.biomeIndex, {
-          stars: done,
-          timeSec,
-          score,
-          difficulty: this.config.difficulty,
-        })
-      : { before: saved, after: saved };
-    const next = this.biomeIndex + 1;
-    const nextOpen = victory && saveManager.isBiomeOpen(next);
-    const news =
-      victory && !before.stars[0]
-        ? [
-            biome.unlocks && t`LUTADOR NOVO: ${CHARACTERS_DB[biome.unlocks].name}`,
-            nextOpen && t`${HORDE_BIOMES[next].name} ABERTO`,
-          ]
-            .filter(Boolean)
-            .join(' · ')
-        : '';
-    const waves = countWaves(biome.waves);
-    const wavesDone = Math.min(waves, victory ? waves : this.stageManager.waveIndex);
-    const challenger = getChallenger(biome);
-    const texts = [
-      [
-        challenger ? t('Vencer o desafio') : t`Vencer as ${waves} ondas`,
-        t`${wavesDone} de ${waves} ondas`,
-      ],
-      [t`${Math.round(minHpRatio * 100)}% de vida no fim`, victory ? `${Math.floor(hpRatio * 100)}%` : ''],
-      [t`Combo de ${minCombo}`, t`${this.p1MaxCombo} de ${minCombo}`],
-    ];
-    return {
-      biomeLabel: t`BIOMA ${String(biome.id).padStart(2, '0')} · ${biome.name}`,
-      timeSec,
-      maxCombo: this.p1MaxCombo,
-      enemiesLeft:
-        this.enemies.filter((e) => e.state !== 'death').length + this.stageManager.remainingInQueue,
-      goals: texts.map(([label, progress], i) => ({
-        label,
-        progress,
-        done: done[i],
-        owned: after.stars[i],
-        isNew: after.stars[i] && !before.stars[i],
-      })),
-      record: after,
-      newBestTime: victory && before.bestTimeSec !== null && timeSec < before.bestTimeSec,
-      newBestScore: victory && before.bestScore > 0 && score > before.bestScore,
-      news: news || null,
-      isFinal: next === HORDE_BIOMES.length,
-      openedBiome: nextOpen && !before.stars[0] ? next : null,
-      newFighter: victory && !before.stars[0] ? (biome.unlocks ?? null) : null,
-      chestReady: !chestBefore && saveManager.isChestReady(),
-      difficulty: {
-        name: this.hordeDifficulty().name,
-        xpBonusPct: Math.round((this.hordeDifficulty().xpMult - 1) * 100),
-      },
-      level: this.grantHordeXp(
-        victory,
-        after.stars.filter((on, i) => on && !before.stars[i]).length
-      ),
-      nextBiome: nextOpen ? next : null,
-    };
-  }
-
-  /** Resultado da Horda Infinita: sem estrelas, vale a onda alcançada. */
-  private endlessOutcomeInfo(score: number): HordeResult {
-    const wave = this.stageManager.waveIndex + 1;
-    const { bestWave, bestScore } = this.endlessBefore;
-    saveManager.recordEndless(wave, score);
-    return {
-      biomeLabel: t('HORDA INFINITA'),
+      score,
+      hpRatio: this.p1.hp / this.p1.maxHp,
       timeSec: this.matchSeconds,
       maxCombo: this.p1MaxCombo,
-      enemiesLeft: 0,
-      goals: [],
-      endless: { wave, bestBefore: bestWave },
-      record: { stars: [false, false, false], bestTimeSec: null, bestScore: Math.max(bestScore, score), topDifficulty: null },
-      newBestTime: false,
-      newBestScore: bestScore > 0 && score > bestScore,
-      news: null,
-      nextBiome: null,
-      isFinal: false,
-      openedBiome: null,
-      newFighter: null,
-      chestReady: false,
-      difficulty: {
-        name: this.hordeDifficulty().name,
-        xpBonusPct: Math.round((this.hordeDifficulty().xpMult - 1) * 100),
-      },
-      level: this.grantHordeXp(false, 0),
+      waveIndex: this.stageManager.waveIndex,
+      enemiesLeft: this.enemies.filter((e) => e.state !== 'death').length + this.stageManager.remainingInQueue,
     };
+    return this.isEndless()
+      ? endlessResult(this.endlessBefore, fight, () => this.grantHordeXp(false, 0))
+      : biomeResult(this.biomeIndex, fight, (newStars) => this.grantHordeXp(victory, newStars));
   }
 
   private emitSnapshot(): void {
