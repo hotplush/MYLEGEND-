@@ -1,3 +1,4 @@
+import type { AttackSwing } from '../data/attackStyles';
 import type { AttackEvolution, SkillRanks } from '../data/skillEvolution';
 export type GameScene =
   | 'title'
@@ -117,6 +118,8 @@ export type SkillModule =
       vfxHeight?: number;
       armorBreak?: boolean;
       targetNearestEnemy?: boolean;
+      /** Apaga os tiros inimigos que tocam a área */
+      erasesShots?: boolean;
       onHitStatus?: { effect: StatusEffectType; duration: number; power?: number };
     }
   | {
@@ -507,6 +510,7 @@ export interface BeamVfx {
   multiHitInterval?: number;
   multiHitTimer?: number;
   armorBreak?: boolean;
+  erasesShots?: boolean;
   onHitStatus?: { effect: StatusEffectType; duration: number; power?: number };
   timer: number;
   duration: number;
@@ -735,6 +739,8 @@ export interface FighterActor {
   stateTriggerFired: boolean;
   moveHoldTime: number;
   comboStep: number;
+  /** Ataque comum ou carregado em andamento */
+  swing: AttackSwing | null;
   /** Ataques comuns seguidos, sem variar o golpe */
   repeatedAttacks: number;
   /** Rival da CPU que acabou de ser agarrado escapa do próximo agarrão, em segundos */

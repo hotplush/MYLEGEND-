@@ -44,6 +44,7 @@ import { saveManager } from './saveManager';
 import { BOSS_RUSH_STAGES, StageManager, biomeToStage } from '../modes/stageManager';
 import { blessingPower, drawBlessings, getBlessing, type BlessingRanks, type BlessingSpec } from '../data/blessings';
 import { getBattleCast } from '../data/battleCast';
+import { attackStyleOf, newSwing, type AttackHit, type AttackSwing } from '../data/attackStyles';
 import { BASE_ATTACK, evolveAttack, evolveMoves } from '../data/skillEvolution';
 import { HORDE_BIOMES, HORDE_BOSS, HORDE_CHALLENGE, HORDE_DIFFICULTIES, HORDE_ENDLESS, HORDE_LEVELS, HORDE_RELICS, HORDE_RULES, HORDE_TEAM, countWaves, getChallenger, getLevelInfo } from '../data/hordeConfig';
 import {
@@ -621,6 +622,7 @@ export class PixelCombatEngine {
       stateTriggerFired: false,
       moveHoldTime: 0,
       comboStep: 0,
+      swing: null,
       repeatedAttacks: 0,
       throwEscapeTimer: 0,
       comboResetTimer: 0,
@@ -1334,6 +1336,7 @@ export class PixelCombatEngine {
     actor.frameTimer = 0;
     actor.stateTriggerFired = false;
     actor.telegraphHeld = 0;
+    actor.swing = null;
     const interrupted = next === 'hit' || next === 'death';
     if (interrupted || isCommitted(next)) actor.parryWindowFrames = 0;
     if (interrupted) actor.throwStartupFrames = 0;
@@ -2054,7 +2057,7 @@ export class PixelCombatEngine {
 
       const midX = Math.round((attacker.x + grabbed.x) * 0.5);
       const midY = Math.round(attacker.y - 34);
-      this.hitstopFrames = 5;
+      this.hitstopFrames = Math.max(this.hitstopFrames, 5);
       this.triggerScreenShake(5, 2);
       this.vfx.spawnHitspark(midX, midY, pushDir, '#54FFE8', '#FFFFFF', true);
       this.vfx.spawnDirectionalSparks(midX, midY, pushDir, '#54FFE8', '#FFFFFF', 10);
@@ -2525,13 +2528,12 @@ export class PixelCombatEngine {
   }
 
   /** O que muda quando o golpe acerta no ar (ou levanta quem está no chão). */
-  private airImpact(attacker: FighterActor, target: FighterActor, launcher: boolean, finisher: boolean): void {
+  private airImpact(target: FighterActor, dir: 1 | -1, launcher: boolean, finisher: boolean): void {
     if (target.state !== 'hit') return;
     if (CHARACTERS_DB[target.characterId].isFlying) return;
     const mob = this.isHordeMob(target);
     // Bruto e Guarda-Lâmina são pesados demais para subir
     if (this.isWaveMode() && target.team === 'p2' && !mob && !target.isBoss) return;
-    const dir = attacker.facing;
     if (launcher) {
       target.vy = AIR.launchVy;
       target.vx = dir * 40;
@@ -2559,19 +2561,24 @@ export class PixelCombatEngine {
       actor.y < 0 && actor.vy < AIR.risingVy && actor.airHits === 0 && !spec.isFlying;
     if (actor.launching) actor.comboStep = 0;
     const isFinisher = actor.comboStep === 2;
+    const style = attackStyleOf(actor.characterId);
+    const hit = style.steps[actor.comboStep];
     actor.comboResetTimer = 0.72;
     actor.attackCooldown =
-      (actor.characterId === 'neon_crab' ? 0.19 : 0.27) + (isFinisher ? (this.isCpu(actor) ? 0.08 : FINISHER_RECOVERY_SEC) : 0);
-    actor.vx = actor.facing * (isFinisher ? 92 : 52);
+      (actor.characterId === 'neon_crab' ? 0.19 : hit.cooldown) +
+      (isFinisher ? (this.isCpu(actor) ? 0.08 : FINISHER_RECOVERY_SEC) : 0);
+    actor.vx = actor.facing * hit.advance;
     if (this.isHumanHero(actor)) {
       this.lunging.delete(actor);
-      if (this.isWaveMode()) this.assistMelee(actor);
+      if (this.isWaveMode()) this.assistMelee(actor, hit);
     }
     this.setActorState(actor, 'attack', true);
+    actor.swing = newSwing(hit);
     soundEngine.playSwing(
       spec.sizeTier === 'boss',
       isFinisher,
-      this.getSpatialPan(actor.x)
+      this.getSpatialPan(actor.x),
+      style.pitch
     );
   }
 
@@ -2579,8 +2586,8 @@ export class PixelCombatEngine {
    * Avança o que falta para o golpe alcançar quem está na frente. Não vira sozinho para quem está
    * nas costas: com isso, só apertar ataque vencia a Horda sem perder vida.
    */
-  private assistMelee(actor: FighterActor): void {
-    const reach = CHARACTERS_DB[actor.characterId].attackRange;
+  private assistMelee(actor: FighterActor, hit: AttackHit): void {
+    const reach = CHARACTERS_DB[actor.characterId].attackRange + hit.reach;
     const nearest = (dir: 1 | -1, max: number) => {
       let found: FighterActor | null = null;
       let best = Infinity;
@@ -2610,16 +2617,19 @@ export class PixelCombatEngine {
     actor.comboStep = 2;
     actor.repeatedAttacks = 0;
     actor.comboResetTimer = 0.72;
-    actor.attackCooldown = maxLevel ? 0.38 : 0.3;
-    actor.superArmorFrames = maxLevel ? 18 : 10;
-    actor.vx = actor.facing * (maxLevel ? 168 : 122);
+    const style = attackStyleOf(actor.characterId);
+    const hit = style.charged[maxLevel ? 1 : 0];
+    actor.attackCooldown = hit.cooldown;
+    actor.superArmorFrames = hit.armor ?? 0;
+    actor.vx = actor.facing * hit.advance;
     this.setActorState(actor, 'heavy', true);
+    actor.swing = newSwing(hit);
     this.pushAfterimage(actor);
     if (maxLevel) {
       this.zoomPunch = Math.max(this.zoomPunch, 0.036);
-      this.vfx.spawnDamageNumber(actor.x, actor.y - 74, t('SOCÃO MÁXIMO!'), '#FFD966');
+      this.vfx.spawnDamageNumber(actor.x, actor.y - 74, style.chargedNames[1], '#FFD966');
     } else {
-      this.vfx.spawnDamageNumber(actor.x, actor.y - 70, t('GOLPE PESADO!'), '#FFAE00');
+      this.vfx.spawnDamageNumber(actor.x, actor.y - 70, style.chargedNames[0], '#FFAE00');
     }
     this.vfx.spawnChargedShockwave(
       actor,
@@ -3063,6 +3073,7 @@ export class PixelCombatEngine {
           anchorGround: Boolean(mod.targetNearestEnemy),
           multiHitCount: hits,
           armorBreak: Boolean(mod.armorBreak ?? move.armorBreak),
+          erasesShots: mod.erasesShots,
           onHitStatus: mod.onHitStatus,
           paletteFilter: palFilter,
         });
@@ -3384,10 +3395,12 @@ export class PixelCombatEngine {
 
     const sprites = spriteNormalizer.getCharacter(actor.characterId);
     const sheet = sprites?.sheets[actor.state];
-    const totalFrames = sheet?.frames.length ?? 4;
-    const fps = sheet?.fps ?? CHARACTERS_DB[actor.characterId].sheets[actor.state].fps;
+    const clip = actor.swing?.hit.clip;
+    const totalFrames = clip?.frames.length ?? sheet?.frames.length ?? 4;
+    const fps = (sheet?.fps ?? CHARACTERS_DB[actor.characterId].sheets[actor.state].fps) * (clip?.speed ?? 1);
     const loop = sheet?.loop ?? CHARACTERS_DB[actor.characterId].sheets[actor.state].loop;
     const triggerFrame =
+      clip?.hit ??
       sheet?.triggerFrame ??
       CHARACTERS_DB[actor.characterId].sheets[actor.state].triggerFrame ??
       2;
@@ -3428,11 +3441,20 @@ export class PixelCombatEngine {
       }
     }
 
+    // O corte continua valendo enquanto aparece, uma vez por inimigo
+    if (actor.swing?.live) {
+      const { swing } = actor;
+      if (actor.frameIndex > (clip?.until ?? 0)) swing.live = false;
+      else this.strike(1, () => swing.sweep?.());
+    }
+
     // Botão do especial ainda apertado: segura o golpe por um instante até saber se ele vira forte
     if (!actor.stateTriggerFired && !actor.strongWait && actor.frameIndex >= triggerFrame) {
       if (actor.state === 'attack' || actor.state === 'heavy') {
         actor.stateTriggerFired = true;
-        this.strike(1, () => this.executeMeleeAttack(actor));
+        // Guarda o golpe: numa troca no mesmo quadro, quem apanha primeiro ainda acerta o seu
+        const { swing } = actor;
+        if (swing) this.strike(1, () => this.executeMeleeAttack(actor, swing));
       } else if (
         actor.state === 'special1' ||
         actor.state === 'special2' ||
@@ -3536,27 +3558,19 @@ export class PixelCombatEngine {
     actor.y = Math.min(0, actor.y + (targetY - actor.y) * Math.min(1, rate * dt));
   }
 
-  private executeMeleeAttack(attacker: FighterActor): void {
+  private executeMeleeAttack(
+    attacker: FighterActor,
+    swing: AttackSwing = newSwing(attackStyleOf(attacker.characterId).steps[attacker.comboStep])
+  ): void {
     const spec = CHARACTERS_DB[attacker.characterId];
-    const targets = attacker.team === 'p1' ? this.enemies : [this.p1, ...this.allies];
+    const { hit, seen } = swing;
     const chargeLvl = attacker.chargeReleaseLevel;
     attacker.chargeReleaseLevel = 0;
     const launcher = attacker.launching && chargeLvl === 0;
     attacker.launching = false;
     const inAir = !spec.isFlying && chargeLvl === 0 && (launcher || attacker.y < -8);
-    let airHit = false;
 
     const isFinisher = chargeLvl > 0 || attacker.comboStep === 2;
-    const comboMult =
-      chargeLvl === 2
-        ? 2.55
-        : chargeLvl === 1
-          ? 1.78
-          : isFinisher
-            ? 1.45
-            : attacker.comboStep === 1
-              ? 1.14
-              : 1.0;
     const dmgBonus =
       attacker.team === 'p1'
         ? this.p1DamageBonus
@@ -3568,10 +3582,8 @@ export class PixelCombatEngine {
     const { repeatScale } = HIT_WEIGHT[this.config.difficulty];
     const repeats = attacker.team === 'p1' ? Math.floor((attacker.repeatedAttacks - 1) / 3) : 0;
     const evo = attacker.attackEvo ?? BASE_ATTACK;
-    const rawDamage = Math.round(spec.attackDamage * comboMult * dmgBonus * (isFinisher ? evo.finisherDamage : 1));
-    const reach =
-      spec.attackRange +
-      (chargeLvl === 2 ? 26 : chargeLvl === 1 ? 16 : isFinisher ? 10 : 0);
+    const rawDamage = Math.round(spec.attackDamage * hit.damage * dmgBonus * (isFinisher ? evo.finisherDamage : 1));
+    const reach = spec.attackRange + hit.reach;
 
     // Golpes corpo-a-corpo também quebram cristais da arena!
     if (attacker.team === 'p1' || this.isHumanDuel()) {
@@ -3580,35 +3592,60 @@ export class PixelCombatEngine {
       );
     }
 
-    for (const target of targets) {
-      if (target.state === 'death' || target.invulnFrames > 0) continue;
-      const dx = (target.x - attacker.x) * attacker.facing;
-      const dy = Math.abs(target.y - attacker.y);
-      if (dx >= -16 && dx <= reach + hurtBonus(target) && dy <= 58) {
+    if (hit.trail) {
+      this.vfx.spawnTrail(
+        attacker,
+        hit.trail,
+        reach,
+        hit.behind,
+        tintForPalette(spec.primaryColor, attacker.palette),
+        spec.secondaryColor,
+        chargeLvl > 0 ? 3 : isFinisher ? 2 : hit === attackStyleOf(attacker.characterId).steps[1] ? 1 : 0
+      );
+    }
+
+    let lifted = false;
+    swing.sweep = () => {
+      const targets = attacker.team === 'p1' ? this.enemies : [this.p1, ...this.allies];
+      let airHit = false;
+      for (const target of targets) {
+        if (target.state === 'death' || seen.has(target.uid)) continue;
+        const dx = (target.x - attacker.x) * attacker.facing;
+        const edge = dx - hurtBonus(target);
+        if (dx < -hit.behind || edge > reach || Math.abs(target.y - attacker.y) > 58) continue;
+        seen.add(target.uid);
+        // Esquivou: este golpe já passou por ele
+        if (target.invulnFrames > 0) continue;
         const tired = repeats > 0 && this.isCpuRival(target);
         if (tired && isFinisher) {
           this.vfx.spawnDamageNumber(attacker.x, attacker.y - 92, t('VARIE O GOLPE'), '#CFC6E6');
         }
+        const onTip = hit.tip !== undefined && edge > reach - hit.tip.size;
+        const damage = onTip ? Math.round(rawDamage * hit.tip!.damage) : rawDamage;
+        // Só quem varre as costas empurra para trás
+        const out: 1 | -1 = dx < 0 && hit.behind > 16 ? (-attacker.facing as 1 | -1) : attacker.facing;
         this.applyDamageImpact(
           attacker,
           target,
-          tired
-            ? Math.round(rawDamage * repeatScale[Math.min(repeats, repeatScale.length - 1)])
-            : rawDamage,
-          spec.attackKnockback *
-            (chargeLvl === 2 ? 1.85 : chargeLvl === 1 ? 1.5 : isFinisher ? 1.45 : 1.0) *
-            attacker.facing,
-          chargeLvl === 2 ? -148 : chargeLvl === 1 ? -112 : isFinisher ? -96 : -36,
-          chargeLvl === 2 ? 22 : chargeLvl === 1 ? 17 : isFinisher ? 16 : 11,
+          tired ? Math.round(damage * repeatScale[Math.min(repeats, repeatScale.length - 1)]) : damage,
+          spec.attackKnockback * hit.knockback * out,
+          hit.lift,
+          hit.hitstun,
           chargeLvl === 2 ? 'special2' : 'attack',
           chargeLvl > 0 ? '#FFD966' : spec.primaryColor,
           isFinisher,
           chargeLvl > 0,
           chargeLvl > 0 ? evo.chargedStatus : undefined
         );
+        if (onTip) {
+          this.vfx.spawnDirectionalSparks(target.x - out * 14, target.y - 34, out, spec.secondaryColor, '#FFFFFF', this.lowFxMode ? 3 : 7);
+        }
+        const free = target.state === 'hit' && target.invulnFrames <= 0;
         if (inAir) {
-          this.airImpact(attacker, target, launcher, isFinisher);
+          this.airImpact(target, out, launcher, isFinisher);
           if (target.hitstunFrames > 0 || target.hp <= 0) airHit = true;
+        } else if (hit.shove && free && (hit.shove > 0 || Math.abs(dx) > 30)) {
+          target.vx = out * hit.shove;
         }
         if (chargeLvl > 0 && evo.chargedHeal > 0) {
           const heal = Math.min(attacker.maxHp - attacker.hp, Math.round(rawDamage * evo.chargedHeal));
@@ -3619,14 +3656,22 @@ export class PixelCombatEngine {
           }
         }
       }
-    }
-    // Quem acerta no ar fica no ar, um número limitado de vezes por pulo
-    if (airHit && attacker.airHits < AIR.maxHits && attacker.state !== 'hit' && attacker.state !== 'death') {
-      attacker.airHits += 1;
-      attacker.vy = launcher ? AIR.launchSelfVy : Math.min(attacker.vy, AIR.hoverVy);
-      if (launcher) {
-        this.vfx.spawnDirectionalSparks(attacker.x + attacker.facing * 24, attacker.y - 20, attacker.facing, spec.primaryColor, spec.secondaryColor, this.lowFxMode ? 4 : 10);
+      // Quem acerta no ar fica no ar, um número limitado de vezes por pulo
+      if (airHit && !lifted && attacker.airHits < AIR.maxHits && attacker.state !== 'hit' && attacker.state !== 'death') {
+        lifted = true;
+        attacker.airHits += 1;
+        attacker.vy = launcher ? AIR.launchSelfVy : Math.min(attacker.vy, AIR.hoverVy);
+        if (launcher) {
+          this.vfx.spawnDirectionalSparks(attacker.x + attacker.facing * 24, attacker.y - 20, attacker.facing, spec.primaryColor, spec.secondaryColor, this.lowFxMode ? 4 : 10);
+        }
       }
+    };
+    swing.sweep();
+    swing.live = hit.clip !== undefined;
+
+    if (hit.recoil && attacker.y === 0 && attacker.state === 'attack') {
+      attacker.vx = -attacker.facing * hit.recoil;
+      this.lunging.delete(attacker);
     }
 
     if (isFinisher) {
@@ -3681,7 +3726,7 @@ export class PixelCombatEngine {
         Math.max(0, (spriteNormalizer.getCharacter(target.characterId)?.sheets.block.frames.length ?? 1) - 1)
       );
       this.pushAfterimage(target, '#54FFE8');
-      this.hitstopFrames = 5;
+      this.hitstopFrames = Math.max(this.hitstopFrames, 5);
       this.slowMoTimer = Math.max(this.slowMoTimer, 0.14);
       this.vfx.spawnHitspark(target.x, target.y - 34, target.facing, '#54FFE8', '#FFD966', true, 'parry');
       this.vfx.spawnDirectionalSparks(target.x, target.y - 34, target.facing, '#54FFE8', '#FFFFFF', 10);
@@ -3749,7 +3794,7 @@ export class PixelCombatEngine {
         } else {
           this.setActorState(target, 'hit', true);
         }
-        this.hitstopFrames = 6;
+        this.hitstopFrames = Math.max(this.hitstopFrames, 6);
         this.triggerScreenShake(8, 4);
         const crashDir: 1 | -1 = attacker ? attacker.facing : 1;
         this.vfx.spawnHitspark(
@@ -4030,7 +4075,7 @@ export class PixelCombatEngine {
       this.isDuelMode() || target.isBoss || target.team === 'p1';
     if (isDramaticKo) {
       this.slowMoTimer = 0.44;
-      this.hitstopFrames = 6;
+      this.hitstopFrames = Math.max(this.hitstopFrames, 6);
       this.zoomPunch = 0.055;
       this.koFlashFrames = 2;
       this.triggerScreenShake(10, 5);
@@ -4119,6 +4164,11 @@ export class PixelCombatEngine {
     );
   }
 
+  /** Quadro da folha a desenhar: o ataque comum escolhe a ordem dos quadros. */
+  private shownFrame(actor: FighterActor): number {
+    return actor.swing?.hit.clip?.frames[actor.frameIndex] ?? actor.frameIndex;
+  }
+
   private pushAfterimage(actor: FighterActor, colorOverride?: string): void {
     const spec = CHARACTERS_DB[actor.characterId];
     const palSpec = getPaletteSpec(actor.palette);
@@ -4126,7 +4176,7 @@ export class PixelCombatEngine {
       characterId: actor.characterId,
       palette: actor.palette,
       state: actor.state,
-      frameIndex: actor.frameIndex,
+      frameIndex: this.shownFrame(actor),
       x: Math.round(actor.x),
       y: Math.round(actor.y),
       facing: actor.facing,
@@ -5055,7 +5105,8 @@ export class PixelCombatEngine {
     const char = spriteNormalizer.getCharacter(actor.characterId);
     if (!char) return;
     const sheet = char.sheets[actor.state];
-    const frame = sheet.frames[actor.frameIndex % sheet.frames.length];
+    const shown = this.shownFrame(actor);
+    const frame = sheet.frames[shown % sheet.frames.length];
     if (!frame) return;
 
     const impact = Math.min(1, (actor.impactFrames ?? 0) / 10);
@@ -5067,7 +5118,7 @@ export class PixelCombatEngine {
       spriteNormalizer.getPalettedFrame(
         actor.characterId,
         actor.state,
-        actor.frameIndex,
+        shown,
         actor.palette,
         actor.tintFilter
       ) ?? frame.canvas;
@@ -5080,7 +5131,7 @@ export class PixelCombatEngine {
       const blurTint = spriteNormalizer.getTintedAfterimage(
         actor.characterId,
         actor.state,
-        actor.frameIndex,
+        shown,
         spec.afterimageColor
       );
       if (blurTint) {
@@ -5171,7 +5222,7 @@ export class PixelCombatEngine {
         const glow = spriteNormalizer.getTintedAfterimage(
           actor.characterId,
           actor.state,
-          actor.frameIndex,
+          shown,
           tg.flashColor
         );
         if (glow) {
@@ -5206,7 +5257,7 @@ export class PixelCombatEngine {
         const crushTint = spriteNormalizer.getTintedAfterimage(
           actor.characterId,
           actor.state,
-          actor.frameIndex,
+          shown,
           '#FF3864'
         );
         if (crushTint) {
@@ -5235,7 +5286,7 @@ export class PixelCombatEngine {
         const chargeTint = spriteNormalizer.getTintedAfterimage(
           actor.characterId,
           actor.state,
-          actor.frameIndex,
+          shown,
           glowColor
         );
         if (chargeTint) {
@@ -5258,7 +5309,7 @@ export class PixelCombatEngine {
         const poisonTint = spriteNormalizer.getTintedAfterimage(
           actor.characterId,
           actor.state,
-          actor.frameIndex,
+          shown,
           '#3BFF6F'
         );
         if (poisonTint) {
@@ -5279,7 +5330,7 @@ export class PixelCombatEngine {
       const parryTint = spriteNormalizer.getTintedAfterimage(
         actor.characterId,
         actor.state,
-        actor.frameIndex,
+        shown,
         '#7CF9FF'
       );
       if (parryTint) {

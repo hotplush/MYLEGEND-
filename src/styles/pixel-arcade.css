@@ -6157,6 +6157,12 @@ button:focus:not(:focus-visible) {
   .gm-sel-skill-desc {
     -webkit-line-clamp: 2;
   }
+
+  /* A coluna da esquerda desce até aqui: a equipe fica do lado direito */
+  .gm-sel-team {
+    grid-column: 2 / -1;
+    justify-content: flex-end;
+  }
 }
 
 /* Modo Leve na Seleção */

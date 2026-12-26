@@ -116,7 +116,7 @@ const TRACKS: Partial<Record<CharacterId, SkillStep[][]>> = {
     ],
     [
       { text: t('Recarrega 20% mais rápido.'), move: { cooldown: 0.8 } },
-      { text: t('A lança quebra a defesa e queima.'), move: { armorBreak: true, addStatus: { effect: 'burn', duration: 2.6, power: 10 } } },
+      { text: t('A lança quebra a defesa e prende 50% mais tempo.'), move: { armorBreak: true, statusTime: 1.5 } },
       { text: t('Arremessa 2 lanças.'), move: { count: 1 } },
     ],
     [

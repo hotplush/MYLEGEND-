@@ -12,7 +12,7 @@
 - **Status das Builds CI (GitHub Actions):**
   - `Build HTML5 Compact (Y8 / Portals)` (`.github/workflows/build-html5-y8.yml`) → **VERDE** · Pacote `grimm-mara-html5-y8.zip`: **18.76 MB**
   - `Android APK Builder (Capacitor)` (`.github/workflows/android-apk.yml`) → **VERDE** · APK: **28 MB** (antes 52)
-  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 162 testes
+  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 180 testes
 
 ---
 
@@ -335,6 +335,40 @@ Itens N8, N9, N11 e N12 da auditoria. Suíte nova: `ajuste` (7 testes; 6 falham 
 - [x] **Tiro duplo da Musg:** saía sempre primeiro o da esquerda da tela, e isso mudava para onde o rival voava. Agora a ordem segue o olhar. Já era assim na 2.5.1; o teste do espelho pegou.
 - **Medido antes e depois** (robôs, 64 lutas ou 84 partidas por linha; diferença de até uns 10 pontos pode ser acaso): quem joga bem vence 53% → 58% no 1x1 Normal, 19% → 20% no Difícil, 83% → 81% na Horda Normal e 70% → 75% na Difícil. Quem só agarra vence 37% → 37% na Horda Normal. Quem abusa de cancelar a ULT vence o mesmo que quem não abusa.
 - [ ] **Não testado no tablet:** o passo do agarrão e a volta do botão da ULT (A8 e A9 em `docs/PARTE_DO_DONO.md`).
+
+---
+
+## 3.12 Identidade dos golpes, versão 2.6.0 (`2026-12-26`, Claude)
+
+Antes, o ataque comum e o carregado das 4 lendas eram o mesmo golpe com outra roupa (42 quadros por sequência, dano 65 a 71, alcance 64 a 68). Agora cada lenda tem o seu jeito, descrito em **um arquivo só: `src/data/attackStyles.ts`**. Inimigos e chefes usam o `BASE_STYLE`, com os números antigos. O save não mudou.
+
+| Lenda | Estilo | Sequência | Segurar o ataque |
+|---|---|---|---|
+| Ceifador | CEIFA LONGA | lento, pesado, o maior alcance; a ponta (24 px) dá +15% | ceifada, a mais forte de todas |
+| Caboclo | CORRENTEZA | pega frente **e costas**; os dois primeiros puxam, o terceiro joga longe | jato que empurra, com mais armadura |
+| Curupira | FÚRIA DA ONÇA | o mais rápido e o mais curto, avança a cada golpe | pisada que levanta dos dois lados |
+| Cuca | GARRA E FEITIÇO | arranha duas vezes e recua no terceiro | feitiço de longe |
+
+- [x] **O corte vale enquanto aparece** (`swing`, `clip.until`), uma vez por inimigo. Antes valia um quadro só. Quem esquiva no meio dele não leva depois.
+- [x] **Rastro próprio** para cada um dos 16 golpes (`drawAttackTrail` em `src/engine/energyVfx.ts`), do tamanho exato do dano. Som com tom próprio (`pitch`).
+- [x] **Especiais que repetiam função:** a **lança do Curupira** (SP2) para no primeiro inimigo e prende por 0,65 s, em vez de atravessar como a onda (SP1); as **erupções do Ceifador** (SP2) batiam mais que o Ultimate dele (273 contra 232) e baixaram de 146 para 104 de base; o **escudo do Caboclo** (SP1) também passava do Ultimate, baixou de 126 para 104 e agora **apaga tiros inimigos** (`erasesShots`). Há um teste: nenhum especial comum passa de 90% do Ultimate.
+- [x] **Evolução da lança:** o passo "quebra a defesa e queima" virou "quebra a defesa e prende 50% mais tempo". Quem já comprou fica com o efeito novo.
+- [x] **CPU:** não entra mais no meio de um corte que ainda vale (`estaAberto` em `src/modes/duelBrain.ts`), e percebe golpes repetidos da mesma sequência.
+- [x] **Telas:** a aba ATK da seleção explica o estilo; a LISTA DE GOLPES da pausa também, com o texto da lenda no fim (ele saiu da aba ATK). Em tela baixa, o botão LUTA 1X1 / EQUIPE não fica mais em cima do texto.
+- [x] **Erro antigo achado pelo espelho:** dois golpes no mesmo quadro, um deles com parry, davam pausa de impacto diferente conforme o lado. Agora vale sempre a maior.
+- [x] O robô `bom` dos testes aperta no ritmo de cada lutador.
+- [x] Testes: suíte `identidade` (17; 10 dos 13 primeiros falham na 2.5.2) e um de tela em 1152×720 e 844×390.
+
+| Vitórias por lenda, antes → depois | 1x1 Normal | 1x1 Difícil | Horda Normal | Horda Difícil | Na mão da CPU |
+|---|---|---|---|---|---|
+| Curupira | 56 → 56% | 17 → 16% | 82 → 75% | 64 → 64% | 42 → 69% |
+| Ceifador | 78 → 67% | 31 → 27% | 89 → 100% | 75 → 79% | 79 → 52% |
+| Caboclo | 50 → 48% | 9 → 16% | 71 → 96% | 68 → 71% | 69 → 57% |
+| Cuca | 41 → 73% | 14 → 25% | 75 → 93% | 86 → 75% | 62 → 59% |
+
+São 64 lutas (1x1) ou 28 partidas (Horda) por casa: diferença de até uns 15 pontos pode ser acaso. A Horda Normal ficou um pouco mais fácil no conjunto (79% → 91%).
+
+- [ ] **Não testado no tablet:** o peso e o ritmo de cada lenda (A10 em `docs/PARTE_DO_DONO.md`).
 
 ---
 

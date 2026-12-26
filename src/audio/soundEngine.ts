@@ -671,7 +671,7 @@ class VisceralSoundEngine {
   private lastPlayedAt = new Map<string, number>();
 
   /** Toca uma variação de `base`. Retorna false se o arquivo ainda não carregou (cai no sintetizador). */
-  private playVariant(base: string, volume: number, pitchSpread = 0.08, pan = 0): boolean {
+  private playVariant(base: string, volume: number, pitchSpread = 0.08, pan = 0, rate = 1): boolean {
     if (this.sfxMuted) return true;
     const count = SFX_VARIANTS[base] ?? 1;
     let pick = Math.floor(Math.random() * count);
@@ -683,7 +683,7 @@ class VisceralSoundEngine {
     if (now - (this.lastPlayedAt.get(base) ?? -1) < 0.045) return true;
     this.lastPlayedAt.set(base, now);
     this.lastVariant.set(base, pick);
-    return this.tryPlaySample(key, volume, pitchSpread, pan);
+    return this.tryPlaySample(key, volume, pitchSpread, pan, rate);
   }
 
   public getBgmVolume(): number {
@@ -1040,14 +1040,15 @@ class VisceralSoundEngine {
     this.playFilteredUiTone(300 * this.randPitch(0.02), 440, 0.034, 0.055);
   }
 
-  public playSwing(heavy: boolean, isFinisher = false, pan = 0): void {
+  /** `pitch`: tom do golpe de cada lutador (menor que 1 é mais grave) */
+  public playSwing(heavy: boolean, isFinisher = false, pan = 0, pitch = 1): void {
     const swing = isFinisher ? 'swing_finisher' : heavy ? 'swing_heavy' : 'swing_light';
-    if (this.playVariant(swing, isFinisher ? 0.34 : 0.26, 0.1, pan)) return;
+    if (this.playVariant(swing, isFinisher ? 0.34 : 0.26, 0.1, pan, pitch)) return;
     if (this.sfxMuted || !this.claimVoice(0.22)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
-    const p = this.randPitch(0.09);
+    const p = this.randPitch(0.09) * pitch;
     const out = this.createPanNode(ctx, pan);
 
     const src = ctx.createBufferSource();

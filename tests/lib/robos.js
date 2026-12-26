@@ -4,6 +4,7 @@
  */
 import { spriteNormalizer } from '/src/engine/spriteNormalizer.ts';
 import { PixelCombatEngine } from '/src/engine/combatEngine.ts';
+import { attackStyleOf } from '/src/data/attackStyles.ts';
 import { CHARACTERS_DB } from '/src/data/charactersDb.ts';
 import { saveManager } from '/src/engine/saveManager.ts';
 import { soundEngine } from '/src/audio/soundEngine.ts';
@@ -177,7 +178,8 @@ export const ROBOS = {
         if (seq % 4 === 3) especial(e, j, eu, 1);
         else e.triggerAction(j, 'attack');
         seq += 1;
-        plano = seq % 4 === 3 ? 20 : 17;
+        // Aperta no ritmo do lutador, como quem já o conhece (17 quadros no ritmo comum)
+        plano = seq % 4 === 3 ? 20 : Math.ceil(attackStyleOf(eu.characterId).steps[0].cooldown * 60);
       }
     };
   },

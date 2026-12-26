@@ -59,6 +59,7 @@ interface Brain {
   habits: Record<Habit, number>;
   lastState: FighterActor['state'];
   lastFrame: number;
+  lastFired: boolean;
   actionId: number;
   handledId: number;
   punishedId: number;
@@ -106,6 +107,7 @@ function newBrain(): Brain {
     habits: { attack: 2, throw: 0.6, block: 1, jump: 0.6, retreat: 0.6, shoot: 0.8 },
     lastState: 'idle',
     lastFrame: 0,
+    lastFired: false,
     actionId: 0,
     handledId: 0,
     punishedId: 0,
@@ -160,11 +162,18 @@ function learn(brain: Brain, habit: Habit): void {
   brain.habits[habit] += 1;
 }
 
+/** Dá para bater nele agora: errou, foi quebrado ou o golpe já passou. */
+export const estaAberto = (target: FighterActor): boolean =>
+  target.guardCrushFrames > 4 ||
+  target.throwWhiffFrames > 4 ||
+  (target.hitstunFrames > 12 && target.y > -6) ||
+  (isSwing(target.state) && target.stateTriggerFired && !target.swing?.live);
+
 /** Tira uma "foto" do jogador e aprende com cada ação nova. */
 function observe(brain: Brain, actor: FighterActor, target: FighterActor, delay: number): Snapshot | null {
   const fresh =
     target.state !== brain.lastState ||
-    (isSwing(target.state) && target.frameIndex < brain.lastFrame);
+    (isSwing(target.state) && (target.frameIndex < brain.lastFrame || (brain.lastFired && !target.stateTriggerFired)));
   if (fresh) {
     brain.actionId += 1;
     const dist = Math.abs(target.x - actor.x);
@@ -178,6 +187,7 @@ function observe(brain: Brain, actor: FighterActor, target: FighterActor, delay:
   }
   brain.lastState = target.state;
   brain.lastFrame = target.frameIndex;
+  brain.lastFired = target.stateTriggerFired;
   brain.seen.push({
     x: target.x,
     y: target.y,
@@ -186,11 +196,7 @@ function observe(brain: Brain, actor: FighterActor, target: FighterActor, delay:
     fired: target.stateTriggerFired,
     blocking: target.isBlocking,
     charging: target.chargeTime > 0.3,
-    open:
-      target.guardCrushFrames > 4 ||
-      target.throwWhiffFrames > 4 ||
-      (target.hitstunFrames > 12 && target.y > -6) ||
-      (isSwing(target.state) && target.stateTriggerFired),
+    open: estaAberto(target),
     actionId: brain.actionId,
   });
   while (brain.seen.length > delay + 1) brain.seen.shift();

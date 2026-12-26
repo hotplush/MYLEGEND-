@@ -1,6 +1,6 @@
 # Sua parte: sprites e artes
 
-**Lista única e sempre atualizada** do que só você pode fazer. A cada mudança no jogo que precise de arte nova, a linha entra aqui no mesmo envio. Conferida arquivo por arquivo em `2026-12-25`.
+**Lista única e sempre atualizada** do que só você pode fazer. A cada mudança no jogo que precise de arte nova, a linha entra aqui no mesmo envio. Conferida arquivo por arquivo em `2026-12-26`.
 
 - `[ ]` falta · `[x]` chegou e está ligado no jogo.
 - **Nada aqui trava o jogo:** cada item já funciona com arte emprestada (a coluna "Hoje usa" diz qual).
@@ -69,8 +69,8 @@ Pose de defesa: os 4 usam a pose parada. Uma folha `4×1` (4 quadros) resolve.
 
 Golpes que hoje repetem a animação de outro:
 
-- [ ] `public/sprites/v2/curupira/curupira_06_attack.png` · combo de garras `4×2` · hoje usa um pedaço do Ultimate
-- [ ] `public/sprites/v2/curupira/curupira_07_heavy.png` · golpe pesado `4×2` · hoje usa o 1º especial
+- [ ] `public/sprites/v2/curupira/curupira_06_attack.png` · **o mais urgente desde a 2.6.0** · combo de garras `4×2`: 1 a 3 garra descendo, 4 e 5 garra subindo, 6 a 8 as duas cruzadas · hoje usa um pedaço do Ultimate, e os 3 golpes têm a mesma pose (só o rastro muda)
+- [ ] `public/sprites/v2/curupira/curupira_07_heavy.png` · golpe carregado `4×2`: **pisada** no chão com fogo dos dois lados · hoje usa o 1º especial
 - [ ] `public/sprites/v2/caboclo/caboclo_09_special2.png` · Fogo Fátuo `4×2` · hoje usa o golpe pesado
 
 ## 4. Consertar folhas que já existem

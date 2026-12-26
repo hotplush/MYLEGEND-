@@ -19,9 +19,11 @@ import type {
   StatusEffectType,
 } from '../types/game';
 import { GROUND_Y, LOGICAL_WIDTH } from '../renderer/pixelArenaRenderer';
+import type { TrailKind } from '../data/attackStyles';
 import { spriteNormalizer } from './spriteNormalizer';
 import {
   CRYSTAL_FLOAT_Y,
+  drawAttackTrail,
   drawCrescentWave,
   drawEnergyBeam,
   drawEnergyOrb,
@@ -61,6 +63,25 @@ const BEAM_MARGIN = 0.1;
 /** As tiras de efeito têm a arte até 48% da largura para cada lado do centro. */
 const ART_HALF = 0.48;
 
+/** Metade do corpo de quem apanha: o rastro do ataque para onde ele encosta. */
+const BODY_HALF = 18;
+/** Segundos do rastro: golpe leve, terceiro golpe e carregado */
+const TRAIL_SEC = [0.15, 0.15, 0.18, 0.22];
+
+interface AttackTrail {
+  owner: FighterActor;
+  state: FighterActor['state'];
+  kind: TrailKind;
+  facing: 1 | -1;
+  front: number;
+  back: number;
+  primary: string;
+  secondary: string;
+  blow: 0 | 1 | 2 | 3;
+  /** 0 = acabou de sair, 1 = sumiu */
+  age: number;
+}
+
 /** Alcance do golpe em área neste instante. O desenho e o dano usam este mesmo número. */
 function burstReach(b: BeamVfx): number {
   return b.length * Math.min(1, 0.5 + (b.timer / b.duration) * 2.5);
@@ -88,6 +109,8 @@ export class PixelVfxSystem {
   public dustEffects: PixelDustEffect[] = [];
   /** Onda de choque do escape: só desenho, o empurrão é do motor da luta */
   private rings: Array<{ x: number; y: number; radius: number; color: string; age: number }> = [];
+  /** Rastro dos ataques: acompanha quem bate. Só desenho, com as medidas do golpe. */
+  private trails: AttackTrail[] = [];
   public floats: FloatingPixelNumber[] = [];
   public lootDrops: PixelLootDrop[] = [];
   private nextId = 1;
@@ -137,6 +160,7 @@ export class PixelVfxSystem {
       this.hitsparks.length +
       this.dustEffects.length +
       this.rings.length +
+      this.trails.length +
       this.floats.length +
       this.lootDrops.length
     );
@@ -153,6 +177,7 @@ export class PixelVfxSystem {
     this.hitsparks = [];
     this.dustEffects = [];
     this.rings = [];
+    this.trails = [];
     this.floats = [];
     this.lootDrops = [];
   }
@@ -173,6 +198,32 @@ export class PixelVfxSystem {
   public spawnShockRing(x: number, y: number, radius: number, color: string): void {
     this.rings.push({ x, y, radius, color, age: 0 });
     if (this.rings.length > 4) this.rings.shift();
+  }
+
+  /** `reach` e `behind` são o alcance até o centro do alvo; o desenho para na borda do corpo dele. */
+  public spawnTrail(
+    owner: FighterActor,
+    kind: TrailKind,
+    reach: number,
+    behind: number,
+    primary: string,
+    secondary: string,
+    /** Qual golpe: 1º, 2º e 3º da sequência, ou o carregado (3) */
+    blow: 0 | 1 | 2 | 3
+  ): void {
+    this.trails.push({
+      owner,
+      state: owner.state,
+      kind,
+      facing: owner.facing,
+      front: reach - BODY_HALF,
+      back: Math.max(0, behind - BODY_HALF),
+      primary,
+      secondary,
+      blow,
+      age: 0,
+    });
+    if (this.trails.length > 8) this.trails.shift();
   }
 
   private pushParticle(pt: PixelParticle): void {
@@ -386,6 +437,7 @@ export class PixelVfxSystem {
     anchorGround?: boolean;
     multiHitCount?: number;
     armorBreak?: boolean;
+    erasesShots?: boolean;
     onHitStatus?: { effect: StatusEffectType; duration: number; power?: number };
     paletteFilter?: string;
     strength?: number;
@@ -416,6 +468,7 @@ export class PixelVfxSystem {
       multiHitInterval: hits > 1 ? (params.duration * 0.78) / hits : params.duration,
       multiHitTimer: 0,
       armorBreak: params.armorBreak,
+      erasesShots: params.erasesShots,
       onHitStatus: params.onHitStatus,
       strength: params.strength,
       timer: 0,
@@ -722,6 +775,15 @@ export class PixelVfxSystem {
       }
 
       // Multi-hit ticks (ex: chicotadas múltiplas da Foice Gigante do Ceifador!)
+      if (b.erasesShots) {
+        for (let k = this.projectiles.length - 1; k >= 0; k--) {
+          const p = this.projectiles[k];
+          if (p.team === b.team || Math.hypot(p.x - b.x, p.y - b.y) > burstReach(b) + p.width * 0.5) continue;
+          this.spawnBurst(p.x, p.y, b.primaryColor, b.secondaryColor, 8);
+          this.projectiles.splice(k, 1);
+        }
+      }
+
       const totalMultiHits = b.multiHitCount ?? 1;
       if (totalMultiHits > 1 && b.timer >= 0.03 && b.timer <= b.duration * 0.9) {
         b.multiHitTimer = (b.multiHitTimer ?? 0) + dt;
@@ -1028,6 +1090,13 @@ export class PixelVfxSystem {
     }
 
     // 6B. Dust Effects (dust_dash.jpg / dust_land.jpg 4x1 a 18 FPS)
+    for (let i = this.trails.length - 1; i >= 0; i--) {
+      const tr = this.trails[i];
+      tr.age += dt / TRAIL_SEC[tr.blow];
+      // Interrompido, o golpe some na hora: não sobra rastro que não corta
+      if (tr.age >= 1 || tr.owner.state !== tr.state) this.trails.splice(i, 1);
+    }
+
     for (let i = this.rings.length - 1; i >= 0; i--) {
       this.rings[i].age += dt;
       if (this.rings[i].age >= RING_SEC) this.rings.splice(i, 1);
@@ -1213,6 +1282,10 @@ export class PixelVfxSystem {
       ctx.scale(du.facing, 1);
       ctx.drawImage(fr, -Math.round(drawW * 0.5), -drawH + 4, drawW, drawH);
       ctx.restore();
+    }
+
+    for (const tr of this.trails) {
+      drawAttackTrail(ctx, toScreenX(tr.owner.x), Math.round(GROUND_Y + tr.owner.y), tr.facing, tr.kind, tr.front, tr.back, tr.age, tr.primary, tr.secondary, tr.blow);
     }
 
     for (const r of this.rings) {

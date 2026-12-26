@@ -138,6 +138,46 @@ testes['evoluir um golpe pela tela'] = async (ok, amb) => {
     ok(p.erros.length === 0, p.erros.join(' | '));
   }));
 };
+testes['a seleção e a pausa explicam o jeito de lutar de cada lenda'] = async (ok, amb) => {
+  await Promise.all([{ width: 1152, height: 720 }, { width: 844, height: 390 }].map(async (tamanho) => {
+    const p = await abrirJogo(amb, { tamanho });
+    await IR.fight(p);
+    const nomes = new Set();
+    for (const lenda of ['CEIFADOR', 'CABOCLO', 'CUCA', 'CURUPIRA']) {
+      await p.locator(`[role="listbox"] [aria-label^="${lenda}"]`).first().click();
+      await p.locator('.gm-sel-skill-tab').first().click();
+      await p.waitForTimeout(250);
+      const r = await p.evaluate(() => {
+        const d = document.querySelector('.gm-sel-skill-desc');
+        return { nome: document.querySelector('.gm-sel-skill-name').textContent, texto: d.textContent, corta: d.scrollHeight > d.clientHeight + 1, fora: d.getBoundingClientRect().bottom > innerHeight };
+      });
+      nomes.add(r.nome);
+      ok(/Segure: /.test(r.texto), `${lenda}: não explica o golpe carregado: ${r.texto}`);
+      ok(!r.corta && !r.fora, `${lenda}: texto cortado em ${tamanho.width}x${tamanho.height}`);
+      if (amb.fotos) await p.screenshot({ path: `${amb.fotos}/estilo-${lenda}-${tamanho.width}.png` });
+    }
+    // Nenhum botão pode ficar em cima do texto, sozinho ou com parceiro
+    const coberto = () => p.evaluate(() => {
+      const c = (e) => e.getBoundingClientRect();
+      const d = c(document.querySelector('.gm-sel-skill-desc'));
+      return [...document.querySelectorAll('.gm-sel-team > *')].filter((b) => { const r = c(b); return r.left < d.right && r.right > d.left && r.top < d.bottom && r.bottom > d.top; }).map((b) => b.innerText);
+    });
+    ok((await coberto()).length === 0, `em cima do texto em ${tamanho.width}: ${await coberto()}`);
+    await p.locator('.gm-sel-team-btn.is-size').click();
+    ok((await coberto()).length === 0, `2x2, em cima do texto em ${tamanho.width}: ${await coberto()}`);
+    if (amb.fotos) await p.screenshot({ path: `${amb.fotos}/estilo-2x2-${tamanho.width}.png` });
+    await p.locator('.gm-sel-team-btn.is-size').click();
+    ok(nomes.size === 4, `nomes repetidos: ${[...nomes].join(', ')}`);
+    await lutar(p);
+    await p.waitForTimeout(400);
+    await p.keyboard.press('Escape');
+    await p.locator('button', { hasText: /GOLPES/ }).first().click({ timeout: 8000 });
+    const lista = await p.locator('.gm-pause-movelist').innerText();
+    ok(/Segure: /.test(lista) && /A LENDA/i.test(lista), `pausa não explica o estilo: ${lista.slice(0, 200)}`);
+    if (amb.fotos) await p.screenshot({ path: `${amb.fotos}/estilo-pausa-${tamanho.width}.png` });
+    ok(p.erros.length === 0, p.erros.join(' | '));
+  }));
+};
 testes['progresso com problema avisa no menu e fecha com um toque'] = async (ok, amb) => {
   const p = await amb.pagina();
   await p.goto(amb.url + 'package.json');

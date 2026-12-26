@@ -9,6 +9,7 @@ import type {
   PaletteId,
   SaveDataV2,
 } from '../types/game';
+import { attackStyleOf } from '../data/attackStyles';
 import { CHARACTERS_DB, PLAYABLE_CHARACTERS } from '../data/charactersDb';
 import { HORDE_BIOMES, HORDE_LEVELS, HORDE_TEAM, countWaves, getLevelInfo } from '../data/hordeConfig';
 import { evolveMoves, getSkillTracks } from '../data/skillEvolution';
@@ -528,12 +529,13 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
   const canEvolve = focusLevel !== null && getSkillTracks(focusCharId).length > 0;
   const freePoints = canEvolve ? saveManager.getSkillPoints(focusCharId) : 0;
 
+  const focusStyle = attackStyleOf(focusCharId);
   const activeSkillInfo =
     activeSkillIdx === 0
       ? {
-          title: t('COMBO & GOLPE CARREGADO'),
+          title: focusStyle.name || t('COMBO & GOLPE CARREGADO'),
           meta: t`Dano ${focusSpec.attackDamage} · ${hints.charge}`,
-          desc: focusSpec.lore ?? focusSpec.title,
+          desc: focusStyle.text ? `${focusStyle.text} ${focusStyle.hold}` : focusSpec.title,
         }
       : {
           title: focusSpec.specials[activeSkillIdx - 1].name,

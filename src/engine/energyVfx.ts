@@ -1,3 +1,4 @@
+import type { TrailKind } from '../data/attackStyles';
 import { GROUND_Y } from '../renderer/pixelArenaRenderer';
 
 /**
@@ -616,5 +617,144 @@ export function drawFloatingPlatform(
   }
   // Brilho suave da magia de levitação
   softGlow(ctx, sx + width / 2, sy + depth, width * 0.35, accent, 0.18);
+  ctx.restore();
+}
+
+/* -------------------------------------------------------------------------- */
+/* RASTRO DO ATAQUE COMUM E DO GOLPE CARREGADO                                */
+/* -------------------------------------------------------------------------- */
+/** Meia-lua com pontas finas, por cima de uma elipse. Ângulos em radianos, 0 = para a frente. */
+function crescent(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  thick: number,
+  from: number,
+  to: number
+): void {
+  const n = 18;
+  ctx.beginPath();
+  for (let i = 0; i <= n; i++) {
+    const a = from + ((to - from) * i) / n;
+    ctx.lineTo(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry);
+  }
+  for (let i = n; i >= 0; i--) {
+    const a = from + ((to - from) * i) / n;
+    const w = thick * Math.sin((Math.PI * i) / n);
+    ctx.lineTo(cx + Math.cos(a) * (rx - w), cy + Math.sin(a) * (ry - w * 0.7));
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+/**
+ * Rastro do golpe, da medida exata do acerto: `front` e `back` são pixels à frente e atrás do lutador.
+ * O comprimento é inteiro desde o primeiro quadro; o tempo só afina e apaga.
+ */
+export function drawAttackTrail(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  dir: 1 | -1,
+  kind: TrailKind,
+  front: number,
+  back: number,
+  /** 0 = acabou de sair, 1 = sumiu */
+  age: number,
+  primary: string,
+  secondary: string,
+  /** Qual golpe: 1º, 2º e 3º da sequência, ou o carregado (3) */
+  blow: 0 | 1 | 2 | 3
+): void {
+  const fade = Math.min(1, (1 - age) * 1.8);
+  const slim = 1 - age * 0.55;
+  const alpha = [0.5, 0.5, 0.66, 0.8][blow] * fade;
+  // Garra: o 1º golpe desce, o 2º sobe e o 3º cruza os dois
+  const cuts = blow === 1 ? [-1] : blow === 2 ? [1, -1] : [1];
+  const mid = (front - back) / 2;
+  const half = (front + back) / 2;
+  // Cada forma sai duas vezes: a cor do lutador por fora e o miolo claro, mais fino
+  const layers: Array<[string, number]> = [
+    [withAlpha(primary, alpha), 1],
+    [withAlpha(secondary, alpha * 0.9), 0.42],
+  ];
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.scale(dir, 1);
+  ctx.globalCompositeOperation = 'lighter';
+  for (const [color, size] of layers) {
+    const w = size * slim;
+    ctx.fillStyle = color;
+    if (kind === 'scythe') {
+      if (blow !== 1) crescent(ctx, front * 0.2, -38, front * 0.8, 24, 15 * w, -1.9, 1.15);
+      if (blow !== 0) crescent(ctx, front * 0.2, -40, front * 0.8, 30, 15 * w, 2, -1.1);
+    } else if (kind === 'current') {
+      // A água sobe a cada golpe: pés, joelho e cintura
+      const y = [-13, -24, -32][blow] ?? -13;
+      crescent(ctx, mid, y, half, 11 + blow * 3, (10 + blow * 2) * w, -0.35, Math.PI + 0.35);
+      crescent(ctx, mid, y - 2, half * 0.96, 9 + blow * 2, 5 * w, Math.PI + 0.2, Math.PI * 2 - 0.2);
+    } else if (kind === 'claw' || kind === 'scratch') {
+      for (const cut of cuts) for (const k of [-1, 0, 1]) {
+        ctx.save();
+        ctx.translate(front * 0.4, -36);
+        ctx.scale(1, cut);
+        ctx.translate(0, k * (kind === 'claw' ? 7 : 10));
+        if (kind === 'scratch') ctx.rotate(-0.16);
+        crescent(ctx, 0, 0, front * (0.6 - Math.abs(k) * 0.05), kind === 'claw' ? 16 : 18, (blow === 2 ? 7 : 6) * w, -1.4, 0.3);
+        ctx.restore();
+      }
+    } else if (kind === 'thrust') {
+      ctx.beginPath();
+      ctx.moveTo(8, -38);
+      ctx.lineTo(front * 0.72, -38 - 13 * w);
+      ctx.lineTo(front, -38);
+      ctx.lineTo(front * 0.72, -38 + 13 * w);
+      ctx.closePath();
+      ctx.fill();
+      crescent(ctx, front * 0.3, -38, front * 0.7, 24, 11 * w, -1, 1);
+    } else if (kind === 'water') {
+      ctx.beginPath();
+      ctx.moveTo(10, -34 - 5 * w);
+      ctx.quadraticCurveTo(front * 0.5, -36 - 8 * w, front * 0.82, -36 - 22 * w);
+      ctx.lineTo(front * 0.82, -30 + 20 * w);
+      ctx.quadraticCurveTo(front * 0.5, -32 + 8 * w, 10, -34 + 5 * w);
+      ctx.closePath();
+      ctx.fill();
+      crescent(ctx, front * 0.62, -34, front * 0.38, 28, 12 * w, -1.45, 1.45);
+    } else if (kind === 'stomp') {
+      crescent(ctx, mid, -4, half, 10, 9 * w, -0.3, Math.PI + 0.3);
+      // Línguas de fogo ao longo do anel, mais altas perto do pé
+      for (let i = 0; i < 9; i++) {
+        const u = (i / 8) * 2 - 1;
+        const h = (30 - Math.abs(u) * 16) * w * (i % 2 ? 0.72 : 1);
+        const x = mid + u * half * 0.93;
+        ctx.beginPath();
+        ctx.moveTo(x - 6 * size, -2);
+        ctx.quadraticCurveTo(x - 3, -h * 0.6, x + (i % 2 ? 2 : -2), -h);
+        ctx.quadraticCurveTo(x + 5, -h * 0.5, x + 6 * size, -2);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(20, -40);
+      ctx.lineTo(front * 0.8, -40 - 8 * w);
+      ctx.lineTo(front * 0.8, -40 + 8 * w);
+      ctx.closePath();
+      ctx.fill();
+      // A explosão do feitiço na ponta: quatro raios em volta de um miolo
+      const r = 21 * (0.8 + age * 0.3) * (0.45 + size * 0.55);
+      ctx.beginPath();
+      for (let i = 0; i < 16; i++) {
+        const a = (Math.PI * i) / 8;
+        const d = i % 2 ? r * 0.45 : r;
+        ctx.lineTo(front - 21 + Math.cos(a) * d, -40 + Math.sin(a) * d);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
   ctx.restore();
 }

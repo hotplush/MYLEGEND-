@@ -13,6 +13,7 @@ import type {
   PaletteId,
   SkillModule,
 } from '../types/game';
+import { attackStyleOf } from '../data/attackStyles';
 import { CHARACTERS_DB } from '../data/charactersDb';
 import { evolveMoves } from '../data/skillEvolution';
 import { COMMON_ACTION_ICONS, getFighterActionIcons } from '../data/fighterMedia';
@@ -837,6 +838,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
               <div className="gm-settings-scroll gm-pause-movelist" aria-label={t('Lista de Golpes do Lutador')}>
                 {(() => {
                   const activeIcons = getFighterActionIcons(activeFighterSpec.id);
+                  const style = attackStyleOf(activeFighterSpec.id);
                   const activeSpIcons: [string, string, string] = [
                     activeIcons.special1,
                     activeIcons.special2,
@@ -851,7 +853,9 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                         <div className="gm-movelist-row">
                           <img src={activeIcons.atk} alt="" aria-hidden="true" className="gm-movelist-icon" />
                           <kbd className="gm-movelist-key">{hints.attack}</kbd>
-                          <span>{t('Combo 3× · Segure para Golpe Carregado (Super Armor)')}</span>
+                          <span>
+                            {style.name ? `${style.name}: ${style.text} ${style.hold}` : t('Combo 3× · Segure para Golpe Carregado (Super Armor)')}
+                          </span>
                         </div>
                         <div className="gm-movelist-row">
                           <img src={COMMON_ACTION_ICONS.dash} alt="" aria-hidden="true" className="gm-movelist-icon" />
@@ -954,6 +958,13 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
                           </div>
                         ))}
                       </div>
+
+                      {activeFighterSpec.lore && (
+                        <>
+                          <div className="gm-movelist-head">{t('A LENDA')}</div>
+                          <p className="gm-movelist-sp-desc">{activeFighterSpec.lore}</p>
+                        </>
+                      )}
                     </>
                   );
                 })()}
