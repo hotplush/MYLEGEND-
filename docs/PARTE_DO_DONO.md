@@ -17,7 +17,7 @@ Instale o APK novo **por cima** do antigo, sem desinstalar: é assim que o progr
 - [ ] **A6. Horda Infinita.** Dá vontade de jogar de novo? Alguma bênção é forte ou fraca demais?
 - [ ] **A7. Duas pessoas (2.5.1).** Se tiver controle ou teclado, jogue 1x1 contra alguém. Bater junto tira vida dos dois? Parece justo dos dois lados?
 - [ ] **A8. Agarrão na Horda (2.5.2).** Ele agora dá um passo e pega quem está ao alcance do golpe comum. Contra o escudo do bioma 4, ficou fácil de usar? O passo parece natural ou "puxa" demais?
-- [ ] **A9. Cancelar a ULT (2.5.2).** Aperte a ULT e, antes de ela sair, o Dash. O botão volta em meio segundo e a barra volta cheia. Dá para perceber que voltou?
+- [ ] **A9. Cancelar a ULT (2.5.2).** Aperte a ULT e, antes de ela sair, o Dash. O botão volta em meio segundo. Se era a ULT forte, a barra também volta, mas o tempo é curto: depois que ela fica forte, sai em 0,1 a 0,3 s. Dá para perceber que voltou?
 
 ## B. Decidir
 
