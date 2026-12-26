@@ -5,7 +5,6 @@ import type {
   CharacterId,
   CombatMilestoneEvent,
   CombatSnapshot,
-  ComboRank,
   DifficultyLevel,
   FightOpponentType,
   FightRoundPhase,
@@ -29,6 +28,7 @@ import { STAGE_RULES } from '../data/stageRules';
 import { BiomeRules } from './biomeRules';
 import { spriteNormalizer } from './spriteNormalizer';
 import { CHARGE_MAX_SEC, CHARGE_START_SEC } from './combatRules';
+import { computeComboRank, foeHud, heroHud, hordeHud, type SpecialTrio } from './hudSnapshot';
 import { drawAfterimage, drawEnemyHealthBar, drawFighter, drawPlayerTag, shownFrame, type FighterView } from './fighterRenderer';
 import {
   GROUND_Y,
@@ -49,7 +49,7 @@ import { blessingPower, drawBlessings, getBlessing, type BlessingRanks, type Ble
 import { getBattleCast } from '../data/battleCast';
 import { attackStyleOf, newSwing, type AttackHit, type AttackSwing } from '../data/attackStyles';
 import { BASE_ATTACK, evolveAttack, evolveMoves } from '../data/skillEvolution';
-import { HORDE_BIOMES, HORDE_BOSS, HORDE_CHALLENGE, HORDE_ENDLESS, HORDE_LEVELS, HORDE_RELICS, HORDE_RULES, HORDE_TEAM, countWaves, getLevelInfo } from '../data/hordeConfig';
+import { HORDE_BIOMES, HORDE_BOSS, HORDE_CHALLENGE, HORDE_ENDLESS, HORDE_LEVELS, HORDE_RELICS, HORDE_RULES, HORDE_TEAM, getLevelInfo } from '../data/hordeConfig';
 import {
   FIGHT_BALANCE_RULES,
   FINISHER_RECOVERY_SEC,
@@ -246,15 +246,6 @@ export interface PixelCombatConfig {
   endless?: boolean;
   /** Repete os sorteios de uma luta. Sem ela, cada luta sorteia a sua (`engine.seed`) */
   seed?: number;
-}
-
-function computeComboRank(combo: number): ComboRank {
-  if (combo >= 18) return 'SS';
-  if (combo >= 12) return 'S';
-  if (combo >= 8) return 'A';
-  if (combo >= 5) return 'B';
-  if (combo >= 3) return 'C';
-  return 'D';
 }
 
 /** Largura extra do corpo de alvos grandes (px lógicos), somada ao alcance do golpe corpo a corpo. */
@@ -4526,119 +4517,47 @@ export class PixelCombatEngine {
   }
 
   private emitSnapshot(): void {
-    const p1Spec = CHARACTERS_DB[this.p1.characterId];
-    const p2Actor =
-      this.isDuelMode() || this.config.mode === 'training'
-        ? this.enemies[0]
-        : undefined;
-    const stage = this.stageManager.currentStage;
-    const alive = this.enemies.filter((e) => e.state !== 'death').length;
-    const boss = this.enemies.find((e) => e.isBoss && e.state !== 'death');
-
+    const { mode, opponentType, difficulty } = this.config;
+    const foe = this.isDuelMode() || mode === 'training' ? this.enemies[0] : undefined;
     this.config.onSnapshot({
-      mode: this.config.mode,
-      opponentType: this.config.opponentType,
-      difficulty: this.config.difficulty,
-      p1: {
-        characterId: this.p1.characterId,
-        name: p1Spec.name,
-        hp: Math.ceil(this.p1.hp),
-        trailHp: Math.ceil(this.p1.trailHp),
-        maxHp: this.p1.maxHp,
-        energy: Math.round(this.p1.energy),
-        maxEnergy: this.p1.maxEnergy,
-        guardGauge: Math.round(this.p1.guardGauge),
-        guardMax: this.p1.guardMax,
-        guardCrushed: this.p1.guardCrushFrames > 0,
-        overdriveReady: this.p1.energy >= this.p1.maxEnergy,
-        escapeReady: this.canEscape(this.p1),
-        chargeRatio:
-          this.p1.chargeTime >= CHARGE_START_SEC
-            ? Math.min(
-                1,
-                (this.p1.chargeTime - CHARGE_START_SEC) / (CHARGE_MAX_SEC - CHARGE_START_SEC)
-              )
-            : 0,
-        blocking: this.p1.isBlocking,
-        dashCd: this.p1.dashCooldown,
-        dashMaxCd: p1Spec.dashCooldown * this.p1CooldownBonus,
-        specialCds: [...this.p1.specialCooldowns] as [number, number, number],
-        specialMaxCds: [
-          this.moveOf(this.p1, 0).cooldown * this.p1CooldownBonus,
-          this.moveOf(this.p1, 1).cooldown * this.p1CooldownBonus,
-          this.moveOf(this.p1, 2).cooldown * this.p1CooldownBonus,
-        ],
-        comboCount: this.p1Combo,
-        comboRank: computeComboRank(this.p1Combo),
-        score: this.p1Score,
-        level: this.config.mode === 'horde' ? this.liveLevel() : undefined,
+      mode,
+      opponentType,
+      difficulty,
+      p1: heroHud(this.p1, {
+        cooldownBonus: this.p1CooldownBonus,
+        specialMaxCds: [0, 1, 2].map((i) => this.moveOf(this.p1, i as 0 | 1 | 2).cooldown) as SpecialTrio,
         specialLocks: [this.specialLockLevel(0), this.specialLockLevel(1), this.specialLockLevel(2)],
-      },
-      p2: p2Actor
+        escapeReady: this.canEscape(this.p1),
+        combo: this.p1Combo,
+        score: this.p1Score,
+        level: mode === 'horde' ? this.liveLevel() : undefined,
+      }),
+      p2: foe && foeHud(foe, this.p2Combo),
+      fight: this.isDuelMode()
         ? {
-            characterId: p2Actor.characterId,
-            name: p2Actor.isTrainingDummy
-              ? t('BONECO DE TESTES')
-              : CHARACTERS_DB[p2Actor.characterId].name,
-            hp: Math.ceil(p2Actor.hp),
-            trailHp: Math.ceil(p2Actor.trailHp),
-            maxHp: p2Actor.maxHp,
-            energy: Math.round(p2Actor.energy),
-            maxEnergy: p2Actor.maxEnergy,
-            guardGauge: Math.round(p2Actor.guardGauge),
-            guardMax: p2Actor.guardMax,
-            guardCrushed: p2Actor.guardCrushFrames > 0,
-            comboCount: this.p2Combo,
+            roundNumber: this.fightRoundNumber,
+            maxRounds: 3,
+            p1Wins: this.p1RoundWins,
+            p2Wins: this.p2RoundWins,
+            phase: this.fightRoundPhase,
+            bannerTitle: this.fightBannerTitle,
+            bannerSubtitle: this.fightBannerSubtitle,
+            bannerTimer: this.fightPhaseTimer,
+            perfectRound: this.fightRoundPerfect,
           }
         : undefined,
-      fight:
-        this.isDuelMode()
-          ? {
-              roundNumber: this.fightRoundNumber,
-              maxRounds: 3,
-              p1Wins: this.p1RoundWins,
-              p2Wins: this.p2RoundWins,
-              phase: this.fightRoundPhase,
-              bannerTitle: this.fightBannerTitle,
-              bannerSubtitle: this.fightBannerSubtitle,
-              bannerTimer: this.fightPhaseTimer,
-              perfectRound: this.fightRoundPerfect,
-            }
-          : undefined,
-      horde: {
-        stageIndex: this.stageManager.stageIndex,
-        stageName: stage.name,
-        totalStages: this.stageManager.totalStages,
-        waveIndex: this.stageManager.waveIndex,
-        totalWaves: this.isEndless() ? 0 : this.config.mode === 'horde' ? countWaves(stage.waves) : stage.waves.length,
-        blessings: (Object.keys(this.blessings) as HordeUpgradeId[]).map((id) => {
-          const { title, text, accent } = getBlessing(id);
-          const rank = this.blessings[id] ?? 1;
-          return { title, text: text(rank), rank, accent };
-        }),
-        kills: this.stageManager.kills,
-        remainingEnemies: alive + this.stageManager.remainingInQueue,
-        bannerText: this.stageManager.bannerText,
-        bannerTimer: this.stageManager.bannerTimer,
-        rule: this.biome && this.stageManager.opensTheme ? this.biome.rule : undefined,
-        pendingUpgrade: this.stageManager.pendingStageUpgrade,
-        upgradeChoices: this.offers.map((o) => {
-          const rank = (this.blessings[o.id] ?? 0) + 1;
-          return { id: o.id, title: o.title, subtitle: o.text(rank), accent: o.accent, art: `./ui/cards/card_${o.art}.png`, rank, max: o.power.length };
-        }),
-        isBossWave: this.stageManager.currentWaveHasBoss,
-        boss:
-          this.config.mode === 'horde' && boss
-            ? {
-                name: CHARACTERS_DB[boss.characterId].name,
-                hp: Math.max(0, boss.hp / boss.maxHp),
-                phase: this.isFinalBiome() ? boss.bossPhase : null,
-              }
-            : undefined,
+      horde: hordeHud(this.stageManager, {
+        isHorde: mode === 'horde',
+        endless: this.isEndless(),
+        finalBiome: this.isFinalBiome(),
+        enemies: this.enemies,
+        blessings: this.blessings,
+        offers: this.offers,
+        rule: this.biome?.rule,
         hurtFlash: this.hurtFlashTimer / HORDE_RULES.hurtFlashSec,
-      },
+      }),
       training:
-        this.config.mode === 'training'
+        mode === 'training'
           ? {
               lastHitDamage: this.trainingLastHit,
               comboDamage: this.trainingComboDamage,
