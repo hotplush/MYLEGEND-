@@ -29,8 +29,9 @@ import { STAGE_HAZARDS } from '../data/stageHazards';
 import { STAGE_RULES } from '../data/stageRules';
 import { BiomeRules } from './biomeRules';
 import { spriteNormalizer } from './spriteNormalizer';
+import { CHARGE_MAX_SEC, CHARGE_START_SEC } from './combatRules';
+import { drawAfterimage, drawEnemyHealthBar, drawFighter, drawPlayerTag, shownFrame, type FighterView } from './fighterRenderer';
 import {
-  drawIntegratedFighterFrame,
   GROUND_Y,
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
@@ -88,9 +89,7 @@ const WALK_TO_RUN_THRESHOLD = 0.22;
 
 const INPUT_BUFFER_SEC = 0.12;
 const COYOTE_TIME_SEC = 0.09;
-const CHARGE_START_SEC = 0.22;
 const CHARGE_RELEASE_MIN_SEC = 0.34;
-const CHARGE_MAX_SEC = 0.85;
 const PARRY_WINDOW_FRAMES = 10;
 
 // Contramedidas Táticas Competitivas (Guarda, Agarrão, Throw Tech & Air Tech)
@@ -4243,10 +4242,6 @@ export class PixelCombatEngine {
   }
 
   /** Quadro da folha a desenhar: o ataque comum escolhe a ordem dos quadros. */
-  private shownFrame(actor: FighterActor): number {
-    return actor.swing?.hit.clip?.frames[actor.frameIndex] ?? actor.frameIndex;
-  }
-
   private pushAfterimage(actor: FighterActor, colorOverride?: string): void {
     const spec = CHARACTERS_DB[actor.characterId];
     const palSpec = getPaletteSpec(actor.palette);
@@ -4254,7 +4249,7 @@ export class PixelCombatEngine {
       characterId: actor.characterId,
       palette: actor.palette,
       state: actor.state,
-      frameIndex: this.shownFrame(actor),
+      frameIndex: shownFrame(actor),
       x: Math.round(actor.x),
       y: Math.round(actor.y),
       facing: actor.facing,
@@ -4847,31 +4842,33 @@ export class PixelCombatEngine {
     }
 
     for (const af of this.afterimages) {
-      this.drawPixelAfterimage(ctx, af, camInt);
+      drawAfterimage(ctx, af, camInt);
     }
 
-    for (const enemy of this.enemies) {
-      this.drawNormalizedActor(ctx, enemy, camInt, theme);
-    }
-    for (const ally of this.allies) {
-      this.drawNormalizedActor(ctx, ally, camInt, theme);
-    }
-    this.drawNormalizedActor(ctx, this.p1, camInt, theme);
+    const view: FighterView = {
+      camInt,
+      theme,
+      lowFx: this.lowFxMode,
+      paused: this.paused,
+      seconds: this.matchSeconds,
+      hitstopFrames: this.hitstopFrames,
+    };
+    for (const actor of allActors) drawFighter(ctx, actor, view);
 
     this.vfx.render(ctx, camInt);
     if (this.config.mode === 'horde' && HORDE_RULES.enemyHealthBars) {
-      for (const enemy of this.enemies) this.drawEnemyHealthBar(ctx, enemy, camInt);
+      for (const enemy of this.enemies) drawEnemyHealthBar(ctx, enemy, camInt);
     }
     if (this.squad.length > 0) {
-      this.drawPlayerTag(ctx, this.p1, 'P1', SLOT_COLORS.p1, camInt, false);
+      drawPlayerTag(ctx, this.p1, 'P1', SLOT_COLORS.p1, camInt);
       if (this.isDuelMode() && this.enemies[0]) {
         const human = this.config.opponentType === 'p2';
-        this.drawPlayerTag(ctx, this.enemies[0], human ? 'P2' : t('RIVAL'), RIVAL_COLOR, camInt, false);
+        drawPlayerTag(ctx, this.enemies[0], human ? 'P2' : t('RIVAL'), RIVAL_COLOR, camInt);
       }
       for (const m of this.squad) {
         const rival = m.actor.team === 'p2';
         const label = m.cpu ? (rival ? t('RIVAL') : 'CPU') : m.slot.toUpperCase();
-        this.drawPlayerTag(ctx, m.actor, label, rival ? RIVAL_COLOR : SLOT_COLORS[m.slot], camInt, true);
+        drawPlayerTag(ctx, m.actor, label, rival ? RIVAL_COLOR : SLOT_COLORS[m.slot], camInt, m.cpu ? 'life' : 'life+energy');
       }
     }
 
@@ -5075,353 +5072,6 @@ export class PixelCombatEngine {
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = this.koFlashFrames > 0 ? 1 : 0.88;
     ctx.drawImage(this.vignetteCanvas, 0, 0, cw, ch);
-    ctx.restore();
-  }
-
-  private drawPixelAfterimage(
-    ctx: CanvasRenderingContext2D,
-    af: PixelAfterimage,
-    camInt: number
-  ): void {
-    const char = spriteNormalizer.getCharacter(af.characterId);
-    if (!char) return;
-    const sheet = char.sheets[af.state];
-    const frame = sheet.frames[af.frameIndex % sheet.frames.length];
-    const tinted = spriteNormalizer.getTintedAfterimage(
-      af.characterId,
-      af.state,
-      af.frameIndex,
-      af.color
-    );
-    if (!frame || !tinted) return;
-
-    const sx = Math.round(af.x - camInt + LOGICAL_WIDTH * 0.5);
-    const sy = Math.round(GROUND_Y + af.y);
-    const isHd = tinted.width > frame.drawWidth * 1.2;
-
-    ctx.save();
-    ctx.imageSmoothingEnabled = isHd;
-    if (isHd) ctx.imageSmoothingQuality = 'high';
-    ctx.globalAlpha = Math.max(0, Math.min(0.6, af.alpha));
-    ctx.translate(sx, sy);
-    ctx.scale(af.facing, 1);
-    ctx.drawImage(
-      tinted,
-      -frame.anchorOffsetX,
-      -frame.anchorOffsetY,
-      frame.drawWidth,
-      frame.drawHeight
-    );
-    ctx.restore();
-  }
-
-  /** Horda: barra fina sobre a cabeça, com o dano recente em claro. */
-  private drawEnemyHealthBar(ctx: CanvasRenderingContext2D, enemy: FighterActor, camInt: number): void {
-    if (enemy.state === 'death') return;
-    const width = enemy.isBoss ? 54 : 30;
-    const height = CHARACTERS_DB[enemy.characterId].targetHeight * enemy.drawScale;
-    const left = Math.round(enemy.x - camInt + LOGICAL_WIDTH * 0.5 - width * 0.5);
-    const top = Math.round(GROUND_Y + enemy.y - height - 9);
-    const fill = (hp: number) => Math.round(width * Math.max(0, Math.min(1, hp / enemy.maxHp)));
-    ctx.fillStyle = 'rgba(8, 4, 16, 0.82)';
-    ctx.fillRect(left - 1, top - 1, width + 2, 5);
-    ctx.fillStyle = '#FFE3B0';
-    ctx.fillRect(left, top, fill(enemy.trailHp), 3);
-    ctx.fillStyle = '#FF4E6E';
-    ctx.fillRect(left, top, fill(enemy.hp), 3);
-  }
-
-  /** Nome de quem joga em cima do lutador; parceiros também mostram a vida ali. */
-  private drawPlayerTag(
-    ctx: CanvasRenderingContext2D,
-    actor: FighterActor,
-    label: string,
-    color: string,
-    camInt: number,
-    withLife: boolean
-  ): void {
-    if (actor.state === 'death') return;
-    const x = Math.round(actor.x - camInt + LOGICAL_WIDTH * 0.5);
-    const top = Math.round(GROUND_Y + actor.y - CHARACTERS_DB[actor.characterId].targetHeight - 14);
-    ctx.save();
-    ctx.font = '700 10px "Cinzel", Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(8, 4, 16, 0.9)';
-    ctx.fillText(label, x + 1, top + 1);
-    ctx.fillStyle = color;
-    ctx.fillText(label, x, top);
-    if (withLife) {
-      const width = 40;
-      const fill = (hp: number) => Math.round(width * Math.max(0, Math.min(1, hp / actor.maxHp)));
-      ctx.fillStyle = 'rgba(8, 4, 16, 0.82)';
-      ctx.fillRect(x - width / 2 - 1, top + 3, width + 2, 6);
-      ctx.fillStyle = '#FFE3B0';
-      ctx.fillRect(x - width / 2, top + 4, fill(actor.trailHp), 4);
-      ctx.fillStyle = color;
-      ctx.fillRect(x - width / 2, top + 4, fill(actor.hp), 4);
-      // Energia só de quem é pessoa: dourada quando dá o golpe forte, com a marca do escape no meio
-      if (!this.squadOf(actor)?.cpu) {
-        const ratio = Math.max(0, Math.min(1, actor.energy / actor.maxEnergy));
-        ctx.fillStyle = 'rgba(8, 4, 16, 0.82)';
-        ctx.fillRect(x - width / 2 - 1, top + 9, width + 2, 4);
-        ctx.fillStyle = ratio >= 1 ? '#FFE047' : '#4BD9FF';
-        ctx.fillRect(x - width / 2, top + 10, Math.round(width * ratio), 2);
-        ctx.fillStyle = '#05030C';
-        ctx.fillRect(x, top + 10, 1, 2);
-      }
-    }
-    ctx.restore();
-  }
-
-  private drawNormalizedActor(
-    ctx: CanvasRenderingContext2D,
-    actor: FighterActor,
-    camInt: number,
-    theme: ArenaTheme
-  ): void {
-    const char = spriteNormalizer.getCharacter(actor.characterId);
-    if (!char) return;
-    const sheet = char.sheets[actor.state];
-    const shown = this.shownFrame(actor);
-    const frame = sheet.frames[shown % sheet.frames.length];
-    if (!frame) return;
-
-    const impact = Math.min(1, (actor.impactFrames ?? 0) / 10);
-    const jitter = impact > 0 && this.hitstopFrames > 0 ? (this.hitstopFrames % 2 === 0 ? 2 : -2) : 0;
-    const sx = Math.round(actor.x - camInt + LOGICAL_WIDTH * 0.5) + jitter;
-    const sy = Math.round(GROUND_Y + actor.y);
-
-    const palFrame =
-      spriteNormalizer.getPalettedFrame(
-        actor.characterId,
-        actor.state,
-        shown,
-        actor.palette,
-        actor.tintFilter
-      ) ?? frame.canvas;
-    const isHd = palFrame.width > frame.drawWidth * 1.2;
-
-    // 1. Shader de Motion Blur Direcional (arrasto multi-tap em alta velocidade / dash / heavy)
-    if (!this.lowFxMode && (Math.abs(actor.vx) >= 210 || actor.state === 'dash' || actor.state === 'heavy')) {
-      const blurDir = actor.vx !== 0 ? (actor.vx > 0 ? -1 : 1) : -actor.facing;
-      const spec = CHARACTERS_DB[actor.characterId];
-      const blurTint = spriteNormalizer.getTintedAfterimage(
-        actor.characterId,
-        actor.state,
-        shown,
-        spec.afterimageColor
-      );
-      if (blurTint) {
-        [
-          { dist: 5, alpha: 0.28 },
-          { dist: 10, alpha: 0.14 },
-        ].forEach((tap) => {
-          ctx.save();
-          ctx.imageSmoothingEnabled = isHd;
-          if (isHd) ctx.imageSmoothingQuality = 'high';
-          ctx.globalAlpha = tap.alpha;
-          ctx.translate(sx + blurDir * tap.dist, sy);
-          ctx.scale(actor.facing, 1);
-          ctx.drawImage(
-            blurTint,
-            -frame.anchorOffsetX,
-            -frame.anchorOffsetY,
-            frame.drawWidth,
-            frame.drawHeight
-          );
-          ctx.restore();
-        });
-      }
-    }
-
-    ctx.save();
-    ctx.imageSmoothingEnabled = isHd;
-    if (isHd) ctx.imageSmoothingQuality = 'high';
-    ctx.translate(sx, sy);
-    ctx.scale(actor.facing * actor.drawScale, actor.drawScale);
-    if (impact > 0 && actor.state !== 'death') {
-      // Só visual: a hitbox não muda.
-      ctx.rotate(-0.12 * impact);
-      ctx.scale(1 + 0.14 * impact, 1 - 0.1 * impact);
-    }
-
-    // Giro rápido de Air Tech no ar com clarão branco!
-    if (actor.airTechSpinFrames > 0) {
-      const spinProgress = 1 - actor.airTechSpinFrames / 12;
-      const pivotY = -Math.round(frame.height * 0.48);
-      ctx.translate(0, pivotY);
-      ctx.rotate(-spinProgress * Math.PI * 2);
-      ctx.translate(0, -pivotY);
-    }
-
-    if (actor.invulnFrames > 0 && actor.invulnFrames % 4 < 2 && actor.hitFlashFrames === 0) {
-      ctx.globalAlpha = 0.55;
-    }
-
-    // Hit-Flash de 2 frames de alto contraste (Frame 1: Branco Puro -> Frame 2: Ciano Elétrico)
-    const isHitFlash = actor.airTechSpinFrames >= 9 || actor.hitFlashFrames > 0;
-    const imgToDraw =
-      actor.airTechSpinFrames >= 9
-        ? frame.whiteFlashCanvas
-        : actor.hitFlashFrames >= 2
-          ? frame.whiteFlashCanvas
-          : actor.hitFlashFrames === 1
-            ? frame.cyanFlashCanvas
-            : palFrame;
-
-    if (isHitFlash) {
-      ctx.drawImage(
-        imgToDraw,
-        -frame.anchorOffsetX,
-        -frame.anchorOffsetY,
-        frame.drawWidth,
-        frame.drawHeight
-      );
-    } else {
-      const groundContact = Math.max(0, 1 - Math.abs(actor.y) / 14);
-      drawIntegratedFighterFrame(
-        ctx,
-        imgToDraw,
-        -frame.anchorOffsetX,
-        -frame.anchorOffsetY,
-        frame.drawWidth,
-        frame.drawHeight,
-        theme,
-        groundContact,
-        this.lowFxMode
-      );
-    }
-
-    // Brilho pulsante do AVISO DE GOLPE
-    if (actor.telegraphHeld > 0 && actor.hitFlashFrames === 0 && !this.paused) {
-      const tg = CHARACTERS_DB[actor.characterId].sheets[actor.state].telegraph;
-      if (tg && actor.frameIndex === tg.frameIndex) {
-        const glow = spriteNormalizer.getTintedAfterimage(
-          actor.characterId,
-          actor.state,
-          shown,
-          tg.flashColor
-        );
-        if (glow) {
-          ctx.save();
-          ctx.globalAlpha = 0.1 + 0.22 * Math.abs(Math.sin(actor.telegraphHeld * 16));
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.drawImage(glow, -frame.anchorOffsetX, -frame.anchorOffsetY, frame.drawWidth, frame.drawHeight);
-          ctx.restore();
-        }
-      }
-    }
-
-    // Escudo de luz do lado defendido: mostra que o golpe comum não passa pela frente
-    if (actor.isBlocking && actor.team === 'p2' && CHARACTERS_DB[actor.characterId].aiGuard) {
-      const reach = frame.drawHeight * 0.44;
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(reach * 0.12, -frame.drawHeight * 0.5, reach, -1.05, 1.05);
-      ctx.strokeStyle = 'rgba(140, 231, 255, 0.3)';
-      ctx.lineWidth = 6;
-      ctx.stroke();
-      ctx.strokeStyle = '#D8F6FF';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Pisca em Carmesim/Âmbar durante atordoamento de GUARD CRUSH!
-    if (actor.guardCrushFrames > 0 && actor.state !== 'death' && actor.hitFlashFrames === 0) {
-      if (Math.floor(this.matchSeconds * 18) % 2 === 0) {
-        const crushTint = spriteNormalizer.getTintedAfterimage(
-          actor.characterId,
-          actor.state,
-          shown,
-          '#FF3864'
-        );
-        if (crushTint) {
-          ctx.globalAlpha = 0.55;
-          ctx.drawImage(
-            crushTint,
-            -frame.anchorOffsetX,
-            -frame.anchorOffsetY,
-            frame.drawWidth,
-            frame.drawHeight
-          );
-        }
-      }
-    }
-
-    // 2. Filtro Iluminado estilo Mega Man X direto no sprite ao carregar golpe!
-    if (actor.chargeTime >= CHARGE_START_SEC && actor.state !== 'death' && actor.hitFlashFrames === 0) {
-      const cRatio = Math.min(
-        1,
-        (actor.chargeTime - CHARGE_START_SEC) / (CHARGE_MAX_SEC - CHARGE_START_SEC)
-      );
-      const isMax = cRatio >= 1;
-      const blinkOn = Math.floor(this.matchSeconds * (isMax ? 26 : 16)) % 2 === 0;
-      if (blinkOn) {
-        const glowColor = isMax ? '#66F6FF' : cRatio > 0.55 ? '#FFE066' : '#FF922B';
-        const chargeTint = spriteNormalizer.getTintedAfterimage(
-          actor.characterId,
-          actor.state,
-          shown,
-          glowColor
-        );
-        if (chargeTint) {
-          ctx.globalAlpha = isMax ? 0.62 : 0.44;
-          ctx.drawImage(
-            chargeTint,
-            -frame.anchorOffsetX,
-            -frame.anchorOffsetY,
-            frame.drawWidth,
-            frame.drawHeight
-          );
-        }
-      }
-    }
-
-    // 3. Pisca em Verde Tóxico no próprio sprite quando envenenado
-    const isPoisoned = actor.statuses.some((s) => s.type === 'poison');
-    if (isPoisoned && actor.state !== 'death' && actor.hitFlashFrames === 0) {
-      if (Math.floor(this.matchSeconds * 14) % 2 === 0) {
-        const poisonTint = spriteNormalizer.getTintedAfterimage(
-          actor.characterId,
-          actor.state,
-          shown,
-          '#3BFF6F'
-        );
-        if (poisonTint) {
-          ctx.globalAlpha = 0.58;
-          ctx.drawImage(
-            poisonTint,
-            -frame.anchorOffsetX,
-            -frame.anchorOffsetY,
-            frame.drawWidth,
-            frame.drawHeight
-          );
-        }
-      }
-    }
-
-    // 4. Brilho sutil de Parry no próprio sprite ao defender
-    if (actor.isBlocking && actor.state !== 'death' && actor.parryWindowFrames > 0) {
-      const parryTint = spriteNormalizer.getTintedAfterimage(
-        actor.characterId,
-        actor.state,
-        shown,
-        '#7CF9FF'
-      );
-      if (parryTint) {
-        ctx.globalAlpha = 0.45;
-        ctx.drawImage(
-          parryTint,
-          -frame.anchorOffsetX,
-          -frame.anchorOffsetY,
-          frame.drawWidth,
-          frame.drawHeight
-        );
-      }
-    }
-
     ctx.restore();
   }
 }

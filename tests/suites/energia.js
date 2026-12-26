@@ -273,14 +273,17 @@ export default {
     passar(e, 2);
     e.squad[0].cpu = false;
     e.squad[1].cpu = true;
+    // Desenha a luta de verdade e anota os retângulos que ficam em cima deste lutador
     const barras = (actor, energia) => {
       actor.energy = energia;
-      const linhas = [];
-      const ctx = { save() {}, restore() {}, fillText() {}, fillStyle: '', fillRect(x, y, w, h) { linhas.push({ cor: this.fillStyle, x, w, h }); } };
-      e.drawPlayerTag(ctx, actor, 'P2', '#ffffff', 0, true);
+      const linhas = [], pintar = e.ctx.fillRect, centro = Math.round(actor.x - Math.round(e.cameraX) + 320);
+      e.ctx.fillRect = function (x, y, w, h) { if (h === 2 && x >= centro - 20 && x <= centro + 20) linhas.push({ cor: String(this.fillStyle).toUpperCase(), x, w, h }); pintar.call(this, x, y, w, h); };
+      e.renderFrame();
+      delete e.ctx.fillRect;
       return linhas;
     };
     const [pessoa, cpu] = e.squad.map((m) => m.actor);
+    [e.p1.x, pessoa.x, cpu.x] = [0, -120, 120];
     const cheia = barras(pessoa, 100), meia = barras(pessoa, 50), daCpu = barras(cpu, 100);
     const azul = (l) => l.find((b) => b.cor === '#4BD9FF' || b.cor === '#FFE047')?.w ?? 0;
     ok(azul(cheia) === 40 && azul(meia) === 20, `energia: cheia ${azul(cheia)}, meia ${azul(meia)}`);
