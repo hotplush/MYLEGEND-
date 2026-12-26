@@ -318,6 +318,8 @@ Itens N6 e N7 da auditoria. Vale só quando há pessoa nos dois lados (`isHumanD
 - [x] **Detalhes que a auditoria não citava:** esquiva perfeita e ESCAPAR não dependem mais de quem o motor lê primeiro; empurrão sem direção ia sempre para a direita; roubo de vida entra no fim do quadro; pausa do impacto e comando guardado durante a pausa iguais; PERFECT! também aparece para o P2.
 - [x] Testes: `tests/suites/iguais.js` (12). O principal é o **espelho**: as 16 combinações das 4 lendas, com os mesmos comandos sorteados, jogadas de novo com os lados trocados, têm de dar a mesma luta, quadro a quadro. Mexeu em golpe, energia ou item? Se só um lado mudar, ele acusa.
 - [x] Conferido contra a 2.5.0: 24 lutas contra a CPU com a mesma semente (1x1 Normal e Difícil, 2x2, Arcade, Horda só e em 3) deram exatamente o mesmo resultado, quadro a quadro.
+- [x] **Teste que falhava às vezes no GitHub** (`cada controle move só o seu lutador`): dependia de qual teste rodava antes, porque o último aparelho usado ficava na página. `tests/run.mjs` agora limpa isso antes de cada teste.
+- [ ] A conferir na equipe com controles: a mesma lembrança existe no jogo (`p1OnPad`). Se um parceiro mexer no controle entre o último toque do P1 e o começo da luta, o 1º controle pode ir para o P1. Visto no código, não reproduzido.
 - [ ] Jogar com duas pessoas de verdade (item A7 de `docs/PARTE_DO_DONO.md`).
 
 ---

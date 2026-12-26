@@ -38,6 +38,9 @@ async function rodarDentro(p, arquivo, nome) {
     const { saveManager } = window.R;
     window.SAVE_NOVO ??= saveManager.exportBackup();
     saveManager.importBackup(window.SAVE_NOVO);
+    // O último aparelho usado decide de quem é o 1º controle: não pode sobrar do teste anterior
+    const { inputManager } = await import('/src/engine/inputManager.ts');
+    inputManager.setActiveDevice('keyboard');
     const { default: testes } = await import(`/tests/suites/${arquivo}`);
     const falhas = [];
     try { await testes[nome]((c, m) => c || falhas.push(m)); } catch (e) { falhas.push(String(e.stack ?? e).split('\n').slice(0, 2).join(' ')); }
