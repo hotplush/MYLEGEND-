@@ -1,0 +1,47 @@
+# Sua parte: tudo o que o jogo espera de você
+
+**Lista única e sempre atualizada** do que só o dono pode fazer. Cada entrega que precise de você entra aqui no mesmo envio. Atualizada em `2026-12-26`, versão 2.5.1.
+
+- `[ ]` falta · `[x]` feito. Responda por áudio ou texto, com o número: "A3: ficou bom".
+- **Nada aqui para a programação do jogo principal.** Só o modo história espera as respostas da parte C.
+
+## A. Testar no tablet (o que eu não consigo sentir daqui)
+
+Instale o APK novo **por cima** do antigo, sem desinstalar: é assim que o progresso fica.
+
+- [ ] **A1. O progresso continuou?** Depois de atualizar, confira nível, estrelas e recordes. Antes, por segurança, guarde o código em Configurações → CÓPIA DO PROGRESSO.
+- [ ] **A2. Desempenho.** Configurações → TELA & UI → PAINEL DE DESEMPENHO. Jogue uns 10 minutos (Horda e 1x1), toque em COPIAR RELATÓRIO no resultado e cole na conversa. É o item mais útil da lista: decide se é preciso otimizar e onde.
+- [ ] **A3. Energia (2.5.0).** O tempo de segurar o especial está bom? Dá tempo de ver ESCAPAR e apertar? O 1x1 Normal ficou fácil demais?
+- [ ] **A4. Parry e pulo (2.4.1).** O tempo da defesa na hora certa está justo? A altura do pulo está boa?
+- [ ] **A5. Combate aéreo.** Pulo + ataque levanta o inimigo; baixo + ataque no ar desce batendo. Sai fácil no toque?
+- [ ] **A6. Horda Infinita.** Dá vontade de jogar de novo? Alguma bênção é forte ou fraca demais?
+- [ ] **A7. Duas pessoas (2.5.1).** Se tiver controle ou teclado, jogue 1x1 contra alguém. Bater junto tira vida dos dois? Parece justo dos dois lados?
+
+## B. Decidir
+
+- [ ] **B1. ULT cancelada.** Dash e agarrão podem cancelar uma ULT que ainda não saiu? Hoje podem, e você perde a recarga (e a barra, se era a forte). Opções: deixar assim, devolver o que foi gasto, ou não deixar cancelar.
+- [ ] **B2. Biomas 01, 03, 04 e 06** estão fáceis para quem joga só. Deixo mais difíceis?
+- [ ] **B3. Repositório público.** Hoje qualquer pessoa vê o código e a arte, e não há licença. Fechar antes de vender o jogo?
+- [ ] **B4. Freemium.** O que é grátis e o que é pago? Posso montar uma proposta para você aprovar.
+
+## C. História do capítulo 1 (Corpo-Seco)
+
+O modo história só começa com estas respostas. Uma frase para cada basta.
+
+- [ ] **C1.** Quem o jogador controla, e quem é a dupla dele?
+- [ ] **C2.** O Ceifador e o Caranguejo aparecem no capítulo? Com que papel?
+- [ ] **C3.** Quem propõe a aposta, já que os deuses só observam?
+- [ ] **C4.** Quais são os 6 lugares, em ordem, e o que acontece em cada um?
+- [ ] **C5.** Contra quem se luta antes do Corpo-Seco?
+- [ ] **C6.** O que o jogador protege na fase de defesa?
+- [ ] **C7.** Como o Corpo-Seco luta, e a chuva volta no final?
+
+## D. Artes e sons
+
+Lista própria, com o caminho exato de cada arquivo: [`SPRITES_DO_DONO.md`](./SPRITES_DO_DONO.md). Por onde começar: as 3 poses no ar de **um** lutador, depois a pose de defesa dos 4.
+
+## E. Mais para a frente (nada a fazer agora)
+
+- [ ] **E1. Conta de desenvolvedor na Play Store**, quando o jogo estiver perto de sair. Antes disso eu preciso atualizar a base do aplicativo, que a loja exige mais nova.
+- [ ] **E2. Origem das artes e sons.** Um documento dizendo com que ferramenta cada arte foi feita e que você pode usá-la para vender. Eu monto o modelo; só você sabe as respostas.
+- [ ] **E3. Itch.io e Y8.** Avise quando achar que a evolução já merece uma versão nova lá.

@@ -3,15 +3,16 @@
 > **Fonte única de verdade para o escopo atual e sincronização entre agentes (Antigravity + Claude).**
 > **Regra obrigatória:** Sempre ler este arquivo antes de mexer no repositório e atualizar as seções abaixo a cada mudança grande (features, assets integrados, builds, refactors ou remoção de sistemas).
 
-- **Última atualização:** `2026-12-25`
+- **Última atualização:** `2026-12-26`
 - **Branch ativa de desenvolvimento:** `mylegend-v2` (única linha de desenvolvimento; ver "Branches" abaixo)
 - **Último agente a editar:** `Claude`
+- **O que depende do dono** (testes, decisões, história, lojas): [`docs/PARTE_DO_DONO.md`](./docs/PARTE_DO_DONO.md), lista única, atualizada a cada entrega
 - **Lore oficial:** [`docs/LORE.md`](./docs/LORE.md) (deuses Tragédia e Comédia, receptáculos, núcleos)
 - **Skills de jogo para os agentes:** 20 selecionadas em `.claude/skills/` (não entram nas builds). Guia de instalação para PC no Google Drive do dono, pasta **Programação no PC**
 - **Status das Builds CI (GitHub Actions):**
   - `Build HTML5 Compact (Y8 / Portals)` (`.github/workflows/build-html5-y8.yml`) → **VERDE** · Pacote `grimm-mara-html5-y8.zip`: **18.76 MB**
   - `Android APK Builder (Capacitor)` (`.github/workflows/android-apk.yml`) → **VERDE** · APK: **28 MB** (antes 52)
-  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 142 testes
+  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 154 testes
 
 ---
 
@@ -260,7 +261,7 @@ Uma auditoria externa pediu a inspeção do código da 2.4.0. Os 6 erros da list
 | Horda bioma 07, Normal / Difícil | 30% / 3% | 27% / 3% |
 
 - [ ] Sentir no tablet: o tempo do parry e o pulo.
-- [ ] **Próximas da auditoria, nesta ordem:** ~~painel de desempenho e registro de falhas~~ (feito, ver 3.8); ~~energia com escolha~~ (feito, ver 3.9); P1 e P2 iguais na luta entre duas pessoas (golpes no mesmo quadro; o bônus da barra cheia já ficou igual na 2.5.0); alcance do agarrão na Horda.
+- [ ] **Próximas da auditoria, nesta ordem:** ~~painel de desempenho e registro de falhas~~ (feito, ver 3.8); ~~energia com escolha~~ (feito, ver 3.9); ~~P1 e P2 iguais na luta entre duas pessoas~~ (feito, ver 3.10); alcance do agarrão na Horda.
 - [ ] **Decisão do dono:** Dash e agarrão podem cancelar uma ULT que ainda não saiu? Hoje podem, e a recarga é perdida.
 - [ ] **Antes da Play Store:** o Capacitor 6 do projeto mira o Android 14 (API 34) e a loja já exige API 36. Subir para o Capacitor 8 numa entrega só para isso.
 
@@ -304,6 +305,20 @@ Com essa quantidade de lutas, diferença de até uns 10 pontos pode ser acaso.
 
 - [ ] Sentir no tablet: se 0,22 s é bom para segurar, se dá tempo de ver ESCAPAR e apertar, e se o 1x1 Normal ficou fácil demais.
 - [ ] Um ULT forte cancelado por Dash ou agarrão perde também a barra (mesma decisão do dono que está em 3.7).
+
+---
+
+## 3.10 P1 e P2 iguais na luta entre pessoas, versão 2.5.1 (`2026-12-26`, Claude)
+
+Itens N6 e N7 da auditoria. Vale só quando há pessoa nos dois lados (`isHumanDuel()` em `src/engine/combatEngine.ts`): 1x1 contra P2 e dupla 2x2 com alguém na equipe do P2. **A luta contra a CPU não mudou.** O save não mudou.
+
+- [x] **Golpes no mesmo quadro acertam os dois.** O motor move o P1 primeiro, e ele ganhava toda troca. Agora os golpes do quadro esperam todos se moverem (`strike` e `resolveStrikes`). Se os dois caem juntos, é DOUBLE K.O. Soco e agarrão juntos: o soco ganha, de qualquer lado.
+- [x] **Mesma energia no começo do round:** 35 para os dois (o P2 tinha 25).
+- [x] **O cenário trata os dois igual:** o P2 pega itens, quebra cristal com golpe e ganha o prêmio do cristal que quebrou; a lava mira em qualquer um dos dois (antes, só no P1). Dois em cima do mesmo item: fica com quem está mais perto.
+- [x] **Detalhes que a auditoria não citava:** esquiva perfeita e ESCAPAR não dependem mais de quem o motor lê primeiro; empurrão sem direção ia sempre para a direita; roubo de vida entra no fim do quadro; pausa do impacto e comando guardado durante a pausa iguais; PERFECT! também aparece para o P2.
+- [x] Testes: `tests/suites/iguais.js` (12). O principal é o **espelho**: as 16 combinações das 4 lendas, com os mesmos comandos sorteados, jogadas de novo com os lados trocados, têm de dar a mesma luta, quadro a quadro. Mexeu em golpe, energia ou item? Se só um lado mudar, ele acusa.
+- [x] Conferido contra a 2.5.0: 24 lutas contra a CPU com a mesma semente (1x1 Normal e Difícil, 2x2, Arcade, Horda só e em 3) deram exatamente o mesmo resultado, quadro a quadro.
+- [ ] Jogar com duas pessoas de verdade (item A7 de `docs/PARTE_DO_DONO.md`).
 
 ---
 

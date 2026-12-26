@@ -258,6 +258,8 @@ const HURT_BONUS: Partial<Record<CharacterId, number>> = {
 };
 const hurtBonus = (actor: FighterActor): number => HURT_BONUS[actor.characterId] ?? 0;
 
+const isStriking = (state: AnimationState): boolean => state === 'attack' || state.startsWith('special');
+
 /** O mesmo golpe, quebrando a defesa em todas as partes dele. */
 const breaksGuard = (move: SpecialMoveSpec): SpecialMoveSpec => ({
   ...move,
@@ -340,6 +342,12 @@ export class PixelCombatEngine {
   private padWasAttackHeld: Partial<Record<PlayerSlot, boolean>> = {};
   private padWasBlockHeld: Partial<Record<PlayerSlot, boolean>> = {};
   private padWasDown: Partial<Record<PlayerSlot, boolean>> = {};
+  /** O que cada um fazia no começo do quadro (só entre pessoas): os comandos do P1 são lidos antes dos do P2. */
+  private frameStates: Map<FighterActor, AnimationState> | null = null;
+  /** Vida roubada neste quadro, entre pessoas: entra no fim, para quem acerta primeiro não curar de vida cheia. */
+  private heals: Array<{ actor: FighterActor; heal: number }> = [];
+  /** Golpes que saem neste quadro, à espera de todos se moverem. `null` = acertam na hora. */
+  private strikes: Array<{ order: number; run: () => void }> | null = null;
   private padWasSpecial: Record<PlayerSlot, boolean[]> = { p1: [], p2: [], p3: [], p4: [] };
   private squad: SquadPlayer[] = [];
   private foeOf = new WeakMap<FighterActor, FighterActor>();
@@ -360,6 +368,7 @@ export class PixelCombatEngine {
   private fightRoundPerfect = false;
   /** O P1 perdeu vida neste round, mesmo que tenha se curado depois */
   private p1HurtThisRound = false;
+  private p2HurtThisRound = false;
 
   // Câmera dinâmica (horizontal, vertical e zoom suave 1v1), Hitstop, Cinema & Slow-Mo
   private cameraX = 0;
@@ -906,6 +915,17 @@ export class PixelCombatEngine {
     return this.heroes().filter((h) => h.state !== 'death');
   }
 
+  /**
+   * Pessoa contra pessoa: os dois lados seguem as mesmas regras (golpe no mesmo quadro, energia, itens,
+   * cristais, lava). Contra a CPU, quem joga mantém as vantagens de sempre.
+   */
+  private isHumanDuel(): boolean {
+    return (
+      this.config.mode === 'fight' &&
+      (this.config.opponentType === 'p2' || this.squad.some((m) => m.actor.team === 'p2' && !m.cpu))
+    );
+  }
+
   private isHumanHero(actor: FighterActor): boolean {
     if (actor === this.p1) return true;
     const member = this.squadOf(actor);
@@ -1003,6 +1023,30 @@ export class PixelCombatEngine {
       if (pad < pads || !member) this.pollGamepadSlot(pad, slot);
     });
     return false;
+  }
+
+  /**
+   * Entre pessoas, os golpes do quadro só acertam depois que todos se moveram: sem isso o P1, que o motor
+   * atualiza primeiro, ganha toda troca. Ordem: especiais, golpes, agarrões (o golpe ganha do agarrão).
+   */
+  private strike(order: 0 | 1 | 2, run: () => void): void {
+    if (this.strikes) this.strikes.push({ order, run });
+    else run();
+  }
+
+  private snapshotStates(): Map<FighterActor, AnimationState> | null {
+    return this.isHumanDuel() ? new Map([...this.heroes(), ...this.enemies].map((a) => [a, a.state])) : null;
+  }
+
+  private healActor(actor: FighterActor, heal: number): void {
+    actor.hp = Math.min(actor.maxHp, actor.hp + heal);
+    actor.trailHp = Math.max(actor.trailHp, actor.hp);
+  }
+
+  private resolveStrikes(): void {
+    const strikes = this.strikes;
+    this.strikes = null;
+    strikes?.sort((a, b) => a.order - b.order).forEach((s) => s.run());
   }
 
   private stepSquad(dt: number, rawDt: number, platforms: StagePlatform[]): void {
@@ -1174,7 +1218,7 @@ export class PixelCombatEngine {
     actor.facing = facing;
     actor.hp = actor.maxHp;
     actor.trailHp = actor.maxHp;
-    actor.energy = actor.team === 'p1' ? 35 : 25;
+    actor.energy = actor.team === 'p1' || this.isHumanDuel() ? 35 : 25;
     actor.guardGauge = actor.guardMax;
     actor.guardCrushFrames = 0;
     actor.guardRegenDelay = 0;
@@ -1230,6 +1274,7 @@ export class PixelCombatEngine {
     this.fightGoAnnounced = false;
     this.fightRoundPerfect = false;
     this.p1HurtThisRound = false;
+    this.p2HurtThisRound = false;
     const isFinal = this.p1RoundWins === 1 && this.p2RoundWins === 1;
     this.fightBannerTitle = isFinal ? 'FINAL ROUND' : `ROUND ${roundNum}`;
     this.fightBannerSubtitle = isFinal
@@ -1312,6 +1357,7 @@ export class PixelCombatEngine {
   private loseHp(target: FighterActor, amount: number): void {
     target.hp = Math.max(target.isTrainingDummy ? 1 : 0, target.hp - amount);
     if (target === this.p1) this.p1HurtThisRound = true;
+    if (target === this.enemies[0]) this.p2HurtThisRound = true;
   }
 
   private hasStatus(actor: FighterActor, type: StatusEffectType): boolean {
@@ -1593,6 +1639,7 @@ export class PixelCombatEngine {
       if (this.eruptionTimer <= 0) {
         this.eruptionTimer = hazardCfg.eruptionInterval;
         const living = this.livingHeroes();
+        if (this.isHumanDuel()) living.push(...this.enemies.filter((a) => a.state !== 'death'));
         const aim = living.length > 1 ? living[Math.floor(Math.random() * living.length)] : this.p1;
         const targetX = aim.x + (Math.random() - 0.5) * 140;
         this.vfx.spawnEruption(
@@ -1607,6 +1654,8 @@ export class PixelCombatEngine {
       this.p2CoyoteTimer = this.coyoteLeft(this.enemies[0], this.p2CoyoteTimer, dt, hazardCfg.platforms);
     }
 
+    this.strikes = this.isHumanDuel() ? [] : null;
+    this.frameStates = this.snapshotStates();
     this.applyPlayerControls(this.p1, this.p1Input, this.p1CoyoteTimer > 0, dt);
     this.decayBuffer(this.p1Input, this.isFrozen(this.p1) ? rawDt * 0.25 : rawDt);
 
@@ -1650,7 +1699,7 @@ export class PixelCombatEngine {
     } else if (this.isDuelMode() && this.enemies[0]) {
       if (this.config.mode === 'fight' && this.config.opponentType === 'p2') {
         this.applyPlayerControls(this.enemies[0], this.p2Input, this.p2CoyoteTimer > 0, dt);
-        this.decayBuffer(this.p2Input, rawDt);
+        this.decayBuffer(this.p2Input, this.isFrozen(this.enemies[0]) ? rawDt * 0.25 : rawDt);
       } else {
         this.runModularAI(
           this.enemies[0],
@@ -1683,6 +1732,8 @@ export class PixelCombatEngine {
     for (const enemy of this.enemies) {
       this.updateActor(enemy, dt, hazardCfg.platforms);
     }
+    this.resolveStrikes();
+    this.frameStates = this.snapshotStates();
 
     if (this.isWaveMode()) {
       this.enemies = this.enemies.filter((e) => !(e.state === 'death' && e.deathHoldTimer <= 0));
@@ -1695,13 +1746,9 @@ export class PixelCombatEngine {
       (team) => (team === 'p1' ? this.enemies : [this.p1, ...this.allies]),
       (payload: VfxHitPayload) => {
         const attacker = this.findActorByUid(payload.ownerUid);
+        const doing = attacker && (this.frameStates?.get(attacker) ?? attacker.state);
         const moveClass =
-          attacker &&
-          (attacker.state === 'special1' ||
-            attacker.state === 'special2' ||
-            attacker.state === 'special3')
-            ? attacker.state
-            : 'special1';
+          doing === 'special1' || doing === 'special2' || doing === 'special3' ? doing : 'special1';
         this.applyDamageImpact(
           attacker,
           payload.target,
@@ -1737,11 +1784,12 @@ export class PixelCombatEngine {
           this.applyStatus(hero, 'superArmor', 3.0);
           this.vfx.spawnDamageNumber(hero.x, hero.y - 66, t('ESCUDO!'), '#54FFE8');
         }
-        this.p1Score += 150;
+        if (hero.team === 'p1') this.p1Score += 150;
         soundEngine.playLootPickup(drop.kind);
       },
-      (crystal) => this.handleCrystalBreak(crystal)
+      (crystal, team) => this.handleCrystalBreak(crystal, team)
     );
+    for (const { actor, heal } of this.heals.splice(0)) if (actor.state !== 'death') this.healActor(actor, heal);
 
     this.decayAfterimages(dt);
     if (this.screenSmokeTimer > 0) {
@@ -1766,7 +1814,7 @@ export class PixelCombatEngine {
     let targetZoom = 1.0;
     if (this.squad.length === 0 && (this.superFlashFrames > 0 || this.slowMoTimer > 0)) {
       targetZoom = 1.15;
-    } else if (this.squad.length === 0 && (this.p1.state === 'heavy' || this.p1.state === 'special3')) {
+    } else if (this.squad.length === 0 && [this.p1, ...(this.isHumanDuel() ? this.enemies : [])].some((a) => a.state === 'heavy' || a.state === 'special3')) {
       targetZoom = 1.09;
     } else if (this.isDuelMode() || this.squad.length > 0) {
       const sep = framedRight - framedLeft;
@@ -1788,17 +1836,20 @@ export class PixelCombatEngine {
   /** Quem pega os itens do chão: quem joga. A CPU só pega se não sobrou ninguém. */
   private lootTakers(): FighterActor[] {
     const living = this.livingHeroes();
-    const humans = living.filter((h) => this.isHumanHero(h));
+    if (this.isHumanDuel()) living.push(...this.enemies.filter((a) => a.state !== 'death'));
+    const humans = living.filter((h) => this.isHumanHero(h) || (h.team === 'p2' && !this.isCpu(h)));
     return humans.length > 0 ? humans : living;
   }
 
-  private handleCrystalBreak(crystal: StageCrystal): void {
+  private handleCrystalBreak(crystal: StageCrystal, team: 'p1' | 'p2'): void {
     soundEngine.playCrystalBreak(this.getSpatialPan(crystal.x));
     if (crystal.reward === 'heal') {
       this.vfx.spawnLootDrop(crystal.x, 'health_heart');
       this.vfx.spawnDamageNumber(crystal.x, -42, t('CRISTAL CURA!'), '#FF4E78');
     } else {
-      for (const hero of this.livingHeroes()) {
+      const winners =
+        team === 'p2' && this.isHumanDuel() ? this.enemies.filter((a) => a.state !== 'death') : this.livingHeroes();
+      for (const hero of winners) {
         hero.dashCooldown *= 0.4;
         for (let i = 0; i < 3; i++) hero.specialCooldowns[i] *= 0.5;
         hero.energy = Math.min(hero.maxEnergy, hero.energy + 35);
@@ -1967,6 +2018,9 @@ export class PixelCombatEngine {
       attacker.throwStartupFrames = 0;
       grabbed.throwTechWindowFrames = 0;
       grabbed.throwStartupFrames = 0;
+      // Quem errou o dele um instante antes também sai livre: o empurrão é neutro
+      attacker.throwWhiffFrames = 0;
+      grabbed.throwWhiffFrames = 0;
 
       const pushDir: 1 | -1 = grabbed.x >= attacker.x ? 1 : -1;
       attacker.vx = -pushDir * 165;
@@ -2336,7 +2390,7 @@ export class PixelCombatEngine {
     const meleeThreat = foes.some(
       (f) =>
         f.state !== 'death' &&
-        (f.state === 'attack' || f.state.startsWith('special')) &&
+        isStriking(this.frameStates?.get(f) ?? f.state) &&
         Math.abs(f.x - actor.x) <= 118
     );
     const projThreat = this.vfx.projectiles.some(
@@ -2347,7 +2401,7 @@ export class PixelCombatEngine {
       actor.energy = Math.min(actor.maxEnergy, actor.energy + 22);
       actor.invulnFrames += 8;
       // A câmera lenta premia só quem joga; a CPU esquivando não freia a luta
-      if (actor.team === 'p1' || this.config.opponentType === 'p2') {
+      if (actor.team === 'p1' || !this.isCpu(actor)) {
         this.slowMoTimer = Math.max(this.slowMoTimer, 0.14);
       }
       this.vfx.spawnBurst(Math.round(actor.x), Math.round(actor.y - 32), '#54FFE8', '#FFFFFF', 10);
@@ -2433,6 +2487,10 @@ export class PixelCombatEngine {
     actor.diving = false;
     actor.vx = 0;
     actor.landLagFrames = AIR.diveLagFrames;
+    this.strike(1, () => this.diveImpact(actor));
+  }
+
+  private diveImpact(actor: FighterActor): void {
     const spec = CHARACTERS_DB[actor.characterId];
     const sky = this.blessings.sky_hunter && this.heroes().includes(actor) ? 1.35 : 1;
     const bonus = actor.team === 'p1' ? this.p1DamageBonus : this.isWaveMode() ? this.waveDamage(actor) : 1;
@@ -2605,6 +2663,18 @@ export class PixelCombatEngine {
     actor.vx = 0;
     this.setActorState(actor, actor.y < 0 ? 'jump' : 'idle', true);
 
+    this.strike(0, () => this.escapePush(actor));
+
+    this.pushAfterimage(actor, '#54FFE8');
+    this.hitstopFrames = Math.max(this.hitstopFrames, 3);
+    this.triggerScreenShake(6, 3);
+    this.vfx.spawnShockRing(actor.x, actor.y - 30, ENERGY.escapeRadius, '#54FFE8');
+    this.vfx.spawnDamageNumber(actor.x, actor.y - 76, t('ESCAPOU!'), '#54FFE8');
+    soundEngine.playPerfectDodge(this.getSpatialPan(actor.x));
+    this.rumble('parry', actor);
+  }
+
+  private escapePush(actor: FighterActor): void {
     const foes = actor.team === 'p1' ? this.enemies : this.heroes();
     for (const foe of foes) {
       const dx = foe.x - actor.x;
@@ -2617,14 +2687,6 @@ export class PixelCombatEngine {
       foe.chargeTime = 0;
       this.setActorState(foe, 'hit', true);
     }
-
-    this.pushAfterimage(actor, '#54FFE8');
-    this.hitstopFrames = Math.max(this.hitstopFrames, 3);
-    this.triggerScreenShake(6, 3);
-    this.vfx.spawnShockRing(actor.x, actor.y - 30, ENERGY.escapeRadius, '#54FFE8');
-    this.vfx.spawnDamageNumber(actor.x, actor.y - 76, t('ESCAPOU!'), '#54FFE8');
-    soundEngine.playPerfectDodge(this.getSpatialPan(actor.x));
-    this.rumble('parry', actor);
   }
 
   /** O Ceifador do bioma 07 bate mais forte a cada fase; os outros desafiantes têm um valor só. */
@@ -2957,6 +3019,76 @@ export class PixelCombatEngine {
     }
   }
 
+  /** Investida na vassoura: acerta quem está no caminho e explode no fim. */
+  private stepDashRush(actor: FighterActor, rush: NonNullable<FighterActor['activeDashRush']>): void {
+    const targets = actor.team === 'p1' ? this.enemies : [this.p1, ...this.allies];
+    for (const t of targets) {
+      if (actor.activeDashRush !== rush) break; // parry: a investida acabou aqui
+      if (t.state === 'death' || t.invulnFrames > 0 || rush.hitCooldowns.has(t.uid)) continue;
+      const dx = (t.x - actor.x) * actor.facing;
+      if (dx >= -20 && dx <= rush.range + hurtBonus(t) && Math.abs(t.y - actor.y) <= 58) {
+        rush.hitCooldowns.set(t.uid, rush.hitInterval);
+        this.applyDamageImpact(
+          actor,
+          t,
+          rush.damage,
+          actor.facing * Math.round(rush.knockbackX * 0.45),
+          -48,
+          Math.max(10, Math.round(rush.hitstunFrames * 0.65)),
+          rush.moveId,
+          rush.color,
+          true,
+          rush.contactBreak
+        );
+        // Invulnerável logo depois do golpe: fez parry, escapou ou voltou pela relíquia
+        if (rush.onHitStatus && t.invulnFrames <= 0) {
+          this.applyStatus(t, rush.onHitStatus.effect, rush.onHitStatus.duration, rush.onHitStatus.power ?? 12);
+        }
+      }
+    }
+
+    const hitWall = Math.abs(actor.x + actor.facing * 26) >= ARENA_HALF_WIDTH;
+    const rushEnded = rush.remaining <= 0 || hitWall;
+    if (actor.activeDashRush !== rush) {
+      // interrompida: sem explosão no fim
+    } else if (rushEnded && rush.finalExplosionRadius <= 0) {
+      actor.activeDashRush = null;
+      actor.vx *= 0.28;
+    } else if (rushEnded) {
+      const boomX = Math.max(
+        -ARENA_HALF_WIDTH + 30,
+        Math.min(ARENA_HALF_WIDTH - 30, Math.round(actor.x + actor.facing * 36))
+      );
+      this.vfx.spawnAnimatedAreaBurst({
+        ownerUid: actor.uid,
+        team: actor.team,
+        x: boomX,
+        y: actor.y - 26,
+        facing: actor.facing,
+        radius: rush.finalExplosionRadius,
+        duration: 0.44,
+        damage: Math.max(32, Math.round(rush.damage * 1.45)),
+        knockbackX: rush.knockbackX,
+        knockbackY: rush.knockbackY,
+        hitstunFrames: rush.hitstunFrames,
+        primaryColor: rush.color,
+        secondaryColor: rush.secondaryColor,
+        vfxSrc: rush.vfxSrc,
+        vfxHeight: Math.round((132 * rush.finalExplosionRadius) / 78),
+        anchorGround: false,
+        armorBreak: rush.armorBreak,
+        onHitStatus: rush.onHitStatus,
+        paletteFilter: paletteCanvasFilter(actor.palette),
+      });
+      this.vfx.spawnBurst(boomX, actor.y - 26, rush.color, rush.secondaryColor, this.lowFxMode ? 8 : 22);
+      this.vfx.spawnDirectionalSparks(boomX, actor.y - 26, actor.facing, rush.color, '#FFFFFF', this.lowFxMode ? 5 : 14);
+      this.vfx.spawnGroundDecal(boomX, 'scorch', Math.round(rush.finalExplosionRadius * 0.65), rush.color);
+      this.triggerScreenShake(7, 3);
+      actor.activeDashRush = null;
+      actor.vx *= 0.28;
+    }
+  }
+
   private updateActorAnimationOnly(actor: FighterActor, dt: number): void {
     // Fora da luta (K.O., resultado) ninguém mais apaga o clarão: sem isto o derrotado fica branco
     if (actor.hitFlashFrames > 0) actor.hitFlashFrames -= 1;
@@ -3077,7 +3209,9 @@ export class PixelCombatEngine {
       actor.throwStartupFrames -= 1;
       actor.stateTriggerFired = true; // Garante que o Agarrão não dispare hitbox melee comum
       if (actor.throwStartupFrames === 0 && actor.state !== 'death') {
-        this.resolveThrowAttempt(actor);
+        // Levou golpe ou o outro agarrou junto no mesmo quadro: este agarrão não sai mais
+        const doing = actor.state;
+        this.strike(2, () => actor.state === doing && this.resolveThrowAttempt(actor));
       }
     }
     if (actor.guardCrushFrames > 0) {
@@ -3152,72 +3286,7 @@ export class PixelCombatEngine {
         else rush.hitCooldowns.set(uid, nextCd);
       }
 
-      const targets = actor.team === 'p1' ? this.enemies : [this.p1, ...this.allies];
-      for (const t of targets) {
-        if (actor.activeDashRush !== rush) break; // parry: a investida acabou aqui
-        if (t.state === 'death' || t.invulnFrames > 0 || rush.hitCooldowns.has(t.uid)) continue;
-        const dx = (t.x - actor.x) * actor.facing;
-        if (dx >= -20 && dx <= rush.range + hurtBonus(t) && Math.abs(t.y - actor.y) <= 58) {
-          rush.hitCooldowns.set(t.uid, rush.hitInterval);
-          this.applyDamageImpact(
-            actor,
-            t,
-            rush.damage,
-            actor.facing * Math.round(rush.knockbackX * 0.45),
-            -48,
-            Math.max(10, Math.round(rush.hitstunFrames * 0.65)),
-            rush.moveId,
-            rush.color,
-            true,
-            rush.contactBreak
-          );
-          // Invulnerável logo depois do golpe: fez parry, escapou ou voltou pela relíquia
-          if (rush.onHitStatus && t.invulnFrames <= 0) {
-            this.applyStatus(t, rush.onHitStatus.effect, rush.onHitStatus.duration, rush.onHitStatus.power ?? 12);
-          }
-        }
-      }
-
-      const hitWall = Math.abs(actor.x + actor.facing * 26) >= ARENA_HALF_WIDTH;
-      const rushEnded = rush.remaining <= 0 || hitWall;
-      if (actor.activeDashRush !== rush) {
-        // interrompida: sem explosão no fim
-      } else if (rushEnded && rush.finalExplosionRadius <= 0) {
-        actor.activeDashRush = null;
-        actor.vx *= 0.28;
-      } else if (rushEnded) {
-        const boomX = Math.max(
-          -ARENA_HALF_WIDTH + 30,
-          Math.min(ARENA_HALF_WIDTH - 30, Math.round(actor.x + actor.facing * 36))
-        );
-        this.vfx.spawnAnimatedAreaBurst({
-          ownerUid: actor.uid,
-          team: actor.team,
-          x: boomX,
-          y: actor.y - 26,
-          facing: actor.facing,
-          radius: rush.finalExplosionRadius,
-          duration: 0.44,
-          damage: Math.max(32, Math.round(rush.damage * 1.45)),
-          knockbackX: rush.knockbackX,
-          knockbackY: rush.knockbackY,
-          hitstunFrames: rush.hitstunFrames,
-          primaryColor: rush.color,
-          secondaryColor: rush.secondaryColor,
-          vfxSrc: rush.vfxSrc,
-          vfxHeight: Math.round((132 * rush.finalExplosionRadius) / 78),
-          anchorGround: false,
-          armorBreak: rush.armorBreak,
-          onHitStatus: rush.onHitStatus,
-          paletteFilter: paletteCanvasFilter(actor.palette),
-        });
-        this.vfx.spawnBurst(boomX, actor.y - 26, rush.color, rush.secondaryColor, this.lowFxMode ? 8 : 22);
-        this.vfx.spawnDirectionalSparks(boomX, actor.y - 26, actor.facing, rush.color, '#FFFFFF', this.lowFxMode ? 5 : 14);
-        this.vfx.spawnGroundDecal(boomX, 'scorch', Math.round(rush.finalExplosionRadius * 0.65), rush.color);
-        this.triggerScreenShake(7, 3);
-        actor.activeDashRush = null;
-        actor.vx *= 0.28;
-      }
+      this.strike(1, () => this.stepDashRush(actor, rush));
     } else if (
       actor.state === 'attack' ||
       actor.state === 'heavy' ||
@@ -3302,7 +3371,7 @@ export class PixelCombatEngine {
     if (!actor.stateTriggerFired && !actor.strongWait && actor.frameIndex >= triggerFrame) {
       if (actor.state === 'attack' || actor.state === 'heavy') {
         actor.stateTriggerFired = true;
-        this.executeMeleeAttack(actor);
+        this.strike(1, () => this.executeMeleeAttack(actor));
       } else if (
         actor.state === 'special1' ||
         actor.state === 'special2' ||
@@ -3317,7 +3386,9 @@ export class PixelCombatEngine {
         const dmgMult =
           (actor.team === 'p1' ? this.p1DamageBonus : this.isCpu(actor) ? this.waveDamage(actor) : 1) *
           (isStrong ? ENERGY.strongDamage : 1);
-        this.executeSkillModules(actor, isStrong ? breaksGuard(move) : move, Math.round(move.damage * dmgMult), isStrong);
+        this.strike(0, () =>
+          this.executeSkillModules(actor, isStrong ? breaksGuard(move) : move, Math.round(move.damage * dmgMult), isStrong)
+        );
         this.triggerScreenShake(idx === 2 ? 10 : 6, idx === 2 ? 4 : 2);
       }
     }
@@ -3442,9 +3513,9 @@ export class PixelCombatEngine {
       (chargeLvl === 2 ? 26 : chargeLvl === 1 ? 16 : isFinisher ? 10 : 0);
 
     // Golpes corpo-a-corpo também quebram cristais da arena!
-    if (attacker.team === 'p1') {
+    if (attacker.team === 'p1' || this.isHumanDuel()) {
       this.vfx.damageCrystalsAt(attacker.x, reach, attacker.facing, rawDamage, (c) =>
-        this.handleCrystalBreak(c)
+        this.handleCrystalBreak(c, attacker.team)
       );
     }
 
@@ -3489,7 +3560,7 @@ export class PixelCombatEngine {
       }
     }
     // Quem acerta no ar fica no ar, um número limitado de vezes por pulo
-    if (airHit && attacker.airHits < AIR.maxHits) {
+    if (airHit && attacker.airHits < AIR.maxHits && attacker.state !== 'hit' && attacker.state !== 'death') {
       attacker.airHits += 1;
       attacker.vy = launcher ? AIR.launchSelfVy : Math.min(attacker.vy, AIR.hoverVy);
       if (launcher) {
@@ -3577,6 +3648,8 @@ export class PixelCombatEngine {
       rawKnockbackY: rawKbY,
       rawHitstunFrames,
       moveClass,
+      // Golpe sem empurrão próprio (poça de veneno): entre pessoas, afasta para trás de quem levou
+      neutralDir: this.isHumanDuel() ? -target.facing : 1,
     });
 
     let guardShattered = false;
@@ -3695,8 +3768,8 @@ export class PixelCombatEngine {
     if (attacker && attacker.state !== 'death' && this.hasStatus(attacker, 'lifesteal')) {
       const ls = attacker.statuses.find((s) => s.type === 'lifesteal');
       const heal = Math.max(6, Math.round(resolved.damage * (ls?.power ?? 0.22)));
-      attacker.hp = Math.min(attacker.maxHp, attacker.hp + heal);
-      attacker.trailHp = Math.max(attacker.trailHp, attacker.hp);
+      if (this.isHumanDuel()) this.heals.push({ actor: attacker, heal });
+      else this.healActor(attacker, heal);
     }
 
     const broke =
@@ -3742,9 +3815,10 @@ export class PixelCombatEngine {
     const fromSummon = attacker?.summonLife !== undefined;
     // Fogo e poças no chão ferem aos poucos: não param a tela
     if (!fromSummon && rawHitstunFrames > 0) {
-      let stop = isUltimate ? 9 : isFinisher ? 7 : moveClass !== 'attack' ? 5 : target.team === 'p1' ? 3 : 4;
+      const asRival = target.team === 'p2' || this.isHumanDuel();
+      let stop = isUltimate ? 9 : isFinisher ? 7 : moveClass !== 'attack' ? 5 : asRival ? 4 : 3;
       // Inimigos pesados congelam um pouco mais
-      if (target.team === 'p2') {
+      if (asRival) {
         stop = Math.max(stop, Math.round((CHARACTERS_DB[target.characterId].hitstopMs ?? 0) * 0.06));
       }
       if (moveClass !== 'attack' && this.hitstopGapFrames > 0) stop = Math.min(stop, 2);
@@ -4134,10 +4208,14 @@ export class PixelCombatEngine {
           this.fightBannerSubtitle = t`${CHARACTERS_DB[this.config.p1Id].name} VENCEU O ROUND!`;
         }
       } else {
-        this.fightRoundPerfect = false;
+        // A CPU que vence sem apanhar não comemora; uma pessoa, sim
+        const isPerfect = this.isHumanDuel() && !this.p2HurtThisRound;
+        this.fightRoundPerfect = isPerfect;
         this.p2RoundWins += 1;
-        this.fightBannerTitle = 'K.O.!';
-        this.fightBannerSubtitle = t`${CHARACTERS_DB[this.config.p2Id].name} VENCEU O ROUND!`;
+        this.fightBannerTitle = isPerfect ? 'PERFECT!' : 'K.O.!';
+        this.fightBannerSubtitle = isPerfect
+          ? t`${CHARACTERS_DB[this.config.p2Id].name} INTACTO NO ROUND!`
+          : t`${CHARACTERS_DB[this.config.p2Id].name} VENCEU O ROUND!`;
       }
       this.emitSnapshot();
       return;

@@ -680,7 +680,7 @@ export class PixelVfxSystem {
     getTargets: (team: 'p1' | 'p2') => FighterActor[],
     onHit: (payload: VfxHitPayload) => void,
     onCollectLoot: (drop: PixelLootDrop, taker: FighterActor) => void,
-    onCrystalBreak?: (crystal: StageCrystal) => void
+    onCrystalBreak?: (crystal: StageCrystal, team: 'p1' | 'p2') => void
   ): void {
     this.lightTime += dt;
 
@@ -734,7 +734,7 @@ export class PixelVfxSystem {
             const dist = Math.hypot(t.x - b.x, t.y - 28 - b.y);
             if (dist <= burstReach(b)) {
               b.hitUids.add(t.uid);
-              const dir = t.x >= b.x ? 1 : -1;
+              const dir = Math.sign(t.x - b.x) || b.facing;
               onHit({
                 ownerUid: b.ownerUid,
                 target: t,
@@ -828,7 +828,7 @@ export class PixelVfxSystem {
             c.hitFlash = 4;
             if (c.hp <= 0) {
               this.spawnBurst(c.x, -20, c.color, '#FFFFFF', 14);
-              onCrystalBreak(c);
+              onCrystalBreak(c, p.team);
               this.crystals.splice(ci, 1);
             }
           }
@@ -886,7 +886,7 @@ export class PixelVfxSystem {
           const dist = Math.hypot(t.x - p.x, t.y - 26 - p.y);
           if (dist <= p.explosiveRadius) {
             p.hitUids.add(t.uid);
-            const dir = t.x >= p.x ? 1 : -1;
+            const dir = Math.sign(t.x - p.x) || Math.sign(p.vx) || 1;
             onHit({
               ownerUid: p.ownerUid,
               target: t,
@@ -1045,7 +1045,15 @@ export class PixelVfxSystem {
 
       d.x = Math.max(-arenaHalfWidth + 20, Math.min(arenaHalfWidth - 20, d.x));
 
-      const taker = players.find((p) => p.state !== 'death' && Math.hypot(p.x - d.x, p.y - d.y) < 34);
+      // Dois em cima do mesmo item: fica com quem está mais perto
+      let taker: FighterActor | null = null;
+      let nearest = 34;
+      for (const p of players) {
+        const dist = Math.hypot(p.x - d.x, p.y - d.y);
+        if (p.state === 'death' || dist >= nearest) continue;
+        taker = p;
+        nearest = dist;
+      }
       if (taker) {
         onCollectLoot(d, taker);
         const burstCol =

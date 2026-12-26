@@ -94,6 +94,8 @@ export class FightBalancer {
     rawKnockbackY: number;
     rawHitstunFrames: number;
     moveClass: 'attack' | 'special1' | 'special2' | 'special3';
+    /** Para onde o fim da sequência empurra quando o golpe não empurra para lado nenhum. */
+    neutralDir?: number;
   }): ResolvedFightImpact {
     const {
       mode,
@@ -104,6 +106,7 @@ export class FightBalancer {
       rawKnockbackY,
       rawHitstunFrames,
       moveClass,
+      neutralDir = 1,
     } = params;
 
     if (mode === 'horde') {
@@ -138,7 +141,7 @@ export class FightBalancer {
     if (triggeredBurstEscape) {
       return {
         damage: finalDamage,
-        knockbackX: (Math.sign(cappedKbX) || 1) * FIGHT_BALANCE_RULES.maxKnockbackX,
+        knockbackX: (Math.sign(cappedKbX) || neutralDir) * FIGHT_BALANCE_RULES.maxKnockbackX,
         knockbackY: -135,
         hitstunFrames: 12,
         triggeredBurstEscape: true,
