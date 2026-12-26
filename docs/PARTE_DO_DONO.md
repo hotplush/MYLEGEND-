@@ -1,6 +1,6 @@
 # Sua parte: tudo o que o jogo espera de você
 
-**Lista única e sempre atualizada** do que só o dono pode fazer. Cada entrega que precise de você entra aqui no mesmo envio. Atualizada em `2026-12-26`, versão 2.6.1.
+**Lista única e sempre atualizada** do que só o dono pode fazer. Cada entrega que precise de você entra aqui no mesmo envio. Atualizada em `2026-12-26`, versão 2.7.0.
 
 - `[ ]` falta · `[x]` feito. Responda por áudio ou texto, com o número: "A3: ficou bom".
 - **Nada aqui para a programação do jogo principal.** Só o modo história espera as respostas da parte C.
@@ -20,6 +20,7 @@ Instale o APK novo **por cima** do antigo, sem desinstalar: é assim que o progr
 - [ ] **A9. Cancelar a ULT (2.5.2).** Aperte a ULT e, antes de ela sair, o Dash. O botão volta em meio segundo. Se era a ULT forte, a barra também volta, mas o tempo é curto: depois que ela fica forte, sai em 0,1 a 0,3 s. Dá para perceber que voltou?
 - [ ] **A10. Cada lenda do seu jeito (2.6.0).** Jogue uma luta com cada uma, só com o ataque comum e segurando o ataque. O Ceifador parece pesado, ou só lento? O Curupira parece rápido? Dá para sentir o Caboclo puxar e a Cuca recuar? Qual delas ainda está sem graça?
 - [ ] **A11. Lança do Curupira (2.6.0).** Ela agora para no primeiro inimigo e prende, em vez de atravessar todos. Dá tempo de correr até ele? Prefere assim?
+- [ ] **A12. Uma regra por bioma (2.7.0).** Jogue os 7 biomas da Horda. Dá tempo de ler o aviso no começo? Cada lugar parece diferente? Alguma regra irrita (a água do 02, os três jatos do 03, o piso que some no 05)?
 
 ## B. Decidir
 
@@ -28,6 +29,8 @@ Instale o APK novo **por cima** do antigo, sem desinstalar: é assim que o progr
 - [ ] **B3. Repositório público.** Hoje qualquer pessoa vê o código e a arte, e não há licença. Fechar antes de vender o jogo?
 - [ ] **B4. Freemium.** O que é grátis e o que é pago? Posso montar uma proposta para você aprovar.
 - [ ] **B5. Nomes dos estilos (2.6.0).** São meus, provisórios: CEIFA LONGA (Ceifador), CORRENTEZA (Caboclo), FÚRIA DA ONÇA (Curupira), GARRA E FEITIÇO (Cuca). Os golpes carregados: CEIFADA, JATO e TROMBA D’ÁGUA, PISADA, FEITIÇO. Quer trocar algum?
+- [ ] **B6. Regras dos biomas no 1x1.** Hoje valem só na Horda. Quer também no 1x1, talvez como opção de arena?
+- [ ] **B7. Nomes das regras (2.7.0).** São meus, provisórios: CRISTAL VIVO, ÁGUA NEGRA, JATOS DE FOGO, CRISTAL EXPLOSIVO, PISO FALSO, CERCO DE FOGO, CRISTAL INCERTO. Quer trocar algum?
 
 ## C. História do capítulo 1 (Corpo-Seco)
 

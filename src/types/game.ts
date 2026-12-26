@@ -576,6 +576,23 @@ export interface StagePlatform {
   x: number;
   y: number; // relativo ao chão (negativo = acima do chão, ex: -66)
   width: number;
+  /** Vai sumir: pisca */
+  warn?: boolean;
+  /** Fora do lugar: 0 = sumiu, perto de 1 = voltando. Sem valor = firme */
+  fade?: number;
+}
+
+/** Água que sobe no chão e atrasa quem pisa (regra do Igapó). */
+export interface StagePool {
+  x: number;
+  radius: number;
+  /** Segundos de aviso que faltam; em 0 a água já vale */
+  warn: number;
+  warnMax: number;
+  life: number;
+  maxLife: number;
+  /** Velocidade de quem está dentro (0.55 = 55%) */
+  slow: number;
 }
 
 export interface StageCrystal {
@@ -1048,6 +1065,8 @@ export interface CombatSnapshot {
     remainingEnemies: number;
     bannerText: string;
     bannerTimer: number;
+    /** Regra do bioma, só na onda em que o cenário começa */
+    rule?: { name: string; text: string };
     pendingUpgrade: boolean;
     upgradeChoices: HordeUpgradeChoice[];
     isBossWave?: boolean;

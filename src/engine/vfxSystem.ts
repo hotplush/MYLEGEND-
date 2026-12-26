@@ -15,6 +15,7 @@ import type {
   SpecialMoveSpec,
   StageCrystal,
   StageEruption,
+  StagePool,
   StagePlatform,
   StatusEffectType,
 } from '../types/game';
@@ -29,6 +30,7 @@ import {
   drawEnergyBeam,
   drawEnergyOrb,
   drawEruptionTelegraph,
+  drawWaterPool,
   drawFlameColumn,
   drawFloatingCrystal,
   drawFloatingPlatform,
@@ -93,6 +95,9 @@ function beamReach(b: BeamVfx): number {
   return b.length * Math.min(1, (b.timer / b.duration) * 5.5);
 }
 
+/** A cor do cristal diz o que ele dá */
+export const CRYSTAL_COLOR: Record<StageCrystal['reward'], string> = { heal: '#FF3B7A', cooldown_reset: '#54FFE8' };
+
 /**
  * Sistema Modular Plug-and-Play de VFX, Projéteis (reto/arco/teleguiado),
  * Zonas de Perigo no Chão (Ground Hazards), Cristais Destrutíveis, Erupções,
@@ -103,6 +108,7 @@ export class PixelVfxSystem {
   public projectiles: PixelProjectile[] = [];
   public hazards: GroundHazardZone[] = [];
   public crystals: StageCrystal[] = [];
+  public pools: StagePool[] = [];
   public eruptions: StageEruption[] = [];
   public decals: GroundDecal[] = [];
   public particles: PixelParticle[] = [];
@@ -174,6 +180,7 @@ export class PixelVfxSystem {
     this.projectiles = [];
     this.hazards = [];
     this.crystals = [];
+    this.pools = [];
     this.eruptions = [];
     this.decals = [];
     this.particles = [];
@@ -376,7 +383,7 @@ export class PixelVfxSystem {
       hp: 80,
       maxHp: 80,
       reward,
-      color: reward === 'heal' ? '#FF3B7A' : '#54FFE8',
+      color: CRYSTAL_COLOR[reward],
       hitFlash: 0,
     });
     if (this.crystals.length > 4) this.crystals.shift();
@@ -1194,7 +1201,20 @@ export class PixelVfxSystem {
     for (const pl of platforms) {
       const sx = toScreenX(pl.x - pl.width * 0.5);
       const sy = Math.round(GROUND_Y + pl.y);
-      drawFloatingPlatform(ctx, sx, sy, pl.width, accentColor, this.lightTime, theme);
+      if (pl.fade === 0) continue;
+      ctx.save();
+      // Vai sumir: treme e pisca cada vez mais claro. Voltando: transparente, ainda não segura ninguém
+      const blink = pl.warn ? Math.sin(this.lightTime * 26) : 0;
+      ctx.globalAlpha = pl.fade ?? (pl.warn ? 0.72 + 0.28 * blink : 1);
+      drawFloatingPlatform(ctx, sx + (pl.warn ? Math.round(blink) : 0), sy, pl.width, accentColor, this.lightTime, theme);
+      if (pl.warn) {
+        ctx.fillStyle = '#FF4A3D';
+        ctx.globalAlpha = 0.6 + 0.4 * blink;
+        ctx.fillRect(sx, sy - 2, pl.width, 4);
+        ctx.fillStyle = '#FFE3A8';
+        ctx.fillRect(sx + 6, sy - 1, pl.width - 12, 1);
+      }
+      ctx.restore();
     }
   }
 
@@ -1241,6 +1261,8 @@ export class PixelVfxSystem {
       }
       ctx.restore();
     }
+
+    for (const pool of this.pools) drawWaterPool(ctx, toScreenX(pool.x), pool, this.lightTime);
 
     // 0B. Erupções Telegrafadas & Ativas (sprite 4x1 com chroma-key ou labaredas procedurais)
     const eruptionStrip = spriteNormalizer.getVfxStrip('./sprites/stage/stage_eruption_vfx.jpg');

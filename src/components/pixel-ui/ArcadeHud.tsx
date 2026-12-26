@@ -39,11 +39,19 @@ const EditorialCombatBanner: React.FC<{
   subtitle?: string;
   tone: BannerTone;
   size?: 'hero' | 'header';
-}> = ({ title, subtitle, tone, size = 'hero' }) => (
+  /** Regra do bioma, no começo dele */
+  rule?: { name: string; text: string };
+}> = ({ title, subtitle, tone, size = 'hero', rule }) => (
   <div className={`gm-ed-banner is-${tone} is-${size}`}>
     <div className="gm-ed-banner-word">{title}</div>
     <div className="gm-ed-banner-rule" aria-hidden="true" />
     {subtitle && <div className="gm-ed-banner-sub">{subtitle}</div>}
+    {rule && (
+      <div className="gm-ed-banner-sub gm-ed-banner-regra">
+        <b>{rule.name}</b>
+        {rule.text}
+      </div>
+    )}
   </div>
 );
 
@@ -496,7 +504,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
       </div>
 
       {/* MICRO-TUTORIAL EDITORIAL TRANSLÚCIDO */}
-      {activeTutorialStep && !isPaused && !snapshot.outcome && !snapshot.horde.pendingUpgrade && (
+      {activeTutorialStep && !isPaused && !snapshot.outcome && !snapshot.horde.pendingUpgrade && !(isWave && snapshot.horde.bannerTimer > 0) && (
         <div className="gm-hud-tut-band" role="status" aria-live="polite">
           <div className="gm-hud-tut-title">{activeTutorialStep.title}</div>
           <div className="gm-hud-tut-body">{activeTutorialStep.body}</div>
@@ -653,6 +661,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
               }
               tone={snapshot.horde.isBossWave ? 'boss' : 'fight'}
               size="header"
+              rule={snapshot.horde.rule}
             />
           </div>
         )}

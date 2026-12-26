@@ -1,5 +1,5 @@
 import type { CharacterId, HordeBiome, StageConfig } from '../types/game';
-import { HORDE_RULES, countWaves, endlessStage, HORDE_TEAM } from '../data/hordeConfig';
+import { HORDE_RULES, countWaves, endlessStage, HORDE_ENDLESS, HORDE_TEAM } from '../data/hordeConfig';
 import type { Random } from '../engine/dice';
 import { t } from '../i18n';
 
@@ -95,6 +95,8 @@ export class StageManager {
   public kills = 0;
   public bannerText = '';
   public bannerTimer = 0;
+  /** Esta onda abre um cenário novo */
+  public opensTheme = false;
   public allStagesCleared = false;
   public pendingStageUpgrade = false;
   public currentWaveHasBoss = false;
@@ -160,7 +162,9 @@ export class StageManager {
         ? t`ONDA ${waveIdx + 1}`
         : t`ONDA ${waveIdx + 1}/${countWaves(stage.waves)}`;
     this.bannerText = hasBoss ? (this.skipUpgrades ? t`CHEFE! ${step}` : t('DESAFIO')) : step;
-    this.bannerTimer = 2.4;
+    // Cenário novo: dá tempo de ler a regra dele
+    this.opensTheme = !this.skipUpgrades && waveIdx % (this.endless ? HORDE_ENDLESS.cycle : stage.waves.length) === 0;
+    this.bannerTimer = this.opensTheme ? 4 : 2.4;
   }
 
   private enqueue(groups: StageConfig['waves'][number]['enemies']): void {

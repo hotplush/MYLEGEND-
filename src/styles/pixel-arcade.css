@@ -6779,6 +6779,13 @@ button:focus:not(:focus-visible) {
   text-shadow: 0 1px 6px #000;
 }
 
+.gm-ed-banner-regra b {
+  display: block;
+  font-style: normal;
+  letter-spacing: 0.16em;
+  color: #f1d28a;
+}
+
 /* ==================== CONTROLES CIRCULARES EDITORIAIS + JOYSTICK + PULO ==================== */
 .touch-left-cluster {
   display: flex;
@@ -9243,6 +9250,11 @@ button:focus:not(:focus-visible) {
   font-family: 'Cinzel', Georgia, serif;
   font-size: clamp(15px, 2.1cqw, 23px);
   color: #f1d28a;
+}
+
+.gm-map-rule b {
+  color: #f1d28a;
+  letter-spacing: 0.05em;
 }
 
 .gm-map-goals {

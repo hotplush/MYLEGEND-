@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { CHARACTERS_DB } from '../data/charactersDb';
 import { FIGHTER_MEDIA } from '../data/fighterMedia';
 import { HORDE_BIOMES, HORDE_CHESTS, HORDE_DIFFICULTIES, HORDE_ENDLESS } from '../data/hordeConfig';
+import { STAGE_RULES } from '../data/stageRules';
 import { ChestIcon } from '../components/pixel-ui/ChestIcon';
 import { RewardReveal, getRelicReward } from '../components/pixel-ui/RewardReveal';
 import { LockIcon } from '../components/pixel-ui/LockIcon';
@@ -44,6 +45,7 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ startEndless, onBa
   const endless = cursor === ENDLESS;
   const { campaign } = saveManager.getSave();
   const biome = HORDE_BIOMES[endless ? 0 : cursor];
+  const rule = STAGE_RULES[biome.theme];
   const record = campaign.records[endless ? 0 : cursor];
   const isOpen = endless ? saveManager.isEndlessOpen() : saveManager.isBiomeOpen(cursor);
   const totalStars = saveManager.getTotalStars();
@@ -277,6 +279,9 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ startEndless, onBa
             {record.bestTimeSec !== null
               ? t`Melhor ${two(Math.floor(record.bestTimeSec / 60))}:${two(Math.floor(record.bestTimeSec % 60))} · ${record.bestScore} pontos`
               : biome.tip}
+          </span>
+          <span className="gm-map-rule">
+            <b>{rule.name}</b> {rule.text}
           </span>
         </div>
         )}

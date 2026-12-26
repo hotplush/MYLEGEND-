@@ -26,6 +26,8 @@ import { getPaletteSpec } from '../data/expansionPacks';
 import { shade } from './energyVfx';
 import { paletteCanvasFilter, tintForPalette } from './paletteTint';
 import { STAGE_HAZARDS } from '../data/stageHazards';
+import { STAGE_RULES } from '../data/stageRules';
+import { BiomeRules } from './biomeRules';
 import { spriteNormalizer } from './spriteNormalizer';
 import {
   drawIntegratedFighterFrame,
@@ -410,6 +412,8 @@ export class PixelCombatEngine {
   // Eventos ambientais (STAGE_HAZARDS) + Fumaça em Tela Cheia + Foley
   private loadedHazardTheme: ArenaTheme | null = null;
   private eruptionTimer = 5.0;
+  /** Regra própria do cenário (só na Horda) */
+  private biome: BiomeRules | null = null;
   private screenSmokeTimer = 0;
   private screenSmokeMax = 1;
   private screenSmokeColor = '#2EE86B';
@@ -572,7 +576,9 @@ export class PixelCombatEngine {
     const cfg = STAGE_HAZARDS[theme];
     this.vfx.crystals = [];
     this.vfx.eruptions = [];
+    this.vfx.pools = [];
     this.eruptionTimer = cfg.eruptionInterval;
+    this.biome = this.config.mode === 'horde' ? new BiomeRules(STAGE_RULES[theme], cfg, this.vfx, this.dice.combat) : null;
     for (const c of cfg.crystalPositions) {
       this.vfx.spawnCrystal(c.x, c.reward);
     }
@@ -950,6 +956,11 @@ export class PixelCombatEngine {
     if (actor === this.p1) return true;
     const member = this.squadOf(actor);
     return member !== undefined && actor.team === 'p1' && !member.cpu;
+  }
+
+  /** Comandado por uma pessoa, de qualquer lado. */
+  private isPlayed(actor: FighterActor): boolean {
+    return this.isHumanHero(actor) || (actor.team === 'p2' && !this.isCpu(actor));
   }
 
   /** Rival mais perto. Só troca de alvo quando outro está bem mais perto, para não ficar indeciso. */
@@ -1361,7 +1372,8 @@ export class PixelCombatEngine {
     const existing = target.statuses.find((s) => s.type === type);
     if (existing) {
       existing.remaining = Math.max(existing.remaining, duration);
-      existing.power = Math.max(existing.power, power);
+      // Na lentidão, o número menor é o mais forte
+      existing.power = (type === 'slow' ? Math.min : Math.max)(existing.power, power);
     } else {
       target.statuses.push({ type, remaining: duration, power, tickTimer: 0.55 });
     }
@@ -1653,9 +1665,12 @@ export class PixelCombatEngine {
       if (this.p2ComboTimer <= 0) this.p2Combo = 0;
     }
 
-    // Erupções ambientais opcionais por bioma (STAGE_HAZARDS)
+    // Na Horda vale a regra do bioma; nos outros modos, as erupções de STAGE_HAZARDS
     const hazardCfg = STAGE_HAZARDS[activeTheme];
-    if (hazardCfg.eruptionsEnabled && this.config.mode !== 'training') {
+    const platforms = this.platforms();
+    if (this.biome) {
+      this.stepBiome(this.biome, dt);
+    } else if (hazardCfg.eruptionsEnabled && this.config.mode !== 'training') {
       this.eruptionTimer -= dt;
       if (this.eruptionTimer <= 0) {
         this.eruptionTimer = hazardCfg.eruptionInterval;
@@ -1670,9 +1685,9 @@ export class PixelCombatEngine {
     }
 
     // Coyote Time (no chão OU em cima de plataforma!)
-    this.p1CoyoteTimer = this.coyoteLeft(this.p1, this.p1CoyoteTimer, dt, hazardCfg.platforms);
+    this.p1CoyoteTimer = this.coyoteLeft(this.p1, this.p1CoyoteTimer, dt, platforms);
     if (this.enemies[0]) {
-      this.p2CoyoteTimer = this.coyoteLeft(this.enemies[0], this.p2CoyoteTimer, dt, hazardCfg.platforms);
+      this.p2CoyoteTimer = this.coyoteLeft(this.enemies[0], this.p2CoyoteTimer, dt, platforms);
     }
 
     this.strikes = this.isHumanDuel() ? [] : null;
@@ -1696,10 +1711,10 @@ export class PixelCombatEngine {
       if (foe) {
         this.runModularAI(ally, foe, dt, 1.0);
       }
-      this.updateActor(ally, dt, hazardCfg.platforms);
+      this.updateActor(ally, dt, platforms);
     }
 
-    if (this.squad.length > 0) this.stepSquad(dt, rawDt, hazardCfg.platforms);
+    if (this.squad.length > 0) this.stepSquad(dt, rawDt, platforms);
 
     if (this.isWaveMode()) {
       this.updateHordeSpawns(dt);
@@ -1749,9 +1764,9 @@ export class PixelCombatEngine {
       }
     }
 
-    this.updateActor(this.p1, dt, hazardCfg.platforms);
+    this.updateActor(this.p1, dt, platforms);
     for (const enemy of this.enemies) {
-      this.updateActor(enemy, dt, hazardCfg.platforms);
+      this.updateActor(enemy, dt, platforms);
     }
     this.resolveStrikes();
 
@@ -1855,11 +1870,35 @@ export class PixelCombatEngine {
   private lootTakers(): FighterActor[] {
     const living = this.livingHeroes();
     if (this.isHumanDuel()) living.push(...this.enemies.filter((a) => a.state !== 'death'));
-    const humans = living.filter((h) => this.isHumanHero(h) || (h.team === 'p2' && !this.isCpu(h)));
+    const humans = living.filter((h) => this.isPlayed(h));
     return humans.length > 0 ? humans : living;
   }
 
+  /** Onde dá para pisar agora. */
+  private platforms(): StagePlatform[] {
+    return this.biome?.platforms ?? STAGE_HAZARDS[this.getActiveTheme()].platforms;
+  }
+
+  private drawnPlatforms(): StagePlatform[] {
+    return this.biome?.drawn ?? STAGE_HAZARDS[this.getActiveTheme()].platforms;
+  }
+
+  /** Regra do bioma: move o perigo e atrasa quem pisa na água, dos dois lados. */
+  private stepBiome(biome: BiomeRules, dt: number): void {
+    biome.step(dt, this.livingHeroes(), ARENA_HALF_WIDTH);
+    for (const pool of this.vfx.pools) {
+      if (pool.warn > 0) continue;
+      for (const actor of [...this.heroes(), ...this.enemies]) {
+        if (actor.state === 'death' || actor.y < -6 || Math.abs(actor.x - pool.x) > pool.radius) continue;
+        this.applyStatus(actor, 'slow', 0.12, pool.slow);
+      }
+    }
+  }
+
   private handleCrystalBreak(crystal: StageCrystal, team: 'p1' | 'p2'): void {
+    this.biome?.crystalBroken(crystal);
+    const burst = this.biome?.rule.crystals?.burst;
+    if (burst) this.crystalBurst(crystal, team, burst.radius, burst.damage);
     soundEngine.playCrystalBreak(this.getSpatialPan(crystal.x));
     if (crystal.reward === 'heal') {
       this.vfx.spawnLootDrop(crystal.x, 'health_heart');
@@ -1874,6 +1913,28 @@ export class PixelCombatEngine {
       }
       this.vfx.spawnDamageNumber(crystal.x, -42, t('-50% RECARGA!'), '#54FFE8');
     }
+  }
+
+  /** Caverna: a explosão abre a defesa e empurra quem está do outro lado da luta. */
+  private crystalBurst(crystal: StageCrystal, team: 'p1' | 'p2', radius: number, damage: number): void {
+    this.vfx.spawnAnimatedAreaBurst({
+      ownerUid: 'stage_hazard',
+      team,
+      x: crystal.x,
+      y: -20,
+      facing: 1,
+      radius,
+      duration: 0.3,
+      damage,
+      knockbackX: 120,
+      knockbackY: -60,
+      hitstunFrames: 18,
+      primaryColor: crystal.color,
+      secondaryColor: shade(crystal.color, 0.35),
+      vfxHeight: 90,
+      armorBreak: true,
+      strength: 0.8,
+    });
   }
 
   private isActorGrounded(actor: FighterActor, platforms: StagePlatform[]): boolean {
@@ -3494,7 +3555,9 @@ export class PixelCombatEngine {
     if (actor.diving) this.stepDive(actor, dt);
 
     const prevY = actor.y;
-    actor.x += actor.vx * dt;
+    // Quem joga já anda mais devagar pelo comando; a CPU perde o passo aqui
+    const pace = (actor.state === 'walk' || actor.state === 'run') && !this.isPlayed(actor) ? this.getSlowMultiplier(actor) : 1;
+    actor.x += actor.vx * pace * dt;
 
     // Física vertical com suporte a Plataformas Elevadas One-Way (STAGE_HAZARDS!)
     const standingOnPlatform =
@@ -4674,6 +4737,7 @@ export class PixelCombatEngine {
         remainingEnemies: alive + this.stageManager.remainingInQueue,
         bannerText: this.stageManager.bannerText,
         bannerTimer: this.stageManager.bannerTimer,
+        rule: this.biome && this.stageManager.opensTheme ? this.biome.rule : undefined,
         pendingUpgrade: this.stageManager.pendingStageUpgrade,
         upgradeChoices: this.offers.map((o) => {
           const rank = (this.blessings[o.id] ?? 0) + 1;
@@ -4728,8 +4792,6 @@ export class PixelCombatEngine {
     const camInt = Math.round(this.cameraX);
     const camYInt = Math.round(this.cameraY);
     const theme = this.getActiveTheme();
-    const hazardCfg = STAGE_HAZARDS[theme];
-
     const allActors = [...this.enemies, ...this.allies, this.p1];
     const shadows: PixelShadowSpec[] = allActors.map((a) => ({
       x: Math.round(a.x),
@@ -4763,7 +4825,7 @@ export class PixelCombatEngine {
                 : theme === 'sunset_abyss'
                   ? '#FF7B24'
                   : '#FFD166';
-    this.vfx.renderPlatforms(ctx, camInt, hazardCfg.platforms, platAccent, theme);
+    this.vfx.renderPlatforms(ctx, camInt, this.drawnPlatforms(), platAccent, theme);
     this.vfx.renderDecals(ctx, camInt);
 
     if (this.flashShown > 0) {

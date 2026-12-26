@@ -1,3 +1,4 @@
+import type { StagePool } from '../types/game';
 import type { TrailKind } from '../data/attackStyles';
 import { GROUND_Y } from '../renderer/pixelArenaRenderer';
 
@@ -420,6 +421,40 @@ export function drawHazardMist(
     const bx = sx + Math.sin(ph * 1.7 + i) * radius * 0.7;
     const rise = (ph * 14) % 34;
     softGlow(ctx, bx, GROUND_Y - 4 - rise, 7 - rise * 0.12, i % 2 ? primary : secondary, 0.4 * fade);
+  }
+  ctx.restore();
+}
+
+/** Água negra do Igapó. A borda clara é o limite exato de quem fica lento; no aviso só ela aparece. */
+export function drawWaterPool(ctx: CanvasRenderingContext2D, sx: number, pool: StagePool, t: number): void {
+  const rising = pool.warn > 0;
+  const grow = rising ? 1 - pool.warn / pool.warnMax : 1;
+  const fade = rising ? 0.55 + 0.45 * Math.abs(Math.sin(t * 9)) : Math.min(1, pool.life / 0.5);
+  const y = GROUND_Y + 2;
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(sx, y, pool.radius, 9, 0, 0, Math.PI * 2);
+  // Escura no meio e clara na beira, como água funda; no aviso ela só começa a aparecer
+  const deep = ctx.createRadialGradient(sx, y, 0, sx, y, pool.radius);
+  deep.addColorStop(0, '#03161D');
+  deep.addColorStop(0.75, '#0A3D48');
+  deep.addColorStop(1, '#1C7F86');
+  ctx.globalAlpha = (rising ? 0.3 * grow : 0.88) * fade;
+  ctx.fillStyle = deep;
+  ctx.fill();
+  ctx.globalAlpha = 0.9 * fade;
+  ctx.strokeStyle = '#7CE8DF';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // Ondas abrindo do meio para a borda
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 3; i++) {
+    const k = (t * 0.32 + i / 3) % 1;
+    const w = pool.radius * k * grow;
+    ctx.globalAlpha = 0.5 * (1 - k) * fade;
+    ctx.beginPath();
+    ctx.ellipse(sx, y, w, 9 * k, 0, 0, Math.PI * 2);
+    ctx.stroke();
   }
   ctx.restore();
 }

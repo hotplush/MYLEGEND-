@@ -106,6 +106,12 @@ Todos serão refeitos. O motor já está pronto: manter os mesmos nomes de arqui
 - [ ] **Refazer:** `public/ui/banners_select/neon_crab.webp` · banner 4:5 (720×900); o atual tem 480×600
 - [ ] Baú e 3 relíquias do mapa da Horda · hoje são desenho simples feito por código
 
+**Cenário (sem pressa).** Os cristais e a água agora fazem parte da regra de cada bioma e são desenho simples feito por código:
+
+- [ ] `public/sprites/stage/crystal_heal.png` · cristal rosa, 1 quadro, 80×80
+- [ ] `public/sprites/stage/crystal_cooldown.png` · cristal azul, 1 quadro, 80×80
+- [ ] `public/sprites/stage/igapo_agua.png` · água negra subindo no chão, vista de lado, folha `4×1`, cada quadro 420×60
+
 ## 7. Modo história (quando você decidir)
 
 - [ ] Personagens de corpo inteiro, recortados, para as cenas

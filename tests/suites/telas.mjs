@@ -376,6 +376,38 @@ testes['se o jogo não carregar, aparece o aviso em vez de tela preta'] = async 
   await p.locator('.gm-crash').waitFor({ timeout: 10000 });
   ok(/arquivo estragado/.test(await p.evaluate(() => JSON.stringify(localStorage))), 'não anotou');
 };
+testes['a regra do bioma aparece no mapa e no começo da luta, sem cobrir nada'] = async (ok, amb) => {
+  await Promise.all([{ width: 1152, height: 720 }, { width: 844, height: 390 }].map(async (tamanho) => {
+    const onde = `${tamanho.width}x${tamanho.height}`;
+    const p = await abrirJogo(amb, { tamanho, semVencer: true });
+    await p.evaluate(async () => {
+      const { saveManager: s } = await import('/src/engine/saveManager.ts');
+      for (let i = 0; i < 6; i++) s.recordBiomeClear(i, { stars: [true, true, true], timeSec: 90, score: 12345, difficulty: 'normal' });
+      s.getSave().campaign.selected = 5;
+    });
+    await p.tocar(/horda/i); await p.tocar('MODO HORDA');
+    for (let i = 0; i < 7; i++) {
+      await p.locator('.gm-map-node:not(.is-endless)').nth(i).click();
+      const r = await p.evaluate(() => {
+        const [regra, metas, pe] = ['.gm-map-rule', '.gm-map-goals', '.gm-map-foot'].map((q) => document.querySelector(q)?.getBoundingClientRect());
+        const nos = [...document.querySelectorAll('.gm-map-node')].map((x) => x.getBoundingClientRect().bottom);
+        return regra && { texto: document.querySelector('.gm-map-rule').innerText, cabe: regra.bottom <= innerHeight + 1 && regra.left >= 0 && regra.right <= metas.left + 1, mapa: Math.max(...nos) <= pe.top + 6 };
+      });
+      ok(r?.texto.length > 25 && r.cabe && r.mapa, `${onde}, bioma ${i + 1}: ${JSON.stringify(r)}`);
+      if (amb.fotos && (i === 1 || i === 3)) await p.screenshot({ path: `${amb.fotos}/regra-mapa-${i + 1}-${tamanho.width}.png` });
+    }
+    await p.locator('.gm-map-node:not(.is-endless)').nth(1).click();
+    await p.tocar(/JOGAR/);
+    await lutar(p);
+    const aviso = p.locator('.gm-ed-banner-regra');
+    await aviso.waitFor({ timeout: 8000 });
+    const caixa = await aviso.boundingBox();
+    ok(/água/i.test(await aviso.innerText()), `${onde}: ${await aviso.innerText()}`);
+    ok(caixa.x >= 0 && caixa.x + caixa.width <= tamanho.width && caixa.y + caixa.height < tamanho.height * 0.62, `${onde}: aviso em ${JSON.stringify(caixa)}`);
+    if (amb.fotos) await p.screenshot({ path: `${amb.fotos}/regra-luta-${tamanho.width}.png` });
+    ok(p.erros.length === 0, p.erros.join(' | '));
+  }));
+};
 testes['menu em inglês não mostra texto em português'] = async (ok, amb) => {
   const p = await abrirJogo(amb, { lang: 'en' });
   const texto = await p.evaluate(() => document.body.innerText);

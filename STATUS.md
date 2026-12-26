@@ -12,7 +12,7 @@
 - **Status das Builds CI (GitHub Actions):**
   - `Build HTML5 Compact (Y8 / Portals)` (`.github/workflows/build-html5-y8.yml`) → **VERDE** · Pacote `grimm-mara-html5-y8.zip`: **18.76 MB**
   - `Android APK Builder (Capacitor)` (`.github/workflows/android-apk.yml`) → **VERDE** · APK: **28 MB** (antes 52)
-  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 184 testes
+  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 198 testes
 
 ---
 
@@ -380,6 +380,28 @@ Achado N10 da auditoria: o desenho gastava números do mesmo sorteio da luta, en
 - [x] **`config.seed`**: com a mesma semente e os mesmos comandos, a luta se repete. Sem ela, cada luta sorteia a sua (`engine.seed`). É a base para repetição, desafio diário e jogo online, que **não** existem ainda.
 - [x] **Achado pelo teste novo: o Modo Leve mudava a luta.** O Ultimate saía sem os 7 quadros de pausa de impacto. Agora a pausa e o som valem nos dois modos; só o clarão some no Leve.
 - [x] Testes: suíte `sorteio` (4; todos falham na 2.6.0) em 1x1, dupla 2x2, Horda em 2, Horda Infinita e Boss Rush.
+
+---
+
+## 3.14 Regra própria por bioma, versão 2.7.0 (`2026-12-26`, Claude)
+
+Cada bioma da Horda muda **uma** coisa na luta. Dados em `src/data/stageRules.ts`, quem executa é `src/engine/biomeRules.ts`. Vale na Horda e na Horda Infinita (troca com o cenário). No 1x1, treino e Boss Rush a arena continua como em `stageHazards.ts`. O save não mudou.
+
+| Bioma | Regra | O que acontece |
+|---|---|---|
+| 01 Selva | CRISTAL VIVO | cristal quebrado brota de novo em 8 s |
+| 02 Igapó | ÁGUA NEGRA | a água sobe onde alguém está e atrasa todos que pisam (55% da velocidade), inimigos também |
+| 03 Oásis | JATOS DE FOGO | três jatos seguidos onde você está: andar escapa, parar não |
+| 04 Caverna | CRISTAL EXPLOSIVO | quebrado, estoura e abre a defesa dos escudos por perto; volta em 8 s |
+| 05 Cidadela | PISO FALSO | as plataformas somem uma de cada vez, piscando 1,2 s antes |
+| 06 Abismo | CERCO DE FOGO | o fogo sobe dos dois lados: parar no meio escapa, correr não (o contrário do Oásis) |
+| 07 Castelo | CRISTAL INCERTO | o cristal alterna entre cura e recarga a cada 4 s |
+
+- [x] A regra aparece no mapa e no aviso da primeira onda (4 s). A dica do tutorial espera o aviso sair.
+- [x] **Erro antigo corrigido: lentidão não fazia nada em inimigo da CPU.** Valia só para quem joga. Poça do Caboclo e bênçãos que esfriam agora atrasam de verdade. Quando duas lentidões se somam, vale a mais forte (antes, a mais fraca).
+- [x] Testes: suíte `biomas` (13) e um de tela em 1152×720 e 844×390. Total do projeto: 198.
+- [x] **Equilíbrio (16 partidas por linha, antes → depois):** quase igual. Vitórias do robô `bom` no Normal: 02 69 → 75%, 05 88 → 94%, 07 50 → 56%, demais 100%. O Oásis tira mais vida (87 → 76% no fim). Diferença de até uns 20 pontos pode ser acaso.
+- [ ] **Não testado no tablet:** se dá tempo de ler o aviso e reagir (A12 em `docs/PARTE_DO_DONO.md`).
 
 ---
 
