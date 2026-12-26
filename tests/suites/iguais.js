@@ -192,6 +192,16 @@ export default {
     e.vfx.spawnEruption = antes;
     ok(perto.p1 > 15 && perto.p2 > 15, `mirou ${perto.p1} vezes no P1 e ${perto.p2} no P2`);
   },
+  'tiro duplo da Musg: a ordem dos dois tiros segue o olhar, não o lado da tela'(ok) {
+    const ordem = (olha) => {
+      const [e, eu, rival] = pessoas({ p1Id: 'musg', dist: 300 });
+      eu.facing = olha;
+      rival.x = eu.x + olha * 300;
+      e.executeSkillModules(eu, e.moveOf(eu, 0), 100);
+      return e.vfx.projectiles.map((p) => Math.sign(p.vx) * olha).join();
+    };
+    ok(ordem(1).includes('-1') && ordem(1) === ordem(-1), `para a direita ${ordem(1)}, para a esquerda ${ordem(-1)}`);
+  },
   'espelho: a mesma luta com os lados trocados dá o mesmo resultado'(ok) {
     let golpes = 0;
     for (const [n, a] of LENDAS.entries()) for (const b of LENDAS) {

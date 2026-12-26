@@ -12,7 +12,7 @@
 - **Status das Builds CI (GitHub Actions):**
   - `Build HTML5 Compact (Y8 / Portals)` (`.github/workflows/build-html5-y8.yml`) → **VERDE** · Pacote `grimm-mara-html5-y8.zip`: **18.76 MB**
   - `Android APK Builder (Capacitor)` (`.github/workflows/android-apk.yml`) → **VERDE** · APK: **28 MB** (antes 52)
-  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 154 testes
+  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 162 testes
 
 ---
 
@@ -261,8 +261,8 @@ Uma auditoria externa pediu a inspeção do código da 2.4.0. Os 6 erros da list
 | Horda bioma 07, Normal / Difícil | 30% / 3% | 27% / 3% |
 
 - [ ] Sentir no tablet: o tempo do parry e o pulo.
-- [ ] **Próximas da auditoria, nesta ordem:** ~~painel de desempenho e registro de falhas~~ (feito, ver 3.8); ~~energia com escolha~~ (feito, ver 3.9); ~~P1 e P2 iguais na luta entre duas pessoas~~ (feito, ver 3.10); alcance do agarrão na Horda.
-- [ ] **Decisão do dono:** Dash e agarrão podem cancelar uma ULT que ainda não saiu? Hoje podem, e a recarga é perdida.
+- [x] **Próximas da auditoria, nesta ordem:** ~~painel de desempenho e registro de falhas~~ (feito, ver 3.8); ~~energia com escolha~~ (feito, ver 3.9); ~~P1 e P2 iguais na luta entre duas pessoas~~ (feito, ver 3.10); ~~alcance do agarrão na Horda~~ (feito, ver 3.11).
+- [x] **Decisão do dono (26/12):** Dash e agarrão podem cancelar uma ULT que ainda não saiu, e o que foi gasto volta (ver 3.11).
 - [ ] **Antes da Play Store:** o Capacitor 6 do projeto mira o Android 14 (API 34) e a loja já exige API 36. Subir para o Capacitor 8 numa entrega só para isso.
 
 ---
@@ -304,7 +304,7 @@ A barra de energia não gasta mais sozinha. Quem joga decide entre bater mais fo
 Com essa quantidade de lutas, diferença de até uns 10 pontos pode ser acaso.
 
 - [ ] Sentir no tablet: se 0,22 s é bom para segurar, se dá tempo de ver ESCAPAR e apertar, e se o 1x1 Normal ficou fácil demais.
-- [ ] Um ULT forte cancelado por Dash ou agarrão perde também a barra (mesma decisão do dono que está em 3.7).
+- [x] Um ULT forte cancelado por Dash ou agarrão devolve também a barra (2.5.2, ver 3.11).
 
 ---
 
@@ -321,6 +321,20 @@ Itens N6 e N7 da auditoria. Vale só quando há pessoa nos dois lados (`isHumanD
 - [x] **Teste que falhava às vezes no GitHub** (`cada controle move só o seu lutador`): dependia de qual teste rodava antes, porque o último aparelho usado ficava na página. `tests/run.mjs` agora limpa isso antes de cada teste.
 - [ ] A conferir na equipe com controles: a mesma lembrança existe no jogo (`p1OnPad`). Se um parceiro mexer no controle entre o último toque do P1 e o começo da luta, o 1º controle pode ir para o P1. Visto no código, não reproduzido.
 - [ ] Jogar com duas pessoas de verdade (item A7 de `docs/PARTE_DO_DONO.md`).
+
+---
+
+## 3.11 Ajuste fino do combate, versão 2.5.2 (`2026-12-26`, Claude)
+
+Itens N8, N9, N11 e N12 da auditoria. Suíte nova: `ajuste` (7 testes; 6 falham na 2.5.1).
+
+- [x] **Especial cancelado volta (N8, decisão do dono).** Dash ou agarrão antes de o golpe sair devolve a recarga (sobra 0,5 s, `CAST_CANCEL_SEC`, para não piscar a tela sem parar) e a barra, se era o forte. A armadura e os bônus que o golpe deu saem junto; os que vieram de item ficam. Vale para os três especiais. Depois que o golpe saiu, ou se o lutador apanhou, nada volta. Tudo em `refundCast`.
+- [x] **Golpe guarda de onde nasceu (N9).** Projétil, feixe e área levam `moveId`. Antes o motor olhava o que o lutador fazia na hora do acerto: um SP1 podia contar como ULT.
+- [x] **Poça no chão não é golpe (N11).** `fromGround`: DEF não dá parry nela (nem atordoa o dono de longe), e ela não conta para a REAÇÃO do rival nem para o limite de sequência. O dano é o mesmo.
+- [x] **Agarrão na Horda (N12).** Para quem joga, dá um passo até quem está a até 92 px (`THROW_STEP_RANGE`, mais o corpo dos grandes) e pega de perto. O 1x1 continua com o alcance curto.
+- [x] **Tiro duplo da Musg:** saía sempre primeiro o da esquerda da tela, e isso mudava para onde o rival voava. Agora a ordem segue o olhar. Já era assim na 2.5.1; o teste do espelho pegou.
+- **Medido antes e depois** (robôs, 64 lutas ou 84 partidas por linha; diferença de até uns 10 pontos pode ser acaso): quem joga bem vence 53% → 58% no 1x1 Normal, 19% → 20% no Difícil, 83% → 81% na Horda Normal e 70% → 75% na Difícil. Quem só agarra vence 37% → 37% na Horda Normal. Quem abusa de cancelar a ULT vence o mesmo que quem não abusa.
+- [ ] **Não testado no tablet:** o passo do agarrão e a volta do botão da ULT (A8 e A9 em `docs/PARTE_DO_DONO.md`).
 
 ---
 

@@ -48,6 +48,10 @@ export interface VfxHitPayload {
   color: string;
   armorBreak?: boolean;
   onHitStatus?: { effect: StatusEffectType; duration: number; power?: number };
+  /** De qual especial saiu, guardado quando o efeito nasce. */
+  moveId?: 'special1' | 'special2' | 'special3';
+  /** Poça no chão, não um golpe. */
+  fromGround?: boolean;
 }
 
 /** Folga entre a borda da arte (que afina na ponta) e o fim do dano. */
@@ -364,6 +368,7 @@ export class PixelVfxSystem {
    */
   public spawnAnimatedAreaBurst(params: {
     ownerUid: string;
+    moveId?: BeamVfx['moveId'];
     team: 'p1' | 'p2';
     x: number;
     y: number;
@@ -389,6 +394,7 @@ export class PixelVfxSystem {
     this.beams.push({
       id: this.nextId++,
       ownerUid: params.ownerUid,
+      moveId: params.moveId,
       team: params.team,
       kind: 'abyssal_slam',
       x: Math.round(params.x),
@@ -455,6 +461,7 @@ export class PixelVfxSystem {
         this.beams.push({
           id: this.nextId++,
           ownerUid: caster.uid,
+          moveId: spec.id,
           team: caster.team,
           kind: spec.vfxKind,
           x: originX,
@@ -492,6 +499,7 @@ export class PixelVfxSystem {
         this.beams.push({
           id: this.nextId++,
           ownerUid: caster.uid,
+          moveId: spec.id,
           team: caster.team,
           kind: spec.vfxKind,
           x: originX,
@@ -533,7 +541,8 @@ export class PixelVfxSystem {
         const explosiveRadius =
           projMod && projMod.kind === 'projectile' ? projMod.explosiveRadius : undefined;
         const vfxHeight = projMod && projMod.kind === 'projectile' ? projMod.vfxHeight : undefined;
-        const dirs: Array<1 | -1> = bilateral ? [-1, 1] : [caster.facing];
+        // A ordem segue o olhar do lutador, para a luta sair igual dos dois lados da tela
+        const dirs: Array<1 | -1> = bilateral ? [caster.facing === 1 ? -1 : 1, caster.facing] : [caster.facing];
         const perProjDmg =
           count > 1 ? Math.max(18, Math.round((effectiveDamage / count) * 1.25)) : effectiveDamage;
 
@@ -550,6 +559,7 @@ export class PixelVfxSystem {
             this.projectiles.push({
               id: this.nextId++,
               ownerUid: caster.uid,
+              moveId: spec.id,
               team: caster.team,
               kind: spec.vfxKind,
               trajectory,
@@ -737,6 +747,7 @@ export class PixelVfxSystem {
               const dir = Math.sign(t.x - b.x) || b.facing;
               onHit({
                 ownerUid: b.ownerUid,
+                moveId: b.moveId,
                 target: t,
                 damage: b.damage,
                 kbX: (isFinalMulti ? b.knockbackX : Math.round(b.knockbackX * 0.25)) * dir,
@@ -754,6 +765,7 @@ export class PixelVfxSystem {
               b.hitUids.add(t.uid);
               onHit({
                 ownerUid: b.ownerUid,
+                moveId: b.moveId,
                 target: t,
                 damage: b.damage,
                 kbX: b.knockbackX * b.facing,
@@ -849,6 +861,7 @@ export class PixelVfxSystem {
           const dir = p.vx >= 0 ? 1 : -1;
           onHit({
             ownerUid: p.ownerUid,
+            moveId: p.moveId,
             target: t,
             damage: p.damage,
             kbX: p.knockbackX * dir,
@@ -889,6 +902,7 @@ export class PixelVfxSystem {
             const dir = Math.sign(t.x - p.x) || Math.sign(p.vx) || 1;
             onHit({
               ownerUid: p.ownerUid,
+              moveId: p.moveId,
               target: t,
               damage: Math.max(14, Math.round(p.damage * 0.78)),
               kbX: Math.round(p.knockbackX * 0.85) * dir,
@@ -935,6 +949,7 @@ export class PixelVfxSystem {
           if (Math.abs(t.x - h.x) <= h.radius) {
             onHit({
               ownerUid: h.ownerUid,
+              fromGround: true,
               target: t,
               damage: Math.max(8, Math.round(h.dps * 0.45)),
               kbX: 0,

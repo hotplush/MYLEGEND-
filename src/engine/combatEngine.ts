@@ -96,6 +96,10 @@ const THROW_STARTUP_FRAMES = 5;
 const THROW_TECH_WINDOW_FRAMES = 7;
 const THROW_WHIFF_FRAMES = 18;
 const THROW_RANGE = 56;
+/** Na Horda o agarrão dá um passo até quem está a esta distância, perto do alcance do golpe comum. */
+const THROW_STEP_RANGE = 92;
+/** Especial cancelado antes de sair volta quase na hora: a espera só impede piscar a tela sem parar. */
+const CAST_CANCEL_SEC = 0.5;
 const AIR_TECH_INVULN_FRAMES = 10;
 
 /**
@@ -390,6 +394,11 @@ export class PixelCombatEngine {
   private bossIntroTimer = 0;
   private bossIntroTitle = '';
   private activeOverdriveCast = new Set<string>();
+  /** O que o especial em preparação gastou e o que o lutador tinha antes dele: volta se ele for cancelado. */
+  private pendingCast = new WeakMap<
+    FighterActor,
+    { idx: 0 | 1 | 2; energy: number; elapsed: number; statuses: FighterActor['statuses']; armorFrames: number }
+  >();
 
   // Eventos ambientais (STAGE_HAZARDS) + Fumaça em Tela Cheia + Foley
   private loadedHazardTheme: ArenaTheme | null = null;
@@ -1733,7 +1742,6 @@ export class PixelCombatEngine {
       this.updateActor(enemy, dt, hazardCfg.platforms);
     }
     this.resolveStrikes();
-    this.frameStates = this.snapshotStates();
 
     if (this.isWaveMode()) {
       this.enemies = this.enemies.filter((e) => !(e.state === 'death' && e.deathHoldTimer <= 0));
@@ -1746,9 +1754,6 @@ export class PixelCombatEngine {
       (team) => (team === 'p1' ? this.enemies : [this.p1, ...this.allies]),
       (payload: VfxHitPayload) => {
         const attacker = this.findActorByUid(payload.ownerUid);
-        const doing = attacker && (this.frameStates?.get(attacker) ?? attacker.state);
-        const moveClass =
-          doing === 'special1' || doing === 'special2' || doing === 'special3' ? doing : 'special1';
         this.applyDamageImpact(
           attacker,
           payload.target,
@@ -1756,11 +1761,12 @@ export class PixelCombatEngine {
           payload.kbX,
           payload.kbY,
           payload.hitstunFrames,
-          moveClass,
+          payload.moveId ?? 'special1',
           payload.color,
           false,
           Boolean(payload.armorBreak),
-          payload.onHitStatus
+          payload.onHitStatus,
+          payload.fromGround
         );
       },
       (drop, hero) => {
@@ -1971,6 +1977,7 @@ export class PixelCombatEngine {
     ) {
       return;
     }
+    this.refundCast(actor);
     actor.repeatedAttacks = 0;
 
     actor.isBlocking = false;
@@ -1979,8 +1986,23 @@ export class PixelCombatEngine {
     actor.throwTechWindowFrames = THROW_TECH_WINDOW_FRAMES;
     actor.throwCooldown = 0.58;
     actor.vx = actor.facing * 92;
+    this.lunging.delete(actor);
+    if (this.isWaveMode() && this.isHumanHero(actor)) this.stepIntoThrow(actor);
     this.setActorState(actor, 'attack', true);
     soundEngine.playDash(this.getSpatialPan(actor.x));
+  }
+
+  /** Um passo até quem está logo depois do alcance: chega perto no quadro em que as mãos fecham. */
+  private stepIntoThrow(actor: FighterActor): void {
+    let gap = Infinity;
+    for (const e of this.enemies) {
+      const dx = (e.x - actor.x) * actor.facing;
+      if (e.state === 'death' || Math.abs(e.y) > 20 || dx < -14 || dx > THROW_STEP_RANGE + hurtBonus(e)) continue;
+      gap = Math.min(gap, dx - (THROW_RANGE - 12));
+    }
+    if (gap === Infinity || gap <= 0) return;
+    actor.vx = actor.facing * Math.max(Math.abs(actor.vx), (gap * 60) / (THROW_STARTUP_FRAMES - 1));
+    this.lunging.add(actor);
   }
 
   /**
@@ -2367,6 +2389,7 @@ export class PixelCombatEngine {
   }
 
   private startDash(actor: FighterActor, dir: 1 | -1): void {
+    this.refundCast(actor);
     actor.repeatedAttacks = 0;
     const spec = CHARACTERS_DB[actor.characterId];
     const cdMult = actor.team === 'p1' ? this.p1CooldownBonus : 1.0;
@@ -2706,6 +2729,8 @@ export class PixelCombatEngine {
 
   /** Gasta a barra toda: o golpe que está saindo fica forte. */
   private empowerSpecial(actor: FighterActor, idx: 0 | 1 | 2): void {
+    const cast = this.pendingCast.get(actor);
+    if (cast) cast.energy = actor.energy;
     actor.energy = 0;
     actor.specialCooldowns[idx] *= ENERGY.strongCooldown;
     this.activeOverdriveCast.add(actor.uid);
@@ -2731,6 +2756,29 @@ export class PixelCombatEngine {
     this.superFlashX = actor.x;
   }
 
+  /** Dash ou agarrão antes de o especial sair: devolve recarga e barra, e tira a armadura e os bônus que ele deu. */
+  private refundCast(actor: FighterActor): void {
+    const cast = this.pendingCast.get(actor);
+    if (!cast || actor.stateTriggerFired || actor.state !== SPECIAL_ACTIONS[cast.idx]) return;
+    this.pendingCast.delete(actor);
+    this.activeOverdriveCast.delete(actor.uid);
+    actor.specialCooldowns[cast.idx] = CAST_CANCEL_SEC;
+    actor.energy = Math.min(actor.maxEnergy, actor.energy + cast.energy);
+    for (const mod of this.moveOf(actor, cast.idx).modules ?? []) {
+      if (mod.kind !== 'status_effect' || mod.target !== 'self') continue;
+      const now = actor.statuses.find((s) => s.type === mod.effect);
+      // Dura mais do que este golpe daria: veio de um item, fica
+      if (!now || now.remaining > mod.duration - cast.elapsed + 0.02) continue;
+      const before = cast.statuses.find((s) => s.type === mod.effect);
+      const left = before ? before.remaining - cast.elapsed : 0;
+      if (before && left > 0) Object.assign(now, { remaining: left, power: before.power });
+      else actor.statuses = actor.statuses.filter((s) => s !== now);
+      if (mod.effect === 'superArmor') {
+        actor.superArmorFrames = Math.max(0, Math.round(Math.max(left, cast.armorFrames / 60 - cast.elapsed) * 60));
+      }
+    }
+  }
+
   private canUseSpecial(actor: FighterActor, idx: 0 | 1 | 2): boolean {
     return actor.specialCooldowns[idx] <= 0 && !(actor.team === 'p1' && this.specialLockLevel(idx) > 0);
   }
@@ -2752,6 +2800,13 @@ export class PixelCombatEngine {
     }
 
     const isOverdrive = strong && actor.energy >= actor.maxEnergy;
+    this.pendingCast.set(actor, {
+      idx,
+      energy: 0,
+      elapsed: 0,
+      statuses: actor.statuses.map((s) => ({ ...s })),
+      armorFrames: actor.superArmorFrames,
+    });
     actor.specialCooldowns[idx] = move.cooldown * cdMult;
     this.activeOverdriveCast.delete(actor.uid);
 
@@ -2942,6 +2997,7 @@ export class PixelCombatEngine {
         positions.forEach((ex, idx) => {
           this.vfx.spawnAnimatedAreaBurst({
             ownerUid: actor.uid,
+            moveId: move.id,
             team: actor.team,
             x: ex,
             y: -14,
@@ -2989,6 +3045,7 @@ export class PixelCombatEngine {
           hits > 1 ? Math.max(22, Math.round((effectiveDamage / hits) * 1.15)) : effectiveDamage;
         this.vfx.spawnAnimatedAreaBurst({
           ownerUid: actor.uid,
+          moveId: move.id,
           team: actor.team,
           x: targetX,
           y: mod.targetNearestEnemy ? -16 : -44,
@@ -3061,6 +3118,7 @@ export class PixelCombatEngine {
       );
       this.vfx.spawnAnimatedAreaBurst({
         ownerUid: actor.uid,
+        moveId: rush.moveId,
         team: actor.team,
         x: boomX,
         y: actor.y - 26,
@@ -3129,6 +3187,9 @@ export class PixelCombatEngine {
     if (actor.state !== 'death') {
       actor.energy = Math.min(actor.maxEnergy, actor.energy + 4.5 * dt);
     }
+
+    const cast = this.pendingCast.get(actor);
+    if (cast) cast.elapsed += dt;
 
     // Status Effects (burn DoT, slow, stun, superArmor, lifesteal)
     for (let i = actor.statuses.length - 1; i >= 0; i--) {
@@ -3294,7 +3355,7 @@ export class PixelCombatEngine {
     ) {
       if (this.lunging.has(actor) && actor.state === 'attack') {
         // Mantém o avanço até o quadro do golpe e freia logo depois.
-        if (actor.stateTriggerFired) {
+        if (actor.stateTriggerFired && actor.throwStartupFrames <= 0) {
           actor.vx *= 0.2;
           this.lunging.delete(actor);
         } else {
@@ -3600,12 +3661,14 @@ export class PixelCombatEngine {
     accentColor: string,
     isFinisher: boolean,
     armorBreak = false,
-    onHitStatus?: { effect: StatusEffectType; duration: number; power?: number }
+    onHitStatus?: { effect: StatusEffectType; duration: number; power?: number },
+    /** Poça no chão: fere, mas ninguém bateu. Não dá parry nem conta para o rival se soltar. */
+    fromGround = false
   ): void {
     if (target.state === 'death' || target.invulnFrames > 0) return;
 
     // 1. PARRY PERFEITO! (Janela de 10 frames de Defesa Ativa — ZERO dreno e restaura +15 de guarda!)
-    if (target.parryWindowFrames > 0) {
+    if (target.parryWindowFrames > 0 && !fromGround) {
       target.parryWindowFrames = 0;
       target.parryCounterFrames = 20;
       target.invulnFrames = 14;
@@ -3648,8 +3711,7 @@ export class PixelCombatEngine {
       rawKnockbackY: rawKbY,
       rawHitstunFrames,
       moveClass,
-      // Golpe sem empurrão próprio (poça de veneno): entre pessoas, afasta para trás de quem levou
-      neutralDir: this.isHumanDuel() ? -target.facing : 1,
+      fromGround,
     });
 
     let guardShattered = false;
@@ -3744,8 +3806,10 @@ export class PixelCombatEngine {
     }
 
     target.hitFlashFrames = 2;
-    target.hitstunChainCount += 1;
-    target.hitstunChainResetTimer = 1.15;
+    if (!fromGround) {
+      target.hitstunChainCount += 1;
+      target.hitstunChainResetTimer = 1.15;
+    }
     target.energy = Math.min(target.maxEnergy, target.energy + 8);
 
     if (onHitStatus && target.hp > 0) {
@@ -3773,6 +3837,7 @@ export class PixelCombatEngine {
     }
 
     const broke =
+      !fromGround &&
       target.hp > 0 &&
       this.isCpuRival(target) &&
       target.guardCrushFrames <= 0 &&

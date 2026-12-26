@@ -482,6 +482,8 @@ export interface PixelAfterimage {
 export interface BeamVfx {
   id: number;
   ownerUid: string;
+  /** De qual especial saiu: o acerto conta como ele, mesmo que o lutador já esteja fazendo outra coisa. */
+  moveId?: 'special1' | 'special2' | 'special3';
   team: 'p1' | 'p2';
   kind: 'magma_beam' | 'plasma_beam' | 'obsidian_nova' | 'abyssal_slam';
   x: number;
@@ -516,6 +518,8 @@ export interface BeamVfx {
 export interface PixelProjectile {
   id: number;
   ownerUid: string;
+  /** De qual especial saiu: o acerto conta como ele, mesmo que o lutador já esteja fazendo outra coisa. */
+  moveId?: 'special1' | 'special2' | 'special3';
   team: 'p1' | 'p2';
   kind: 'eruption_wave' | 'crescent_wave' | 'neon_bolt';
   trajectory?: 'straight' | 'arc' | 'homing';

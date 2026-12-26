@@ -1,6 +1,6 @@
 # Sua parte: tudo o que o jogo espera de você
 
-**Lista única e sempre atualizada** do que só o dono pode fazer. Cada entrega que precise de você entra aqui no mesmo envio. Atualizada em `2026-12-26`, versão 2.5.1.
+**Lista única e sempre atualizada** do que só o dono pode fazer. Cada entrega que precise de você entra aqui no mesmo envio. Atualizada em `2026-12-26`, versão 2.5.2.
 
 - `[ ]` falta · `[x]` feito. Responda por áudio ou texto, com o número: "A3: ficou bom".
 - **Nada aqui para a programação do jogo principal.** Só o modo história espera as respostas da parte C.
@@ -16,10 +16,12 @@ Instale o APK novo **por cima** do antigo, sem desinstalar: é assim que o progr
 - [ ] **A5. Combate aéreo.** Pulo + ataque levanta o inimigo; baixo + ataque no ar desce batendo. Sai fácil no toque?
 - [ ] **A6. Horda Infinita.** Dá vontade de jogar de novo? Alguma bênção é forte ou fraca demais?
 - [ ] **A7. Duas pessoas (2.5.1).** Se tiver controle ou teclado, jogue 1x1 contra alguém. Bater junto tira vida dos dois? Parece justo dos dois lados?
+- [ ] **A8. Agarrão na Horda (2.5.2).** Ele agora dá um passo e pega quem está ao alcance do golpe comum. Contra o escudo do bioma 4, ficou fácil de usar? O passo parece natural ou "puxa" demais?
+- [ ] **A9. Cancelar a ULT (2.5.2).** Aperte a ULT e, antes de ela sair, o Dash. O botão volta em meio segundo e a barra volta cheia. Dá para perceber que voltou?
 
 ## B. Decidir
 
-- [ ] **B1. ULT cancelada.** Dash e agarrão podem cancelar uma ULT que ainda não saiu? Hoje podem, e você perde a recarga (e a barra, se era a forte). Opções: deixar assim, devolver o que foi gasto, ou não deixar cancelar.
+- [x] **B1. ULT cancelada.** Respondido em 26/12: Dash e agarrão cancelam, e o que foi gasto volta. Feito na 2.5.2, para os três especiais.
 - [ ] **B2. Biomas 01, 03, 04 e 06** estão fáceis para quem joga só. Deixo mais difíceis?
 - [ ] **B3. Repositório público.** Hoje qualquer pessoa vê o código e a arte, e não há licença. Fechar antes de vender o jogo?
 - [ ] **B4. Freemium.** O que é grátis e o que é pago? Posso montar uma proposta para você aprovar.
