@@ -203,19 +203,14 @@
 }
 
 .gm-sel-evolve {
-  min-height: 44px;
-  margin: -12px 0;
-  padding: 0 4px;
-  border: 0;
-  background: none;
-  font: inherit;
   color: #ffeab4;
-  white-space: nowrap;
-  cursor: pointer;
+  border-bottom: 1px solid rgba(241, 210, 138, 0.45);
 }
 
 .gm-sel-evolve.has-points {
   color: #7ff0d8;
+  border-bottom-color: #7ff0d8;
+  text-shadow: 0 0 14px rgba(127, 240, 216, 0.6), 0 2px 6px #000;
 }
 
 /* Aviso de problema com o progresso salvo */

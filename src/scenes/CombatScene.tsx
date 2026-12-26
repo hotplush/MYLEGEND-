@@ -15,7 +15,7 @@ import type {
 } from '../types/game';
 import { attackStyleOf } from '../data/attackStyles';
 import { CHARACTERS_DB } from '../data/charactersDb';
-import { evolveMoves } from '../data/skillEvolution';
+import { evolveMoves, getSkillTracks } from '../data/skillEvolution';
 import { COMMON_ACTION_ICONS, getFighterActionIcons } from '../data/fighterMedia';
 import { PixelCombatEngine, type SquadMember } from '../engine/combatEngine';
 import { inputManager } from '../engine/inputManager';
@@ -24,6 +24,7 @@ import { LOGICAL_HEIGHT, LOGICAL_WIDTH, RENDER_SCALE } from '../renderer/pixelAr
 import { RewardReveal, getHordeRewards } from '../components/pixel-ui/RewardReveal';
 import { ArcadeHud } from '../components/pixel-ui/ArcadeHud';
 import { PerfPanel, PerfSummaryRow } from '../components/pixel-ui/PerfPanel';
+import { SkillEvolution } from '../components/pixel-ui/SkillEvolution';
 import { SettingsPanels, type SettingsCategory } from '../components/pixel-ui/SettingsModal';
 import { isAdBreakBusy, runAfterAdBreak } from '../platform/adBreak';
 import { soundEngine } from '../audio/soundEngine';
@@ -541,6 +542,10 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     handleCombatMilestone,
   ]);
 
+  const [evolving, setEvolving] = useState(false);
+  // Lido a cada desenho: os pontos caem ao evoluir aqui mesmo, no resultado
+  const evolvePoints = snapshot.outcome?.horde && getSkillTracks(p1Id).length > 0 ? saveManager.getSkillPoints(p1Id) : 0;
+
   // Botões do resultado, na ordem da tela (o primeiro é o principal)
   const outcomeActions = useMemo(() => {
     const go = (label: string, run: () => void, confirm = false) => ({
@@ -556,6 +561,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     const horde = snapshot.outcome?.horde;
     if (horde) {
       const next = horde.nextBiome;
+      const evolve = evolvePoints > 0 ? [go(t`EVOLUIR GOLPES ◆ ${evolvePoints}`, () => setEvolving(true), true)] : [];
       return next !== null
         ? [
             go(
@@ -567,9 +573,10 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
               true
             ),
             go(t('REFAZER'), replay),
+            ...evolve,
             go(t('MAPA'), onExitToMap),
           ]
-        : [go(t('JOGAR DE NOVO'), replay, true), go(t('MAPA'), onExitToMap), go(t('TÍTULO'), onExitToTitle)];
+        : [go(t('JOGAR DE NOVO'), replay, true), ...evolve, go(t('MAPA'), onExitToMap), go(t('TÍTULO'), onExitToTitle)];
     }
     const advance = mode === 'arcade' && snapshot.outcome?.victory ? onArcadeAdvance : undefined;
     return [
@@ -579,7 +586,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       go(t('LUTADORES'), onExitToSelect),
       go(t('TÍTULO'), onExitToTitle),
     ];
-  }, [snapshot.outcome, mode, arcadeIsFinal, onArcadeAdvance, onExitToMap, onExitToSelect, onExitToTitle]);
+  }, [snapshot.outcome, evolvePoints, mode, arcadeIsFinal, onArcadeAdvance, onExitToMap, onExitToSelect, onExitToTitle]);
 
   // Prêmios em tela cheia antes do resultado
   const rewards = useMemo(
@@ -591,7 +598,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
   // Navegação completa via Teclado e Gamepad nos modais de Pause e Vitória/Derrota
   useEffect(() => {
     const inPause = paused && !snapshot.outcome;
-    const inOutcome = Boolean(snapshot.outcome) && !revealing;
+    const inOutcome = Boolean(snapshot.outcome) && !revealing && !evolving;
     if (!inPause && !inOutcome) return;
 
     const executePauseAction = (idx: number) => {
@@ -643,7 +650,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         if (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowUp' || e.code === 'KeyW') {
           e.preventDefault();
           soundEngine.playUiClick();
-          setOutcomeFocusIdx((p) => (p + 2) % 3);
+          setOutcomeFocusIdx((p) => (p + outcomeActions.length - 1) % outcomeActions.length);
         } else if (
           e.code === 'ArrowRight' ||
           e.code === 'KeyD' ||
@@ -652,7 +659,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         ) {
           e.preventDefault();
           soundEngine.playUiClick();
-          setOutcomeFocusIdx((p) => (p + 1) % 3);
+          setOutcomeFocusIdx((p) => (p + 1) % outcomeActions.length);
         } else if (e.code === 'Enter' || e.code === 'Space') {
           e.preventDefault();
           executeOutcomeAction(outcomeFocusIdx);
@@ -685,10 +692,10 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
       } else if (inOutcome) {
         if (act === 'left' || act === 'up') {
           soundEngine.playUiClick();
-          setOutcomeFocusIdx((p) => (p + 2) % 3);
+          setOutcomeFocusIdx((p) => (p + outcomeActions.length - 1) % outcomeActions.length);
         } else if (act === 'right' || act === 'down') {
           soundEngine.playUiClick();
-          setOutcomeFocusIdx((p) => (p + 1) % 3);
+          setOutcomeFocusIdx((p) => (p + 1) % outcomeActions.length);
         } else if (act === 'confirm' || act === 'pause') {
           executeOutcomeAction(outcomeFocusIdx);
         } else if (act === 'back' && !isAdBreakBusy()) {
@@ -706,6 +713,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
     paused,
     snapshot.outcome,
     revealing,
+    evolving,
     outcomeActions,
     pauseFocusIdx,
     outcomeFocusIdx,
@@ -769,6 +777,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
         onSpecialHoldP1={(idx, held) => engineRef.current?.setSpecialHold('p1', idx, held)}
         onBlockHoldP1={(held) => engineRef.current?.setBlockHold('p1', held)}
         onChooseUpgrade={(id) => engineRef.current?.applyHordeUpgrade(id)}
+        onTrainingRestart={() => engineRef.current?.restartTraining()}
         onTrainingResetCd={() => engineRef.current?.resetTrainingCooldowns()}
         onTrainingToggleDummy={() => engineRef.current?.toggleTrainingDummyAttack()}
         onTrainingSpawnCrystal={() => engineRef.current?.spawnTrainingCrystal()}
@@ -1081,7 +1090,9 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
             </div>
           )}
 
-          {snapshot.outcome.horde && <LevelRow {...snapshot.outcome.horde} />}
+          {snapshot.outcome.horde && (
+            <LevelRow {...snapshot.outcome.horde} level={{ ...snapshot.outcome.horde.level, skillPoints: evolvePoints }} />
+          )}
 
           <div className="gm-outcome-metrics">
             {snapshot.outcome.horde ? (
@@ -1162,6 +1173,7 @@ export const CombatScene: React.FC<CombatSceneProps> = ({
           {perfPanel && engineRef.current && <PerfSummaryRow summary={engineRef.current.perfSummary()} />}
         </div>
       )}
+      {evolving && <SkillEvolution charId={p1Id} onClose={() => setEvolving(false)} />}
     </>
   );
 };

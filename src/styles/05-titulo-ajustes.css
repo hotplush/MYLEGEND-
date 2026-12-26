@@ -59,6 +59,13 @@
   cursor: pointer;
 }
 
+/* O dedo que volta depressa quase sempre cai um pouco fora do círculo: a área de toque é maior que o desenho */
+.touch-joystick-base::after {
+  content: '';
+  position: absolute;
+  inset: 0 -34px -28px;
+}
+
 .touch-joystick-base.is-active {
   border-color: #f1d28a;
   box-shadow:
@@ -123,6 +130,7 @@
     0 3px 10px rgba(0, 0, 0, 0.85),
     inset 0 0 8px rgba(241, 210, 138, 0.3);
   pointer-events: none;
+  transform: translate(-50%, -50%);
   will-change: transform;
 }
 
@@ -619,6 +627,29 @@
 
 .gm-setting-row.is-wrap {
   flex-wrap: wrap;
+}
+
+/* Modo desenvolvedor: some para quem não tocou 5 vezes no título */
+.gm-dev-row {
+  padding: 6px 14px 6px 0;
+}
+
+.gm-dev-row .gm-setting-label {
+  color: #7ff0d8;
+}
+
+.gm-dev-key {
+  width: 118px;
+  min-height: 44px;
+  border: 0;
+  border-bottom: 1px solid #7ff0d8;
+  background: rgba(8, 5, 14, 0.6);
+  color: #f6ecd0;
+  font: 600 20px/1 'Cinzel', Georgia, serif;
+  letter-spacing: 0.4em;
+  text-align: center;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .gm-save-backup-panel {

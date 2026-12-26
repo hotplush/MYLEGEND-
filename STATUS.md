@@ -12,7 +12,7 @@
 - **Status das Builds CI (GitHub Actions):**
   - `Build HTML5 Compact (Y8 / Portals)` (`.github/workflows/build-html5-y8.yml`) → **VERDE** · Pacote `grimm-mara-html5-y8.zip`: **18.76 MB**
   - `Android APK Builder (Capacitor)` (`.github/workflows/android-apk.yml`) → **VERDE** · APK: **28 MB** (antes 52)
-  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 199 testes
+  - `Testes do jogo` (`.github/workflows/testes.yml`) → **VERDE** · 216 testes
 
 ---
 
@@ -417,6 +417,24 @@ Etapas 9 e 10 da auditoria, mais os documentos antigos (T8). **Nada muda para qu
 - [ ] `src/components/pixel-ui/GothicChrome.tsx` (525 linhas) não é usado por nenhuma tela, e `02-chrome.css` existe quase só por causa dele. Não apaguei: não estava na auditoria.
 - [ ] Próximas divisões do motor, quando houver motivo: `fixedUpdate` (400 linhas), `updateActor` (357) e `applyDamageImpact` (340).
 - [ ] **Etapa 11 (Capacitor 8 e loja) não começou:** precisa do dono instalar por cima e conferir o save, e da decisão sobre a chave de assinatura (B8).
+
+---
+
+## 3.16 Virar rápido, modo desenvolvedor e botão de evoluir, versão 2.7.2 (`2026-12-26`, Claude)
+
+Primeiro teste do dono no tablet (2.7.1). Tudo aqui saiu do que ele contou.
+
+- [x] **Virar e bater:** o golpe era decidido antes de o lutador virar, então direção + ATK batia para o lado antigo. Agora ele vira primeiro (ataque, carregado, especiais e agarrão), e depois de acertar dá para virar no meio do fim da animação. Golpe que ainda não saiu continua preso, de propósito. Vale para quem joga; a CPU não mudou.
+- [x] **Joystick:** o centro acompanha o dedo na horizontal (`src/engine/touchStick.ts`), então voltar uns 35 px já vira. A área de toque ficou maior que o desenho. A direção segurada continua valendo quando o round troca.
+- [x] **Treino:** cair volta sozinho com tudo cheio; botão REINICIAR na barra (`restartTraining`).
+- [x] **EVOLUIR GOLPES** foi para o rodapé da seleção de lutador da Horda e também aparece no resultado quando há ponto sobrando.
+- [x] **Dificuldade escondida do jogador:** todos jogam no Normal. Motor, saves e XP dos outros níveis continuam prontos; a escolha só aparece no modo desenvolvedor.
+- [x] **Modo desenvolvedor:** Configurações na tela inicial → 5 toques no título → senha → tudo aberto. O progresso de verdade fica guardado em `saveManager.real`: enquanto o modo está ligado, só as configurações são gravadas, e a CÓPIA DO PROGRESSO leva o save real. Não existe nos pacotes itch.io/Y8 (`DEV_MODE_AVAILABLE`). **Tirar antes de publicar na loja:** o repositório é público e a senha está no código (`DevModeRow.tsx`).
+- [x] **P1 e P2 iguais, de novo:** o teste do espelho achou três trocas em que o lado decidia (já existiam antes): investida da vassoura contra golpe comum, contra outra investida ou especial, e golpe aéreo trocado. A ordem do quadro agora é especiais, investidas, golpes, agarrões. 1.024 lutas espelhadas sem diferença.
+- [x] Testes: suítes novas `controle` e `dev`, 3 testes de tela. `PARTE=1/3 npm test -- telas` roda as telas em partes.
+- [x] Equilíbrio (Horda Normal, 64 partidas por linha): igual ou um pouco melhor para quem joga.
+- [ ] **O bioma 02 é um degrau fora da curva:** o robô bom vence 56% (98% no 01, 100% no 03, 73% no chefe final). Já era assim. Decisão B10.
+- [ ] Sentir o joystick no tablet: só foi testado com toques simulados.
 
 ---
 

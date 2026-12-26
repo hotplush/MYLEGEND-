@@ -2,6 +2,7 @@
  * Testes do jogo.   npm test            roda tudo (perto de 1 minuto)
  *                   npm test -- save ia  roda só essas suítes
  *                   FOTOS=pasta npm test -- telas   guarda capturas das telas
+ *                   PARTE=1/3 npm test -- telas     só um terço das telas, para rodar em partes ao mesmo tempo
  * As suítes `.js` rodam dentro do navegador, no motor de verdade; as `.mjs` rodam aqui fora.
  */
 import { readdirSync } from 'node:fs';
@@ -22,7 +23,8 @@ const resultados = [];
 /** Cada teste recebe `ok(condição, mensagem)`; só as falhas são guardadas. */
 async function rodarFora(arquivo) {
   const { default: testes } = await import(`./suites/${arquivo}`);
-  const lista = Object.entries(testes);
+  const [parte, partes] = (process.env.PARTE ?? '1/1').split('/').map(Number);
+  const lista = Object.entries(testes).filter((_, i) => i % partes === parte - 1);
   const um = async ([nome, fn]) => {
     const t = Date.now();
     const falhas = [];

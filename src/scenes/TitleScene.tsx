@@ -307,7 +307,9 @@ export const TitleScene: React.FC<TitleSceneProps> = ({
           )}
         </div>
 
-        <footer className="gm-title-footer">{hints.controlsStrip}</footer>
+        <footer className="gm-title-footer">
+          {saveManager.isDevMode() ? t('MODO DESENVOLVEDOR LIGADO · saia em Configurações') : hints.controlsStrip}
+        </footer>
       </div>
     </>
   );

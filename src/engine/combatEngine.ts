@@ -180,6 +180,11 @@ function createBufferedInput(): BufferedInput {
   };
 }
 
+/** Round novo: esquece os toques, mas não a direção e a defesa que o dedo ainda segura (o direcional só avisa quando muda). */
+function keepHeld({ moveX, blockHeld, downHeld }: BufferedInput): BufferedInput {
+  return { ...createBufferedInput(), moveX, blockHeld, downHeld };
+}
+
 export type PlayerSlot = 'p1' | 'p2' | 'p3' | 'p4';
 
 export interface SquadMember {
@@ -650,6 +655,26 @@ export class PixelCombatEngine {
     this.emitSnapshot();
   }
 
+  /** Treino do começo: os dois inteiros, nos lugares de partida. Também é o que acontece quando o jogador cai. */
+  public restartTraining(): void {
+    if (this.config.mode !== 'training') return;
+    this.resetActorForRound(this.p1, -115, 1);
+    this.p1.energy = this.p1.maxEnergy;
+    if (this.enemies[0]) this.resetActorForRound(this.enemies[0], 115, -1);
+    this.p1Input = keepHeld(this.p1Input);
+    this.vfx.clear();
+    this.setupStageHazards(this.getActiveTheme());
+    this.afterimages = [];
+    this.slowMoTimer = 0;
+    this.hitstopFrames = 0;
+    this.p1Combo = 0;
+    this.p1ComboTimer = 0;
+    this.trainingLastHit = 0;
+    this.trainingComboDamage = 0;
+    this.trainingTotalDamage = 0;
+    this.emitSnapshot();
+  }
+
   public toggleTrainingDummyAttack(): void {
     this.trainingDummyAttacking = !this.trainingDummyAttacking;
     soundEngine.playModeSwitch();
@@ -964,9 +989,9 @@ export class PixelCombatEngine {
 
   /**
    * Entre pessoas, os golpes do quadro só acertam depois que todos se moveram: sem isso o P1, que o motor
-   * atualiza primeiro, ganha toda troca. Ordem: especiais, golpes, agarrões (o golpe ganha do agarrão).
+   * atualiza primeiro, ganha toda troca. Ordem: especiais, investidas, golpes, agarrões (o golpe ganha do agarrão).
    */
-  private strike(order: 0 | 1 | 2, run: () => void): void {
+  private strike(order: 0 | 1 | 2 | 3, run: () => void): void {
     if (this.strikes) this.strikes.push({ order, run });
     else run();
   }
@@ -1183,12 +1208,12 @@ export class PixelCombatEngine {
     this.allies = this.squad.filter((m) => m.actor.team === 'p1').map((m) => m.actor);
     this.vfx.clear();
     for (const m of this.squad) {
-      m.input = createBufferedInput();
+      m.input = keepHeld(m.input);
       this.resetActorForRound(m.actor, m.startX, m.actor.team === 'p1' ? 1 : -1);
     }
 
-    this.p1Input = createBufferedInput();
-    this.p2Input = createBufferedInput();
+    this.p1Input = keepHeld(this.p1Input);
+    this.p2Input = keepHeld(this.p2Input);
 
     this.resetActorForRound(this.p1, -115, 1);
     if (this.enemies[0]) {
@@ -1604,6 +1629,7 @@ export class PixelCombatEngine {
       }
     } else if (this.config.mode === 'training' && this.enemies[0]) {
       const dummy = this.enemies[0];
+      if (this.p1.state === 'death' && this.p1.deathHoldTimer <= 0) this.restartTraining();
       if (dummy.dummyRegenTimer && dummy.dummyRegenTimer > 0) {
         dummy.dummyRegenTimer -= dt;
         if (dummy.dummyRegenTimer <= 0 && dummy.hp < dummy.maxHp) {
@@ -2093,6 +2119,19 @@ export class PixelCombatEngine {
     return false;
   }
 
+  /** O golpe sai para o lado que o jogador está apertando, mesmo que o lutador ainda não tenha virado. */
+  private aim(actor: FighterActor, buf: BufferedInput): void {
+    if (Math.abs(buf.moveX) > 0.15) actor.facing = buf.moveX > 0 ? 1 : -1;
+  }
+
+  private castAimed(actor: FighterActor, buf: BufferedInput, idx: 0 | 1 | 2): boolean {
+    const before = actor.facing;
+    this.aim(actor, buf);
+    if (this.tryStartSpecial(actor, idx)) return true;
+    actor.facing = before;
+    return false;
+  }
+
   private applyPlayerControls(
     actor: FighterActor,
     buf: BufferedInput,
@@ -2174,6 +2213,7 @@ export class PixelCombatEngine {
     // 0C. AGARRÃO / THROW dedicado (Tecla H / RT / Botão AGAR) — pode quebrar defesa ou fazer Throw Tech!
     if (buf.throwBtn > 0 && actor.y === 0 && actor.throwCooldown <= 0) {
       buf.throwBtn = 0;
+      this.aim(actor, buf);
       this.startThrow(actor);
       return;
     }
@@ -2198,15 +2238,15 @@ export class PixelCombatEngine {
     // 3. Especiais 1/2/3 cancelam ataque básico
     const canSpecial = actor.state !== 'dash' && !actor.state.startsWith('special');
     if (canSpecial) {
-      if (buf.special3 > 0 && this.tryStartSpecial(actor, 2)) {
+      if (buf.special3 > 0 && this.castAimed(actor, buf, 2)) {
         buf.special3 = 0;
         return;
       }
-      if (buf.special2 > 0 && this.tryStartSpecial(actor, 1)) {
+      if (buf.special2 > 0 && this.castAimed(actor, buf, 1)) {
         buf.special2 = 0;
         return;
       }
-      if (buf.special1 > 0 && this.tryStartSpecial(actor, 0)) {
+      if (buf.special1 > 0 && this.castAimed(actor, buf, 0)) {
         buf.special1 = 0;
         return;
       }
@@ -2222,6 +2262,7 @@ export class PixelCombatEngine {
       actor.chargePulseTimer = 0;
       actor.chargeMaxNotified = false;
       if (heldTime >= CHARGE_RELEASE_MIN_SEC && actor.state !== 'dash' && !actor.state.startsWith('special')) {
+        this.aim(actor, buf);
         this.startChargedAttack(actor, heldTime >= CHARGE_MAX_SEC);
         return;
       }
@@ -2289,11 +2330,15 @@ export class PixelCombatEngine {
       (!busy || (actor.state === 'attack' && actor.frameIndex >= 2))
     ) {
       buf.attack = 0;
+      this.aim(actor, buf);
       this.startBasicAttack(actor);
       return;
     }
 
-    if (busy) return;
+    // O corte já passou: apertar para o outro lado encerra o resto da animação (a recarga do ataque continua)
+    const turning =
+      actor.state === 'attack' && actor.y === 0 && actor.stateTriggerFired && !actor.swing?.live && buf.moveX * actor.facing < -0.15;
+    if (busy && !turning) return;
 
     const isCharging = actor.chargeTime >= CHARGE_START_SEC;
 
@@ -2442,7 +2487,7 @@ export class PixelCombatEngine {
     actor.diving = false;
     actor.vx = 0;
     actor.landLagFrames = AIR.diveLagFrames;
-    this.strike(1, () => this.diveImpact(actor));
+    this.strike(2, () => this.diveImpact(actor));
   }
 
   private diveImpact(actor: FighterActor): void {
@@ -3024,12 +3069,16 @@ export class PixelCombatEngine {
   /** Investida na vassoura: acerta quem está no caminho e explode no fim. */
   private stepDashRush(actor: FighterActor, rush: NonNullable<FighterActor['activeDashRush']>): void {
     const targets = actor.team === 'p1' ? this.enemies : [this.p1, ...this.allies];
+    // Entre pessoas, outra investida deste mesmo quadro já pode ter acertado: as duas valem
+    const traded = actor.activeDashRush !== rush;
+    let parried = false;
     for (const t of targets) {
-      if (actor.activeDashRush !== rush) break; // parry: a investida acabou aqui
+      if (parried) break;
       if (t.state === 'death' || t.invulnFrames > 0 || rush.hitCooldowns.has(t.uid)) continue;
       const dx = (t.x - actor.x) * actor.facing;
       if (dx >= -20 && dx <= rush.range + hurtBonus(t) && Math.abs(t.y - actor.y) <= 58) {
         rush.hitCooldowns.set(t.uid, rush.hitInterval);
+        parried = t.parryWindowFrames > 0;
         this.applyDamageImpact(
           actor,
           t,
@@ -3051,7 +3100,7 @@ export class PixelCombatEngine {
 
     const hitWall = Math.abs(actor.x + actor.facing * 26) >= ARENA_HALF_WIDTH;
     const rushEnded = rush.remaining <= 0 || hitWall;
-    if (actor.activeDashRush !== rush) {
+    if (parried || (!traded && actor.activeDashRush !== rush)) {
       // interrompida: sem explosão no fim
     } else if (rushEnded && rush.finalExplosionRadius <= 0) {
       actor.activeDashRush = null;
@@ -3088,7 +3137,7 @@ export class PixelCombatEngine {
       this.vfx.spawnGroundDecal(boomX, 'scorch', Math.round(rush.finalExplosionRadius * 0.65), rush.color);
       this.triggerScreenShake(7, 3);
       actor.activeDashRush = null;
-      actor.vx *= 0.28;
+      if (!traded) actor.vx *= 0.28;
     }
   }
 
@@ -3217,7 +3266,7 @@ export class PixelCombatEngine {
       if (actor.throwStartupFrames === 0 && actor.state !== 'death') {
         // Levou golpe ou o outro agarrou junto no mesmo quadro: este agarrão não sai mais
         const doing = actor.state;
-        this.strike(2, () => actor.state === doing && this.resolveThrowAttempt(actor));
+        this.strike(3, () => actor.state === doing && this.resolveThrowAttempt(actor));
       }
     }
     if (actor.guardCrushFrames > 0) {
@@ -3379,7 +3428,7 @@ export class PixelCombatEngine {
     if (actor.swing?.live) {
       const { swing } = actor;
       if (actor.frameIndex > (clip?.until ?? 0)) swing.live = false;
-      else this.strike(1, () => swing.sweep?.());
+      else this.strike(2, () => swing.sweep?.());
     }
 
     // Botão do especial ainda apertado: segura o golpe por um instante até saber se ele vira forte
@@ -3388,7 +3437,7 @@ export class PixelCombatEngine {
         actor.stateTriggerFired = true;
         // Guarda o golpe: numa troca no mesmo quadro, quem apanha primeiro ainda acerta o seu
         const { swing } = actor;
-        if (swing) this.strike(1, () => this.executeMeleeAttack(actor, swing));
+        if (swing) this.strike(2, () => this.executeMeleeAttack(actor, swing));
       } else if (
         actor.state === 'special1' ||
         actor.state === 'special2' ||
@@ -3593,9 +3642,12 @@ export class PixelCombatEngine {
         }
       }
       // Quem acerta no ar fica no ar, um número limitado de vezes por pulo
-      if (airHit && !lifted && attacker.airHits < AIR.maxHits && attacker.state !== 'hit' && attacker.state !== 'death') {
+      // Entre pessoas, quem também apanhou neste quadro gasta o golpe do mesmo jeito, seja qual for o lado
+      const fell = (s: AnimationState) => s === 'hit' || s === 'death';
+      if (airHit && !lifted && attacker.airHits < AIR.maxHits && !fell(this.frameStates?.get(attacker) ?? attacker.state)) {
         lifted = true;
         attacker.airHits += 1;
+        if (fell(attacker.state)) return;
         attacker.vy = launcher ? AIR.launchSelfVy : Math.min(attacker.vy, AIR.hoverVy);
         if (launcher) {
           this.vfx.spawnDirectionalSparks(attacker.x + attacker.facing * 24, attacker.y - 20, attacker.facing, spec.primaryColor, spec.secondaryColor, this.lowFxMode ? 4 : 10);
@@ -4214,8 +4266,8 @@ export class PixelCombatEngine {
 
       this.fightRoundPhase = 'round_ko';
       this.fightPhaseTimer = 2.05;
-      this.p1Input = createBufferedInput();
-      this.p2Input = createBufferedInput();
+      this.p1Input = keepHeld(this.p1Input);
+      this.p2Input = keepHeld(this.p2Input);
       soundEngine.playAnnouncer('ko');
 
       if (p1Dead && p2Dead) {

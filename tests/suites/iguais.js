@@ -126,6 +126,33 @@ export default {
       ok(perdeu(eu) === perdeu(rival), `${id} ${idx + 1}: P1 perdeu ${perdeu(eu)} e P2 perdeu ${perdeu(rival)}`);
     }
   },
+  'investida da Cuca no mesmo quadro de outro golpe: o lado não decide'(ok) {
+    // Uma investida de verdade, no último quadro, e o quadro em que o soco sai
+    const [m, dona] = pessoas({ p1Id: 'cuca', dist: 700 });
+    m.setActorState(dona, 'special2', true);
+    for (let i = 0; i < 90 && !dona.activeDashRush; i++) passar(m, 1);
+    const investida = () => ({ ...dona.activeDashRush, remaining: 0.001, hitCooldowns: new Map() });
+    const [n, quemSoca] = pessoas({ p1Id: 'cuca', dist: 700 });
+    let sai = 0;
+    for (n.triggerAction('p1', 'attack'); sai < 40 && !quemSoca.stateTriggerFired; sai++) passar(n, 1);
+    const medir = (quem, golpe) => {
+      const [e, eu, rival] = pessoas({ p1Id: 'cuca', dist: 700 });
+      const [a, b] = quem === 'p1' ? [eu, rival] : [rival, eu];
+      if (golpe === 'soco') e.triggerAction(b === eu ? 'p1' : 'p2', 'attack');
+      passar(e, sai - 1);
+      a.activeDashRush = investida();
+      if (golpe === 'investida') b.activeDashRush = investida();
+      [eu.x, rival.x, eu.facing, rival.facing, eu.vx, rival.vx] = [-20, 20, 1, -1, 0, 0];
+      passar(e, 1);
+      const v = (x) => `perdeu ${perdeu(x)} vx ${Math.round(x.vx * (x === eu ? 1 : -1))} energia ${x.energy.toFixed(1)} ${x.state}`;
+      return { a: v(a), b: v(b), explosoes: e.vfx.beams.length };
+    };
+    const duas = medir('p1', 'investida');
+    ok(duas.a === duas.b && duas.explosoes === 2, `as duas juntas: P1 ${duas.a} | P2 ${duas.b} | ${duas.explosoes} explosões`);
+    const [x, y] = [medir('p1', 'soco'), medir('p2', 'soco')];
+    ok(JSON.stringify(x) === JSON.stringify(y), `contra o soco: Cuca no P1 ${JSON.stringify(x)}, no P2 ${JSON.stringify(y)}`);
+    ok(/perdeu [1-9]/.test(x.a) && /perdeu [1-9]/.test(x.b), `ninguém trocou golpe: ${x.a} | ${x.b}`);
+  },
   'soco e agarrão no mesmo quadro: o soco ganha, de qualquer lado'(ok) {
     for (const quemAgarra of ['p1', 'p2']) {
       const [e, eu, rival] = pessoas({ dist: 36 });
@@ -204,14 +231,14 @@ export default {
   },
   'espelho: a mesma luta com os lados trocados dá o mesmo resultado'(ok) {
     let golpes = 0;
-    for (const [n, a] of LENDAS.entries()) for (const b of LENDAS) {
+    for (const K of [0, 2000, 5000, 10555, 11777, 12555]) for (const [n, a] of LENDAS.entries()) for (const b of LENDAS) {
       const lutar = (trocado) => {
         const [e, eu, rival] = pessoas({ p1Id: trocado ? b : a, p2Id: trocado ? a : b, dist: 230 });
         e.dice.combat = e.vfx.random = () => 0.5;
         e.startFightRound(1);
         e.vfx.crystals = [];
         const [A, B] = trocado ? [rival, eu] : [eu, rival];
-        const [ra, rb] = [roteiro(100 + n * 7), roteiro(900 + n * 13)];
+        const [ra, rb] = [roteiro(100 + n * 7 + K), roteiro(900 + n * 13 + K)];
         const [ja, jb] = [ra(e, trocado ? 'p2' : 'p1', trocado ? -1 : 1, A, B), rb(e, trocado ? 'p1' : 'p2', trocado ? 1 : -1, B, A)];
         const fotos = [];
         let anda = 0;
@@ -226,7 +253,7 @@ export default {
       };
       const [normal, trocada] = [lutar(false), lutar(true)];
       const f = normal.findIndex((x, i) => x !== trocada[i]);
-      ok(f < 0 && normal.length === trocada.length, `${a} x ${b}: diferente no quadro ${f}\n        antes:   ${normal[f - 1]}\n        normal:  ${normal[f]}\n        trocada: ${trocada[f]}`);
+      ok(f < 0 && normal.length === trocada.length, `${a} x ${b} (${K}): diferente no quadro ${f}\n        antes:   ${normal[f - 1]}\n        normal:  ${normal[f]}\n        trocada: ${trocada[f]}`);
     }
     ok(golpes > 1000, 'ninguém se acertou: o teste não prova nada');
   },

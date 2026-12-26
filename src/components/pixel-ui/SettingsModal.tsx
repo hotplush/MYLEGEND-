@@ -8,6 +8,7 @@ import type {
   TouchScalePreset,
 } from '../../types/game';
 import { inputManager } from '../../engine/inputManager';
+import { DEV_MODE_TAPS, DevModeRow } from './DevModeRow';
 import { ReportCopy } from './ReportCopy';
 import { SaveBackupRow } from './SaveBackupRow';
 import { saveManager } from '../../engine/saveManager';
@@ -655,8 +656,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
 }) => {
   const [category, setCategory] = useState<SettingsCategory>(initialCategory);
+  const [titleTaps, setTitleTaps] = useState(0);
 
   useEffect(() => {
+    setTitleTaps(0);
     if (!open) return;
     setCategory(initialCategory);
   }, [open, initialCategory]);
@@ -706,7 +709,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     >
       <div className="gm-settings-sheet">
         <div className="gm-settings-header">
-          <div className="gm-settings-title-block">
+          <div className="gm-settings-title-block" onClick={() => setTitleTaps((n) => n + 1)}>
             <h2 className="gm-settings-title">{t('CONFIGURAÇÕES')}</h2>
             <div className="gm-settings-hairline" aria-hidden="true" />
           </div>
@@ -723,6 +726,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
         </div>
 
+        <DevModeRow asking={titleTaps >= DEV_MODE_TAPS} />
         <SettingsPanels activeCategory={category} onCategoryChange={setCategory} showLanguage />
 
         <div className="gm-settings-footer">

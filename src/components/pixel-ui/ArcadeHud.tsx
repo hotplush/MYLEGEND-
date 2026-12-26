@@ -10,6 +10,7 @@ import { CHARACTERS_DB } from '../../data/charactersDb';
 import { HORDE_ENDLESS } from '../../data/hordeConfig';
 import { COMMON_ACTION_ICONS, getFighterActionIcons } from '../../data/fighterMedia';
 import { inputManager } from '../../engine/inputManager';
+import { knobX, readStickX, stickDir } from '../../engine/touchStick';
 import { GothicCombatHudPlate } from './PixelStatusBars';
 import { getTouchScaleMultiplier } from './SettingsModal';
 import { soundEngine } from '../../audio/soundEngine';
@@ -75,6 +76,7 @@ interface ArcadeHudProps {
   onSpecialHoldP1: (idx: 0 | 1 | 2, held: boolean) => void;
   onBlockHoldP1: (held: boolean) => void;
   onChooseUpgrade: (id: HordeUpgradeId) => void;
+  onTrainingRestart?: () => void;
   onTrainingResetCd?: () => void;
   onTrainingToggleDummy?: () => void;
   onTrainingSpawnCrystal?: () => void;
@@ -99,6 +101,7 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
   onSpecialHoldP1,
   onBlockHoldP1,
   onChooseUpgrade,
+  onTrainingRestart,
   onTrainingResetCd,
   onTrainingToggleDummy,
   onTrainingSpawnCrystal,
@@ -143,12 +146,16 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
       : null;
 
   const [slideDir, setSlideDir] = useState<-1 | 0 | 1>(0);
-  const [joyKnob, setJoyKnob] = useState<{ x: number; y: number; active: boolean; upHot: boolean }>({
-    x: 0,
-    y: 0,
-    active: false,
-    upHot: false,
-  });
+  const [joyActive, setJoyActive] = useState(false);
+  const [joyUpHot, setJoyUpHot] = useState(false);
+  const joyKnobRef = useRef<HTMLSpanElement | null>(null);
+  const joyAnchorXRef = useRef(0);
+  // Direto no elemento: redesenhar o placar inteiro a cada movimento do dedo atrasaria o comando
+  const placeKnob = (x: number, y: number) => {
+    if (joyKnobRef.current) {
+      joyKnobRef.current.style.transform = `translate(calc(-50% + ${x.toFixed(1)}px), calc(-50% + ${y.toFixed(1)}px))`;
+    }
+  };
   const joyDirRef = useRef<-1 | 0 | 1>(0);
   const joyJumpLatchedRef = useRef<boolean>(false);
   const joyDownRef = useRef<boolean>(false);
@@ -171,25 +178,17 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
     }
   };
 
-  const updateJoystickFromEvent = (e: React.PointerEvent<HTMLDivElement>) => {
+  const updateJoystickFromEvent = (e: React.PointerEvent<HTMLDivElement>, start = false) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const cx = rect.left + rect.width * 0.5;
-    const cy = rect.top + rect.height * 0.5;
     const maxR = Math.max(18, Math.min(rect.width, rect.height) * 0.36);
-
-    const rawDx = e.clientX - cx;
-    const rawDy = e.clientY - cy;
-    const dist = Math.hypot(rawDx, rawDy);
-    const clampedDist = Math.min(dist, maxR);
-    const angle = Math.atan2(rawDy, rawDx);
-    const clampedX = dist > 0.001 ? Math.cos(angle) * clampedDist : 0;
-    const clampedY = dist > 0.001 ? Math.sin(angle) * clampedDist : 0;
-
-    const normX = clampedX / maxR;
-    const normY = clampedY / maxR;
+    const pointerX = e.clientX - (rect.left + rect.width * 0.5);
+    const { anchorX, normX } = readStickX(start ? 0 : joyAnchorXRef.current, pointerX, maxR);
+    joyAnchorXRef.current = anchorX;
+    // Na vertical o centro é fixo: descer o dedo depois de pular não pode virar "baixo"
+    const normY = Math.max(-1, Math.min(1, (e.clientY - (rect.top + rect.height * 0.5)) / maxR));
     const dz = Math.max(0.14, Math.min(0.45, controlSettings.gamepadDeadzone ?? 0.22));
 
-    const nextDir: -1 | 0 | 1 = normX < -dz ? -1 : normX > dz ? 1 : 0;
+    const nextDir = stickDir(normX, dz);
     if (nextDir !== joyDirRef.current) {
       joyDirRef.current = nextDir;
       setSlideDir(nextDir);
@@ -214,12 +213,12 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
       onDownHoldP1(pullingDown);
     }
 
-    setJoyKnob({
-      x: clampedX,
-      y: clampedY,
-      active: true,
-      upHot: pushingUp,
-    });
+    const kx = knobX(normX, maxR);
+    const ky = normY * maxR;
+    const over = Math.max(1, Math.hypot(kx, ky) / maxR);
+    placeKnob(kx / over, ky / over);
+    setJoyActive(true);
+    setJoyUpHot(pushingUp);
   };
 
   const releaseJoystick = () => {
@@ -234,7 +233,9 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
       setSlideDir(0);
       onMoveP1(0);
     }
-    setJoyKnob({ x: 0, y: 0, active: false, upHot: false });
+    placeKnob(0, 0);
+    setJoyActive(false);
+    setJoyUpHot(false);
   };
 
   const showTouchControls =
@@ -556,6 +557,16 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
           <button
             type="button"
             className="gm-training-btn"
+            onClick={() => {
+              soundEngine.playUiConfirm();
+              onTrainingRestart?.();
+            }}
+          >
+            {t('REINICIAR')}
+          </button>
+          <button
+            type="button"
+            className="gm-training-btn"
             onClick={() => onTrainingResetCd?.()}
           >
             {t('ZERA CD')}
@@ -754,9 +765,9 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
 
           {useJoystick ? (
             <div
-              className={`touch-joystick-base ${joyKnob.active ? 'is-active' : ''} ${
+              className={`touch-joystick-base ${joyActive ? 'is-active' : ''} ${
                 slideDir === -1 ? 'is-left' : slideDir === 1 ? 'is-right' : ''
-              } ${joyKnob.upHot ? 'is-up' : ''}`}
+              } ${joyUpHot ? 'is-up' : ''}`}
               role="group"
               aria-label={t('Joystick analógico de movimento e pulo')}
               onPointerDown={(e) => {
@@ -767,16 +778,10 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
                 } catch {
                   // Ignora caso pointerId não suporte capture
                 }
-                updateJoystickFromEvent(e);
+                updateJoystickFromEvent(e, true);
               }}
               onPointerMove={(e) => {
-                if (joyPointerIdRef.current !== null && e.pointerId !== joyPointerIdRef.current) {
-                  return;
-                }
-                if (e.buttons === 0 && e.pointerType === 'mouse') return;
-                if (joyKnob.active || e.pressure > 0 || e.buttons > 0) {
-                  updateJoystickFromEvent(e);
-                }
+                if (e.pointerId === joyPointerIdRef.current) updateJoystickFromEvent(e);
               }}
               onPointerUp={(e) => {
                 if (joyPointerIdRef.current === null || e.pointerId === joyPointerIdRef.current) {
@@ -787,17 +792,15 @@ export const ArcadeHud: React.FC<ArcadeHudProps> = ({
               onLostPointerCapture={releaseJoystick}
             >
               {controlSettings.joystickUpJump && (
-                <span className={`touch-joy-dir is-u ${joyKnob.upHot ? 'is-hot' : ''}`}>▲</span>
+                <span className={`touch-joy-dir is-u ${joyUpHot ? 'is-hot' : ''}`}>▲</span>
               )}
               <span className={`touch-joy-dir is-l ${slideDir === -1 ? 'is-hot' : ''}`}>◀</span>
               <span className={`touch-joy-dir is-r ${slideDir === 1 ? 'is-hot' : ''}`}>▶</span>
               <span className="touch-joy-ring" aria-hidden="true" />
               <span
+                ref={joyKnobRef}
                 className="touch-joy-knob"
                 aria-hidden="true"
-                style={{
-                  transform: `translate(calc(-50% + ${joyKnob.x.toFixed(1)}px), calc(-50% + ${joyKnob.y.toFixed(1)}px))`,
-                }}
               />
             </div>
           ) : (

@@ -262,12 +262,12 @@ export const HordeMapScene: React.FC<HordeMapSceneProps> = ({ startEndless, onBa
           <strong>
             {two(biome.id)} · {biome.name}
           </strong>
-          {topIdx >= 0 ? (
+          {topIdx >= 0 && saveManager.isDevMode() ? (
             <span className="gm-map-prize">
               {t('Vencido no')} <b>{HORDE_DIFFICULTIES[topIdx].name}</b>
               {harder && ` · ${harder.name}: +${Math.round((harder.xpMult - 1) * 100)}% XP`}
             </span>
-          ) : reward ? (
+          ) : reward && topIdx < 0 ? (
             <span className="gm-map-prize">
               {t('Derrote e libere:')}{' '}
               <b>{CHARACTERS_DB[reward].name}</b>

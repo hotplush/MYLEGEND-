@@ -15,7 +15,8 @@ import type {
 } from '../types/game';
 import { HORDE_BIOMES, HORDE_CHESTS, HORDE_DIFFICULTIES, HORDE_ENDLESS, HORDE_LEVELS, getLevelInfo } from '../data/hordeConfig';
 import { NO_RANKS, getSkillTracks, nextStepCost, skillPointsFor, spentPoints, type SkillRanks } from '../data/skillEvolution';
-import { CHARACTERS_DB } from '../data/charactersDb';
+import { CHARACTERS_DB, PLAYABLE_CHARACTERS } from '../data/charactersDb';
+import { PALETTE_OPTIONS } from '../data/expansionPacks';
 import { SAVE_DAMAGED_KEY, SAVE_STORAGE_KEY, readRev, writeNativeSave } from '../platform/nativeSave';
 import { ACHIEVEMENT_MAP, evaluateUnlockedAchievements } from '../data/achievements';
 
@@ -559,6 +560,29 @@ function loadValidatedSave(): SaveDataV2 {
   }
 }
 
+/** Marca de que o modo desenvolvedor continua ligado ao reabrir o jogo */
+const DEV_MODE_KEY = 'grimm_mara_dev';
+/** Fora dos pacotes de divulgação (itch.io e Y8). TIRAR também antes de publicar na loja. */
+export const DEV_MODE_AVAILABLE = import.meta.env.VITE_BUILD_TARGET !== 'y8';
+
+/** Tudo aberto, com o nível máximo e nenhum ponto gasto. */
+function makeDevSave(real: SaveDataV2): SaveDataV2 {
+  const xp = Object.fromEntries(PLAYABLE_CHARACTERS.map((c) => [c.id, 1_000_000]));
+  return reconcileDerivedUnlocks({
+    ...makeDefaultSave(),
+    hordeCleared: true,
+    bossRushCleared: true,
+    unlockedPalettes: PALETTE_OPTIONS.map((p) => p.id),
+    campaign: {
+      ...makeDefaultSave().campaign,
+      cleared: HORDE_BIOMES.map(() => true),
+      records: HORDE_BIOMES.map(() => ({ ...emptyRecord(), stars: [true, true, true], topDifficulty: 'normal' })),
+      xp,
+    },
+    preferences: { ...real.preferences, tutorialCompleted: true },
+  });
+}
+
 export type BackupError = 'invalid' | 'damaged' | 'newer';
 
 function checksum(text: string): string {
@@ -579,6 +603,8 @@ class VersionedSaveManager {
   private achievementListeners = new Set<(achievementId: AchievementId) => void>();
   private problem: SaveProblem | null = loadProblem;
   private lazyTimer: number | undefined;
+  /** Com o modo desenvolvedor ligado, o progresso de verdade espera aqui e `data` é só de teste */
+  private real: SaveDataV2 | null = null;
 
   constructor() {
     if (typeof window === 'undefined') return;
@@ -587,6 +613,43 @@ class VersionedSaveManager {
     document.addEventListener('visibilitychange', () => document.hidden && this.flush());
     // Já deixa a cópia do aplicativo em dia, mesmo que o jogador só abra e feche
     if (hadSave) this.write();
+    try {
+      if (DEV_MODE_AVAILABLE && window.localStorage.getItem(DEV_MODE_KEY) === '1') this.enterDevMode();
+    } catch {
+      // Sem acesso ao armazenamento: começa no modo normal
+    }
+  }
+
+  public isDevMode(): boolean {
+    return this.real !== null;
+  }
+
+  /** Abre tudo para testar. O progresso de verdade fica guardado e só as configurações passam de um para o outro. */
+  public enterDevMode(): void {
+    if (this.real) return;
+    this.flush();
+    this.real = this.data;
+    this.data = makeDevSave(this.real);
+    this.markDevMode(true);
+    this.notify();
+  }
+
+  public leaveDevMode(): void {
+    if (!this.real) return;
+    this.write();
+    this.data = this.real;
+    this.real = null;
+    this.markDevMode(false);
+    this.notify();
+  }
+
+  private markDevMode(on: boolean): void {
+    try {
+      if (on) window.localStorage.setItem(DEV_MODE_KEY, '1');
+      else window.localStorage.removeItem(DEV_MODE_KEY);
+    } catch {
+      // Vale só até fechar o jogo
+    }
   }
 
   public getProblem(): SaveProblem | null {
@@ -603,8 +666,11 @@ class VersionedSaveManager {
     this.lazyTimer = undefined;
     // Nunca grava por cima de um progresso que esta versão não sabe ler
     if (this.problem === 'newer') return;
-    this.data = { ...this.data, rev: this.data.rev + 1 };
-    const text = JSON.stringify(this.data);
+    if (this.real) {
+      const { tutorialCompleted } = this.real.preferences;
+      this.real = { ...this.real, rev: this.real.rev + 1, preferences: { ...this.data.preferences, tutorialCompleted } };
+    } else this.data = { ...this.data, rev: this.data.rev + 1 };
+    const text = JSON.stringify(this.real ?? this.data);
     const inApp = writeNativeSave(text);
     try {
       window.localStorage.setItem(SAVE_STORAGE_KEY, text);
@@ -620,8 +686,8 @@ class VersionedSaveManager {
 
   /** Código de texto com todo o progresso, para guardar fora do aparelho. */
   public exportBackup(): string {
-    const body = btoa(unescape(encodeURIComponent(JSON.stringify(this.data))));
-    return `${BACKUP_PREFIX}.${this.data.version}.${checksum(body)}.${body}`;
+    const body = btoa(unescape(encodeURIComponent(JSON.stringify(this.real ?? this.data))));
+    return `${BACKUP_PREFIX}.${SAVE_VERSION}.${checksum(body)}.${body}`;
   }
 
   /** Confere o código antes de trocar qualquer coisa. Com erro, o progresso atual fica como está. */
@@ -637,6 +703,7 @@ class VersionedSaveManager {
       next = null;
     }
     if (!next) return { ok: false, error: 'damaged' };
+    this.leaveDevMode();
     try {
       const before = this.problem === 'newer' ? window.localStorage.getItem(SAVE_STORAGE_KEY) : null;
       window.localStorage.setItem(SAVE_BEFORE_IMPORT_KEY, before ?? JSON.stringify(this.data));
@@ -672,6 +739,13 @@ class VersionedSaveManager {
     };
   }
 
+  private notify(): void {
+    const snapshot = { ...this.data };
+    for (const cb of this.listeners) {
+      cb(snapshot);
+    }
+  }
+
   private persistAndNotify(when: 'now' | 'soon' = 'now'): AchievementId[] {
     const prevAchievements = new Set<AchievementId>(this.data.unlockedAchievements);
     this.data = reconcileDerivedUnlocks(this.data);
@@ -682,10 +756,7 @@ class VersionedSaveManager {
       else this.lazyTimer ??= window.setTimeout(() => this.write(), LAZY_WRITE_MS);
     }
 
-    const snapshot = { ...this.data };
-    for (const cb of this.listeners) {
-      cb(snapshot);
-    }
+    this.notify();
     for (const achievementId of newlyUnlocked) {
       for (const cb of this.achievementListeners) {
         cb(achievementId);

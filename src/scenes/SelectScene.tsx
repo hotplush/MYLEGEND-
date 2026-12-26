@@ -107,10 +107,10 @@ const FIGHTER_STAGE_BACKGROUNDS: Partial<Record<CharacterId, string>> = {
   reaper_boss: './backgrounds/gothic_castle.jpg',
 };
 
-const DIFFICULTY_LABELS: Array<{ id: DifficultyLevel; label: string; hint: string }> = [
-  { id: 'normal', label: 'NORMAL', hint: t('defende um pouco') },
-  { id: 'hard', label: t('DIFÍCIL'), hint: t('esquiva e defende') },
-  { id: 'insane', label: t('INSANO'), hint: t('lê seus golpes') },
+const DIFFICULTY_LABELS: Array<{ id: DifficultyLevel; label: string }> = [
+  { id: 'normal', label: 'NORMAL' },
+  { id: 'hard', label: t('DIFÍCIL') },
+  { id: 'insane', label: t('INSANO') },
 ];
 
 function cyclePalette(current: PaletteId, unlocked: PaletteId[]): PaletteId {
@@ -220,7 +220,9 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
   );
   const [activeSlotCursor, setActiveSlotCursor] = useState<'p1' | 'p2'>('p1');
   const [opponentType, setOpponentType] = useState<FightOpponentType>(initialOpponentType);
-  const [difficulty, setDifficulty] = useState<DifficultyLevel>(initialDifficulty);
+  /** A escolha de dificuldade não aparece para o jogador: ele joga sempre no Normal */
+  const devMode = saveManager.isDevMode();
+  const [difficulty, setDifficulty] = useState<DifficultyLevel>(devMode ? initialDifficulty : 'normal');
   const [fightTheme, setFightTheme] = useState<ArenaTheme>(initialFightTheme);
   const [activePackTab, setActivePackTab] = useState<string>('all');
   const [activeSkillIdx, setActiveSkillIdx] = useState<0 | 1 | 2 | 3>(1);
@@ -693,18 +695,6 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
                   ? t('MÁX.')
                   : `${Math.floor(focusLevel.progress * 100)}%`}
               </span>
-              {canEvolve && (
-                <button
-                  type="button"
-                  className={`gm-sel-evolve tabular-nums ${freePoints > 0 ? 'has-points' : ''}`}
-                  onClick={() => {
-                    soundEngine.playUiConfirm();
-                    setEvolving(true);
-                  }}
-                >
-                  {t('EVOLUIR')} ◆ {freePoints}
-                </button>
-              )}
             </div>
           )}
 
@@ -1172,17 +1162,32 @@ export const SelectScene: React.FC<SelectSceneProps> = ({
           </div>
 
           <div className="gm-sel-footer-center">
-            <button
-              type="button"
-              className="gm-sel-subtle-btn is-gold"
-              onClick={() => {
-                soundEngine.playUiClick();
-                setDifficulty((prev) => cycleDifficulty(prev));
-              }}
-              title={t('Alterar dificuldade')}
-            >
-              {diff.label} · {diff.hint} ↻
-            </button>
+            {canEvolve && (
+              <button
+                type="button"
+                className={`gm-sel-subtle-btn gm-sel-evolve tabular-nums ${freePoints > 0 ? 'has-points' : ''}`}
+                onClick={() => {
+                  soundEngine.playUiConfirm();
+                  setEvolving(true);
+                }}
+              >
+                {t('EVOLUIR GOLPES')} ◆ {freePoints}
+              </button>
+            )}
+
+            {devMode && (
+              <button
+                type="button"
+                className="gm-sel-subtle-btn is-gold"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  setDifficulty((prev) => cycleDifficulty(prev));
+                }}
+                title={t('Alterar dificuldade')}
+              >
+                {diff.label} ↻
+              </button>
+            )}
 
             {mode === 'horde' && (
               <button

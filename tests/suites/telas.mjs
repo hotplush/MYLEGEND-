@@ -112,6 +112,100 @@ testes['Horda Infinita pela tela: carta, mergulho no toque, resultado e recorde 
   ok(/onda 2/i.test(await p.locator('.gm-map-node.is-endless').innerText()), 'o recorde não aparece no mapa');
   ok(p.erros.length === 0, p.erros.join(' | '));
 };
+testes['modo desenvolvedor: 5 toques e a senha abrem tudo, sair devolve o progresso'] = async (ok, amb) => {
+  await Promise.all([{ width: 1152, height: 720 }, { width: 844, height: 390 }].map(async (tamanho) => {
+    const p = await amb.pagina({ viewport: tamanho });
+    await p.goto(`${amb.url}#lang=pt`);
+    await p.locator('button').first().waitFor({ timeout: 20000 });
+    const foto = (nome) => amb.fotos && p.screenshot({ path: `${amb.fotos}/${nome}-${tamanho.width}.png` });
+    const ir = async (texto) => { await p.locator('button', { hasText: texto }).first().click({ timeout: 8000 }); await p.waitForTimeout(400); };
+    const naSelecao = async () => {
+      await ir(/horda/i); await ir('MODO HORDA'); await ir(/JOGAR/);
+      const texto = await p.locator('.gm-select-screen, .gm-sel-footer').last().innerText();
+      return /NORMAL|DIFÍCIL|INSANO/.test(texto);
+    };
+    const abertos = () => p.evaluate(async () => { const { saveManager: s } = await import('/src/engine/saveManager.ts'); return ['cuca', 'musg', 'soul_reaper'].filter((c) => s.isFighterUnlocked(c)).length; });
+    ok(!(await naSelecao()), 'a dificuldade aparece para o jogador');
+    ok(await p.locator('button', { hasText: 'EVOLUIR GOLPES' }).isVisible(), 'sem o botão de evoluir');
+    await foto('selecao-sem-dificuldade');
+    await p.reload();
+    await p.locator('.gm-gear-btn').click();
+    for (let i = 0; i < 4; i++) await p.locator('.gm-settings-title').click();
+    ok((await p.locator('.gm-dev-key').count()) === 0, 'abriu com 4 toques');
+    await p.locator('.gm-settings-title').click();
+    await p.locator('.gm-dev-key').fill('1111');
+    ok(/Senha errada/.test(await p.locator('.gm-dev-row').innerText()) && (await abertos()) === 0, 'aceitou senha errada');
+    await foto('dev-senha');
+    await p.locator('.gm-dev-key').fill('2027');
+    ok((await abertos()) === 3, 'não abriu os lutadores');
+    await foto('dev-ligado');
+    ok(await p.evaluate(() => document.querySelector('.gm-settings-done-btn').getBoundingClientRect().bottom <= innerHeight), 'CONCLUIR saiu da tela');
+    await ir('CONCLUIR');
+    ok(/MODO DESENVOLVEDOR/.test(await p.locator('.gm-title-footer').innerText()), 'a tela inicial não avisa');
+    ok(await naSelecao(), 'sem a dificuldade no modo desenvolvedor');
+    ok((await foraDaTela(p)).length === 0, 'botão fora da tela');
+    await foto('dev-selecao');
+    ok(await p.evaluate(() => {
+      const r = [...document.querySelectorAll('.gm-sel-footer button')].map((b) => b.getBoundingClientRect()).sort((a, b) => a.left - b.left);
+      return r.every((q, i) => i === 0 || q.left >= r[i - 1].right || q.top >= r[i - 1].bottom || q.bottom <= r[i - 1].top);
+    }), 'botões do rodapé um em cima do outro');
+    // Fechar e abrir: continua ligado
+    await p.reload();
+    await p.locator('.gm-gear-btn').click();
+    ok((await abertos()) === 3, 'desligou ao reabrir');
+    await ir('SAIR DO MODO');
+    ok((await abertos()) === 0, 'sair não devolveu o progresso');
+    ok(p.erros.length === 0, p.erros.join(' | '));
+  }));
+};
+testes['treino pela tela: virar rápido no toque, cair e voltar, REINICIAR'] = async (ok, amb) => {
+  const p = await abrirJogo(amb, { tamanho: { width: 1152, height: 720 } });
+  await p.tocar(/^\s*FIGHT/); await p.tocar('TREINO');
+  await lutar(p);
+  await p.touchscreen.tap(576, 300);
+  const base = p.locator('.touch-joystick-base');
+  await base.waitFor({ timeout: 8000 });
+  const r = await base.boundingBox();
+  const dedo = (tipo, x, dy = 0) => base.dispatchEvent(tipo, { pointerId: 7, isPrimary: true, bubbles: true, clientX: r.x + r.width / 2 + x, clientY: r.y + r.height / 2 + dy });
+  const lado = () => p.evaluate(() => window.__e.p1Input.moveX);
+  await dedo('pointerdown', -20);
+  await dedo('pointermove', -110);
+  ok((await lado()) === -1, 'não foi para a esquerda');
+  await dedo('pointermove', -72);
+  ok((await lado()) === 1, `voltar 38 px não virou (${await lado()})`);
+  if (amb.fotos) await p.screenshot({ path: `${amb.fotos}/treino.png` });
+  // Passou o dedo para fora do círculo: o controle não solta
+  await dedo('pointermove', 60, 90);
+  ok((await lado()) === 1, 'soltou fora do círculo');
+  await dedo('pointerup', 60, 90);
+  ok((await lado()) === 0, 'não parou ao soltar');
+  await p.evaluate(() => { const e = window.__e; e.p1.hp = 0; e.handleActorDeath(e.p1, 100); });
+  await p.waitForFunction(() => window.__e.p1.state !== 'death' && window.__e.p1.hp === window.__e.p1.maxHp, null, { timeout: 8000 }).catch(() => ok(false, 'ficou congelado depois de cair'));
+  await p.evaluate(() => { window.__e.p1.hp = 100; });
+  await p.locator('button', { hasText: 'REINICIAR' }).click();
+  ok(await p.evaluate(() => window.__e.p1.hp === window.__e.p1.maxHp), 'REINICIAR não encheu a vida');
+  ok((await foraDaTela(p)).length === 0, 'botão fora da tela');
+  ok(p.erros.length === 0, p.erros.join(' | '));
+};
+testes['resultado da Horda leva à evolução dos golpes'] = async (ok, amb) => {
+  await Promise.all([{ width: 1152, height: 720 }, { width: 844, height: 390 }].map(async (tamanho) => {
+    const p = await abrirJogo(amb, { semVencer: true, tamanho });
+    await p.evaluate(async () => { const { saveManager: s } = await import('/src/engine/saveManager.ts'); s.getSave().campaign.xp.curupira = 700; });
+    await IR.horde(p);
+    await lutar(p);
+    await acabar(p);
+    await p.waitForTimeout(600);
+    if (amb.fotos) await p.screenshot({ path: `${amb.fotos}/resultado-evoluir-${tamanho.width}.png` });
+    const cabe = await p.evaluate(() => [...document.querySelectorAll('.gm-outcome-actions button')].every((b) => { const q = b.getBoundingClientRect(); return q.bottom <= innerHeight && q.left >= 0 && q.right <= innerWidth; }));
+    ok(cabe, `botões do resultado não cabem em ${tamanho.width}`);
+    await p.tocar(/EVOLUIR GOLPES/);
+    await p.locator('.gm-evo-buy').nth(1).click();
+    ok(await p.evaluate(async () => (await import('/src/engine/saveManager.ts')).saveManager.getSkillRanks('curupira')[1] === 1), 'não evoluiu');
+    await p.locator('.gm-evo .gm-sel-back-btn').click();
+    ok(await p.locator('.gm-outcome-actions').isVisible(), 'não voltou ao resultado');
+    ok(p.erros.length === 0, p.erros.join(' | '));
+  }));
+};
 testes['evoluir um golpe pela tela'] = async (ok, amb) => {
   await Promise.all([{ width: 1280, height: 800 }, { width: 844, height: 390 }].map(async (tamanho) => {
     const p = await abrirJogo(amb, { tamanho });
